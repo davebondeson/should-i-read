@@ -1049,7 +1049,7 @@
           `}
         </div>
 
-        <!-- Subtle Non-Intrusive Sponsor Bar (Moved to Bottom of Homepage) -->
+        <!-- Subtle Non-Intrusive Sponsor Bar (Bottom of Homepage) -->
         <div class="bg-white border border-stone-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-2xs">
           <div class="flex items-center gap-2.5">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded">Sponsor</span>
@@ -1081,43 +1081,188 @@
       `;
 
       let bodyHtml = '';
+
       if (pageId === 'about') {
         bodyHtml = `
           <div class="space-y-5">
             <div class="space-y-2">
               <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">About Should I Read?</h1>
               <p class="text-sm text-stone-600 leading-relaxed">
-                <strong>Should I Read?</strong> is a fast, objective content guide built for readers, parents, educators, and book clubs who want to know what is inside a book before committing to it.
+                <strong>Should I Read?</strong> is a fast, objective content guide built for readers, parents, educators, and book clubs who want to know what is inside a book before committing to it—without wading through plot spoilers or subjective reviews.
               </p>
             </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">Facts over star ratings</h2>
-                <p class="text-xs text-stone-600 leading-relaxed">Star ratings tell you if someone liked a book, not whether it includes graphic violence, explicit romance, or heavy profanity.</p>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Star ratings tell you whether someone enjoyed a book, not whether it contains graphic violence, explicit romance, heavy profanity, or distressing themes. We separate content facts from literary taste.
+                </p>
               </div>
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">Human-verified first</h2>
-                <p class="text-xs text-stone-600 leading-relaxed">Every primary rating comes from real readers voting across five standardized categories.</p>
+                <h2 class="text-sm font-bold text-stone-900">Human-verified consensus</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Every primary rating comes from real readers voting across five standardized categories, paired with optional, spoiler-tagged context notes upvoted by the community.
+                </p>
+              </div>
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">Built for libraries &amp; bookstores</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Use the built-in ISBN barcode scanner while browsing physical shelves to pull up content breakdowns in seconds.
+                </p>
+              </div>
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">Independent &amp; ad-light</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Should I Read? is independently maintained with zero pop-up ads or paywalls, supported by reader tips and affiliate links to independent bookstores.
+                </p>
               </div>
             </div>
           </div>
         `;
       } else if (pageId === 'guidelines') {
         bodyHtml = `
-          <div class="space-y-5">
-            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Severity Rating Scale</h1>
+          <div class="space-y-6">
+            <div class="space-y-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Content Categories &amp; Severity Scale</h1>
+              <p class="text-sm text-stone-600 leading-relaxed">
+                To keep ratings consistent across genres—from middle-grade fantasy to literary fiction and thrillers—every title is evaluated across five standardized categories using a four-tier severity rubric.
+              </p>
+            </div>
+
+            <!-- 4 Severity Tiers -->
             <div class="space-y-3">
-              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1"><h2 class="text-sm font-bold text-stone-900">None</h2><p class="text-xs text-stone-600">Completely absent or purely incidental.</p></div>
-              <div class="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/35 space-y-1"><h2 class="text-sm font-bold text-emerald-950">Mild</h2><p class="text-xs text-stone-700">Brief, non-graphic, or infrequent.</p></div>
-              <div class="p-4 rounded-xl border border-amber-200/80 bg-amber-50/35 space-y-1"><h2 class="text-sm font-bold text-amber-950">Moderate</h2><p class="text-xs text-stone-700">Noticeable recurring elements without extreme graphic detail.</p></div>
-              <div class="p-4 rounded-xl border border-rose-200/80 bg-rose-50/35 space-y-1"><h2 class="text-sm font-bold text-rose-950">Severe</h2><p class="text-xs text-stone-700">Frequent, graphic, explicit, or central to the story.</p></div>
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500">Severity Tiers</h2>
+              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-stone-400"></span>
+                  <h3 class="text-sm font-bold text-stone-900">None</h3>
+                </div>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Completely absent or purely incidental background detail (e.g., characters sharing a glass of wine at dinner with no intoxication, or a passing mention of a historical battle without description).
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/35 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                  <h3 class="text-sm font-bold text-emerald-950">Mild</h3>
+                </div>
+                <p class="text-xs text-stone-700 leading-relaxed">
+                  Brief, non-graphic, or infrequent; generally comparable to PG or younger YA expectations. Examples include bloodless fantasy swordplay, kissing or closed-door romance, occasional mild swear words, or brief moments of peril.
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl border border-amber-200/80 bg-amber-50/35 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-amber-600"></span>
+                  <h3 class="text-sm font-bold text-amber-950">Moderate</h3>
+                </div>
+                <p class="text-xs text-stone-700 leading-relaxed">
+                  Noticeable, recurring, or emotionally weighty elements without extreme graphic detail. Examples include combat with injuries and blood, fade-to-black or non-explicit sensual scenes, regular strong language, scenes of drunkenness, or sustained psychological tension.
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl border border-rose-200/80 bg-rose-50/35 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-rose-600"></span>
+                  <h3 class="text-sm font-bold text-rose-950">Severe</h3>
+                </div>
+                <p class="text-xs text-stone-700 leading-relaxed">
+                  Frequent, graphic, explicit, or central to the narrative. Examples include visceral gore or torture, explicit sexual content, pervasive strong profanity, addiction or heavy substance abuse, or deeply disturbing trauma and horror.
+                </p>
+              </div>
+            </div>
+
+            <!-- 5 Categories Breakdown -->
+            <div class="space-y-2.5 pt-2 border-t border-stone-100">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500">The Five Categories</h2>
+              <ul class="space-y-2 text-xs text-stone-600 leading-relaxed">
+                <li><strong class="text-stone-900">Violence &amp; Gore:</strong> Physical conflict, weapons, injuries, blood, death, medical trauma, and animal harm.</li>
+                <li><strong class="text-stone-900">Sex &amp; Nudity:</strong> Romance, intimacy, non-sexual or sexual nudity, explicit descriptions, and sexual assault references.</li>
+                <li><strong class="text-stone-900">Profanity:</strong> Mild exclamations, anatomical slang, religious expletives, strong curse words, and slurs.</li>
+                <li><strong class="text-stone-900">Alcohol, Drugs &amp; Smoking:</strong> Social drinking, intoxication, tobacco, prescription misuse, and illicit substance use.</li>
+                <li><strong class="text-stone-900">Frightening &amp; Intense Scenes:</strong> Psychological dread, grief, abuse, self-harm themes, jump scares, and sustained peril.</li>
+              </ul>
             </div>
           </div>
         `;
       } else if (pageId === 'moderation') {
-        bodyHtml = `<div class="space-y-5"><h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Verification &amp; Safety</h1><p class="text-sm text-stone-600">Consensus ratings and spoiler protection rules.</p></div>`;
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="space-y-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Verification, Spoilers &amp; Community Safety</h1>
+              <p class="text-sm text-stone-600 leading-relaxed">
+                Crowdsourced data is only useful when it stays accurate, objective, and safe to browse before reading. Here is how Should I Read? protects rating integrity.
+              </p>
+            </div>
+
+            <div class="space-y-4">
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">1. Majority Consensus &amp; Vote Transparency</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Each category displays the leading consensus badge alongside the exact agreement percentage and full vote distribution bar across all four tiers, so you can see immediately if readers are unanimous or split.
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">2. Mandatory Spoiler Blurring</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Context notes should describe <em>what</em> kind of content appears (e.g., "Contains a non-graphic tavern brawl in Chapter 4") rather than giving away endings. Any note that touches on plot twists, character deaths, or late-book reveals must be flagged as a <strong>Spoiler</strong>, blurring it by default until clicked.
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">3. Objective Tone &amp; Anti-Spam Controls</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Context notes are limited to 220 characters and must remain descriptive rather than judgmental or abusive. One rating per user account is enforced at the database level, and guest submissions are rate-limited to prevent automated ballot stuffing.
+                </p>
+              </div>
+            </div>
+          </div>
+        `;
       } else if (pageId === 'privacy') {
-        bodyHtml = `<div class="space-y-5"><h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Privacy Policy &amp; Terms</h1><p class="text-sm text-stone-600">We collect minimal data to operate the index.</p></div>`;
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="space-y-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Privacy Policy &amp; Terms of Use</h1>
+              <p class="text-xs text-stone-400">Effective Date: November 2026 · should-i-read.com</p>
+            </div>
+
+            <div class="space-y-4 text-xs text-stone-600 leading-relaxed">
+              <div class="space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">1. Information We Collect</h2>
+                <p>
+                  <strong>Browsing &amp; Search:</strong> You can search books, scan ISBN barcodes, and read all content ratings without creating an account. Recently viewed book IDs are stored locally in your browser's <code>localStorage</code> solely to power your "Maybe you're interested in?" shortcuts and never leave your device.
+                </p>
+                <p>
+                  <strong>Contributions &amp; Authentication:</strong> When you submit a severity rating or context note, we generate an anonymous session identifier via Supabase to prevent duplicate voting on the same title. If you choose to sign in with Google OAuth or an email magic link, we receive your email address and basic profile identifier strictly to link your contribution history across devices and prevent spam.
+                </p>
+              </div>
+
+              <div class="space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">2. How We Use &amp; Protect Your Data</h2>
+                <p>
+                  We never sell, rent, or trade your email address or reading history to advertisers or data brokers. Submitted severity votes and public context notes are displayed anonymously on book pages without exposing your email address or personal identity.
+                </p>
+              </div>
+
+              <div class="space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">3. Third-Party Services &amp; Affiliate Links</h2>
+                <p>
+                  Book cover images and bibliographic metadata are retrieved from Open Library and the Google Books API. Outbound links to Bookshop.org and Amazon may include affiliate tags that earn a small commission at no extra cost to you to help fund hosting.
+                </p>
+              </div>
+
+              <div class="space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">4. Terms of Use &amp; Account Deletion</h2>
+                <p>
+                  Content ratings reflect crowdsourced reader opinions and are provided for informational guidance only. By submitting notes, you grant Should I Read? a non-exclusive license to display your contributions on the index. You may edit or delete your context notes anytime under <strong>My Contributions</strong>, or request full account deletion by contacting the site administrator.
+                </p>
+              </div>
+            </div>
+          </div>
+        `;
       }
 
       staticArea.innerHTML = `<div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">${navTabs}${bodyHtml}</div>`;

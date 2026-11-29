@@ -363,7 +363,7 @@
     </div>
   </div>
 
-  <!-- Lazy Sign-In Modal (Triggered when Guest IP Quota is Reached) -->
+  <!-- Lazy Sign-In Modal (Triggered when Guest IP Quota is Reached or User Clicks Sign In) -->
   <div id="authModal" class="hidden fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
@@ -373,9 +373,9 @@
 
       <div class="p-5 space-y-4">
         <div class="space-y-1.5">
-          <h3 class="text-base font-bold text-stone-900">You’ve used your 2 free guest ratings for today</h3>
+          <h3 class="text-base font-bold text-stone-900">Sign in to sync your reader profile</h3>
           <p class="text-xs text-stone-600 leading-relaxed">
-            Your draft rating is saved. Sign in once to unlock unlimited contributions, keep your rating history, and help prevent automated spam.
+            Sign in once to unlock unlimited contributions, keep your rating history synced across devices, and help prevent automated spam.
           </p>
         </div>
 
@@ -981,7 +981,7 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3800);
     }
 
     function updateNavPills() {
@@ -1498,8 +1498,12 @@
 
       const { ratedBookIds, userNotes, totalUpvotes } = getUserContributionsSummary();
 
+      const cloudStatusBadge = db.isLive()
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Supabase Connected</span>`
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Local Mode — Add Supabase Keys</span>`;
+
       const accountStatusBadge = isVerifiedUser
-        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Verified Reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-800 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Verified Reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`
         : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Guest Session (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} free ratings left today)</span>`;
 
       const supporterBadge = isSupporterUser
@@ -1661,6 +1665,7 @@
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-stone-200">
             <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
+                ${cloudStatusBadge}
                 ${accountStatusBadge}
                 ${supporterBadge}
               </div>
@@ -2269,29 +2274,30 @@
     }
 
     async function signInWithGoogle() {
-      if (supabaseClient) {
-        const { data: sessionData } = await supabaseClient.auth.getSession();
-        const currentUser = sessionData?.session?.user;
+      if (!supabaseClient) {
+        showToast('Supabase keys are missing in index.html (lines 469-470)');
+        return;
+      }
 
-        // If user currently has an anonymous session, link Google identity to preserve their auth.uid() & past votes
-        if (currentUser?.is_anonymous && typeof supabaseClient.auth.linkIdentity === 'function') {
-          const { error: linkErr } = await supabaseClient.auth.linkIdentity({
-            provider: 'google',
-            options: { redirectTo: window.location.origin }
-          });
-          if (!linkErr) return;
-        }
+      const { data: sessionData } = await supabaseClient.auth.getSession();
+      const currentUser = sessionData?.session?.user;
 
-        const { error } = await supabaseClient.auth.signInWithOAuth({
+      // If user currently has an anonymous session, link Google identity to preserve their auth.uid() & past votes
+      if (currentUser?.is_anonymous && typeof supabaseClient.auth.linkIdentity === 'function') {
+        const { error: linkErr } = await supabaseClient.auth.linkIdentity({
           provider: 'google',
           options: { redirectTo: window.location.origin }
         });
-        if (error) {
-          showToast(`Google Sign-In error: ${error.message}`);
-        }
-        return;
+        if (!linkErr) return;
       }
-      completeSignIn('reader@gmail.com');
+
+      const { error } = await supabaseClient.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin }
+      });
+      if (error) {
+        showToast(`Google Sign-In error: ${error.message}`);
+      }
     }
 
     async function handleMagicLinkSubmit() {
@@ -2301,37 +2307,37 @@
         return;
       }
 
-      if (supabaseClient) {
-        const { data: sessionData } = await supabaseClient.auth.getSession();
-        const currentUser = sessionData?.session?.user;
-
-        // Upgrade anonymous session in-place so existing votes/notes stay attached to the same auth.uid()
-        if (currentUser?.is_anonymous) {
-          const { error: updateErr } = await supabaseClient.auth.updateUser(
-            { email },
-            { emailRedirectTo: window.location.origin }
-          );
-          if (!updateErr) {
-            document.getElementById('authModal').classList.add('hidden');
-            showToast(`Verification link sent to ${email}! Click it to unlock your account.`);
-            return;
-          }
-        }
-
-        const { error } = await supabaseClient.auth.signInWithOtp({
-          email,
-          options: { emailRedirectTo: window.location.origin }
-        });
-        if (error) {
-          showToast(`Magic link error: ${error.message}`);
-          return;
-        }
-        document.getElementById('authModal').classList.add('hidden');
-        showToast(`Check ${email} for your 1-click sign-in link!`);
+      if (!supabaseClient) {
+        showToast('Supabase keys are missing in index.html (lines 469-470)');
         return;
       }
 
-      completeSignIn(email);
+      const { data: sessionData } = await supabaseClient.auth.getSession();
+      const currentUser = sessionData?.session?.user;
+
+      // Upgrade anonymous session in-place so existing votes/notes stay attached to the same auth.uid()
+      if (currentUser?.is_anonymous) {
+        const { error: updateErr } = await supabaseClient.auth.updateUser(
+          { email },
+          { emailRedirectTo: window.location.origin }
+        );
+        if (!updateErr) {
+          document.getElementById('authModal').classList.add('hidden');
+          showToast(`Verification link sent to ${email}! Click it to unlock your account.`);
+          return;
+        }
+      }
+
+      const { error } = await supabaseClient.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: window.location.origin }
+      });
+      if (error) {
+        showToast(`Magic link error: ${error.message}`);
+        return;
+      }
+      document.getElementById('authModal').classList.add('hidden');
+      showToast(`Check ${email} for your 1-click sign-in link!`);
     }
 
     async function signOutUser() {
@@ -2349,22 +2355,6 @@
       }
       if (currentView === 'contributions') renderContributionsPage();
       showToast('Signed out');
-    }
-
-    function completeSignIn(email) {
-      isVerifiedUser = true;
-      verifiedUserEmail = email;
-      document.getElementById('authModal').classList.add('hidden');
-      updateGuestQuotaBanner();
-      if (currentView === 'contributions') renderContributionsPage();
-
-      if (pendingSubmissionAfterAuth) {
-        pendingSubmissionAfterAuth = false;
-        showToast(`Verified as ${email} — posting your saved rating...`);
-        submitRating();
-      } else {
-        showToast(`Signed in as ${email}`);
-      }
     }
 
     // Rating Submission Modal

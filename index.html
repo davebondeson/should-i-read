@@ -446,9 +446,9 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Production Supabase Configuration (Paste your live project keys here when deploying)
-    const SUPABASE_URL = 'https://swymoaixqfjzmysdrdlk.supabase.co/rest/v1/';
-    const SUPABASE_ANON_KEY = 'sb_publishable_btHs_H3-futxyun-o1HYbg_ErGwVxhZ';
+    // Production Supabase Configuration (Paste your live project keys here)
+    const SUPABASE_URL = 'https://YOUR_PROJECT_REF.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
     const supabaseClient = (
       typeof window !== 'undefined' &&
@@ -460,6 +460,38 @@
       : null;
 
     let currentSupabaseUserId = null;
+
+    function applySupabaseUserState(user) {
+      if (!user) return;
+      currentSupabaseUserId = user.id;
+      const isPermanentAccount = !user.is_anonymous && (
+        Boolean(user.email) ||
+        (Array.isArray(user.identities) && user.identities.length > 0)
+      );
+      if (isPermanentAccount) {
+        isVerifiedUser = true;
+        verifiedUserEmail = user.email || user.user_metadata?.email || 'Verified Account';
+      } else {
+        isVerifiedUser = false;
+        verifiedUserEmail = '';
+      }
+      updateGuestQuotaBanner();
+      if (currentView === 'contributions') renderContributionsPage();
+    }
+
+    // Listen for Magic Link & Google OAuth redirects in real time
+    if (supabaseClient) {
+      supabaseClient.auth.onAuthStateChange((event, session) => {
+        if (session?.user) {
+          const wasVerified = isVerifiedUser;
+          applySupabaseUserState(session.user);
+          if (!wasVerified && isVerifiedUser && (event === 'SIGNED_IN' || event === 'USER_UPDATED')) {
+            showToast(`Verified reader signed in (${verifiedUserEmail})`);
+            db.hydrateFromSupabase();
+          }
+        }
+      });
+    }
 
     // Cloud persistence adapter: authenticates anonymously if needed, hydrates on boot, and writes all changes
     const db = {
@@ -481,11 +513,7 @@
           }
 
           if (user) {
-            currentSupabaseUserId = user.id;
-            if (!user.is_anonymous && user.email) {
-              isVerifiedUser = true;
-              verifiedUserEmail = user.email;
-            }
+            applySupabaseUserState(user);
           }
           return user;
         } catch (err) {
@@ -564,7 +592,6 @@
               book.status = 'verified';
               book.contributorCount = Math.max(book.contributorCount || 0, uniqueUsers.size);
 
-              // Reset category counts for cloud-backed books so live votes are exact
               CATEGORIES.forEach(c => {
                 book.ratings[c.id].votes = { None: 0, Mild: 0, Moderate: 0, Severe: 0 };
               });
@@ -671,7 +698,6 @@
               showToast(`DB Error (notes): ${noteErr.message}`);
               return { ok: false, reason: noteErr.message };
             }
-            // Replace temporary local IDs with real Supabase UUIDs so edits/deletes work immediately
             if (Array.isArray(insertedNotes)) {
               insertedNotes.forEach(dbNote => {
                 const localList = book.ratings[dbNote.category]?.notes || [];
@@ -1651,7 +1677,15 @@
               >
                 Sign In to Save History
               </button>
-            ` : ''}
+            ` : `
+              <button
+                type="button"
+                onclick="signOutUser()"
+                class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer"
+              >
+                Sign Out
+              </button>
+            `}
           </div>
 
           <!-- Impact Stats Row -->
@@ -2236,6 +2270,18 @@
 
     async function signInWithGoogle() {
       if (supabaseClient) {
+        const { data: sessionData } = await supabaseClient.auth.getSession();
+        const currentUser = sessionData?.session?.user;
+
+        // If user currently has an anonymous session, link Google identity to preserve their auth.uid() & past votes
+        if (currentUser?.is_anonymous && typeof supabaseClient.auth.linkIdentity === 'function') {
+          const { error: linkErr } = await supabaseClient.auth.linkIdentity({
+            provider: 'google',
+            options: { redirectTo: window.location.origin }
+          });
+          if (!linkErr) return;
+        }
+
         const { error } = await supabaseClient.auth.signInWithOAuth({
           provider: 'google',
           options: { redirectTo: window.location.origin }
@@ -2256,6 +2302,22 @@
       }
 
       if (supabaseClient) {
+        const { data: sessionData } = await supabaseClient.auth.getSession();
+        const currentUser = sessionData?.session?.user;
+
+        // Upgrade anonymous session in-place so existing votes/notes stay attached to the same auth.uid()
+        if (currentUser?.is_anonymous) {
+          const { error: updateErr } = await supabaseClient.auth.updateUser(
+            { email },
+            { emailRedirectTo: window.location.origin }
+          );
+          if (!updateErr) {
+            document.getElementById('authModal').classList.add('hidden');
+            showToast(`Verification link sent to ${email}! Click it to unlock your account.`);
+            return;
+          }
+        }
+
         const { error } = await supabaseClient.auth.signInWithOtp({
           email,
           options: { emailRedirectTo: window.location.origin }
@@ -2270,6 +2332,23 @@
       }
 
       completeSignIn(email);
+    }
+
+    async function signOutUser() {
+      if (supabaseClient) {
+        await supabaseClient.auth.signOut();
+      }
+      isVerifiedUser = false;
+      verifiedUserEmail = '';
+      currentSupabaseUserId = null;
+      userSubmittedRatings = {};
+      updateContributionsBadge();
+      updateGuestQuotaBanner();
+      if (supabaseClient) {
+        await db.hydrateFromSupabase();
+      }
+      if (currentView === 'contributions') renderContributionsPage();
+      showToast('Signed out');
     }
 
     function completeSignIn(email) {

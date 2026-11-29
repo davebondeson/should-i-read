@@ -7,6 +7,8 @@
   <meta name="description" content="Fast, reader-verified content ratings for violence, romance, profanity, substances, and intense themes in books." />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Real Camera Barcode Scanner Library -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -26,25 +28,15 @@
       filter: none;
       user-select: auto;
     }
-    @keyframes scanline {
-      0% { top: 10%; }
-      50% { top: 88%; }
-      100% { top: 10%; }
-    }
-    .scanner-laser {
-      position: absolute;
-      left: 8%;
-      right: 8%;
-      height: 2px;
-      background: #DC2626;
-      box-shadow: 0 0 8px rgba(220, 38, 38, 0.5);
-      animation: scanline 2.2s infinite ease-in-out;
-    }
     .line-clamp-3 {
       display: -webkit-box;
       -webkit-line-clamp: 3;
       -webkit-box-orient: vertical;
       overflow: hidden;
+    }
+    #interactive-scanner__dashboard_section_csr span {
+      font-size: 11px !important;
+      color: #78716C !important;
     }
   </style>
 </head>
@@ -205,37 +197,21 @@
     </div>
   </div>
 
-  <!-- ISBN Barcode Scanner Modal -->
+  <!-- ISBN Barcode Scanner Modal (Live Camera Stream via html5-qrcode) -->
   <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
       <div class="px-4 py-3 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
-        <span class="font-semibold text-xs text-stone-900">ISBN Barcode Lookup</span>
+        <span class="font-semibold text-xs text-stone-900">ISBN Barcode Scanner</span>
         <button type="button" onclick="closeScannerModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
       </div>
 
       <div class="p-4 space-y-4">
-        <!-- Simulated Camera Viewfinder -->
-        <div class="relative h-48 bg-stone-900 rounded-xl border border-stone-800 overflow-hidden flex flex-col items-center justify-center text-white">
-          <div class="w-60 h-28 border border-stone-500 rounded-lg relative flex flex-col items-center justify-center bg-stone-950/40">
-            <div class="scanner-laser"></div>
-            <svg class="w-40 h-14 text-stone-400" viewBox="0 0 120 40" fill="currentColor">
-              <rect x="4" y="4" width="2" height="32"/><rect x="8" y="4" width="4" height="32"/>
-              <rect x="15" y="4" width="1" height="32"/><rect x="19" y="4" width="3" height="32"/>
-              <rect x="25" y="4" width="2" height="32"/><rect x="31" y="4" width="5" height="32"/>
-              <rect x="39" y="4" width="2" height="32"/><rect x="44" y="4" width="1" height="32"/>
-              <rect x="48" y="4" width="4" height="32"/><rect x="55" y="4" width="2" height="32"/>
-              <rect x="61" y="4" width="3" height="32"/><rect x="67" y="4" width="1" height="32"/>
-              <rect x="72" y="4" width="4" height="32"/><rect x="79" y="4" width="2" height="32"/>
-              <rect x="85" y="4" width="3" height="32"/><rect x="91" y="4" width="1" height="32"/>
-              <rect x="96" y="4" width="4" height="32"/><rect x="103" y="4" width="2" height="32"/>
-              <rect x="109" y="4" width="5" height="32"/>
-            </svg>
-            <span class="text-xs text-stone-400 mt-1">Align back-cover barcode inside frame</span>
-          </div>
-          <span class="absolute bottom-2.5 text-xs text-stone-400">Live Optical Lookup · Google Books + Open Library</span>
+        <!-- Live Camera Viewfinder Container -->
+        <div class="relative bg-stone-950 rounded-xl border border-stone-800 overflow-hidden">
+          <div id="interactive-scanner" class="w-full"></div>
         </div>
 
-        <!-- Direct ISBN Input -->
+        <!-- Direct ISBN Input Fallback -->
         <div class="space-y-2">
           <label class="text-xs font-medium text-stone-600 block">Or enter a 10- or 13-digit ISBN directly:</label>
           <div class="flex gap-2">
@@ -256,8 +232,6 @@
             </button>
           </div>
         </div>
-
-
       </div>
     </div>
   </div>
@@ -422,7 +396,7 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Production Supabase Configuration (Paste your live project keys here when deploying)
+    // Production Supabase Configuration
     const SUPABASE_URL = 'https://swymoaixqfjzmysdrdlk.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_btHs_H3-futxyun-o1HYbg_ErGwVxhZ';
 
@@ -469,7 +443,7 @@
       });
     }
 
-    // Cloud persistence adapter: authenticates anonymously if needed, hydrates on boot, and writes all changes
+    // Cloud persistence adapter
     const db = {
       isLive: () => Boolean(supabaseClient),
 
@@ -482,7 +456,7 @@
           if (!user) {
             const { data: anonData, error: anonErr } = await supabaseClient.auth.signInAnonymously();
             if (anonErr) {
-              console.warn('Supabase anonymous sign-in failed (check Authentication -> Providers -> Anonymous Sign-Ins):', anonErr.message);
+              console.warn('Supabase anonymous sign-in failed:', anonErr.message);
               return null;
             }
             user = anonData?.user || null;
@@ -612,7 +586,7 @@
         try {
           const user = await this.ensureSession();
           if (!user) {
-            showToast('Supabase Auth error: Enable Anonymous Sign-Ins in Supabase');
+            showToast('Supabase Auth error: Enable Anonymous Sign-Ins');
             return { ok: false, reason: 'no-session' };
           }
 
@@ -706,7 +680,7 @@
       }
     };
 
-    // Restrained Severity Scale Palette
+    // Severity Scale Palette
     const SEVERITY_LEVELS = {
       None: {
         badgeBg: 'bg-stone-100 text-stone-700 border-stone-200',
@@ -736,20 +710,19 @@
 
     const SEVERITY_ORDER = ['None', 'Mild', 'Moderate', 'Severe'];
 
-    // Live Book Index (hydrated from Supabase & real-time catalog searches)
+    // Live Book Index
     const BOOKS = {};
 
-    let currentView = 'home'; // 'home' | 'book' | 'static' | 'contributions'
+    let currentView = 'home';
     let currentStaticPage = 'about';
     let currentBookId = null;
     let modalDraftVotes = {};
-    let modalDraftNotes = {}; // { [catId]: { open: boolean, text: string, spoiler: boolean } }
+    let modalDraftNotes = {};
     let synopsisExpanded = false;
     let searchDebounceTimer = null;
     let homeSearchDebounceTimer = null;
     let liveSearchResultsCache = {};
 
-    // Hybrid Auth State: IP-throttled guest tier (2/day) + Lazy Sign-In
     const GUEST_DAILY_LIMIT = 2;
     let guestRatingsUsedToday = 0;
     let isVerifiedUser = false;
@@ -757,7 +730,7 @@
     let isSupporterUser = false;
     let selectedSupportAmount = 5;
     let pendingSubmissionAfterAuth = false;
-    let userSubmittedRatings = {}; // { [bookId]: { votes: { [catId]: level } } }
+    let userSubmittedRatings = {};
 
     const RECENT_STORAGE_KEY = 'sir_recent_book_ids';
 
@@ -777,15 +750,12 @@
         const existing = getRecentBookIds().filter(item => item !== id);
         const updated = [id, ...existing].slice(0, 6);
         localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(updated));
-      } catch (e) {
-        // Ignore storage restrictions
-      }
+      } catch (e) {}
     }
 
     function getSuggestedBooks() {
       const suggestions = [];
       const seen = new Set();
-
       const recentIds = getRecentBookIds();
       for (const id of recentIds) {
         if (BOOKS[id] && !seen.has(id) && suggestions.length < 2) {
@@ -793,7 +763,6 @@
           suggestions.push({ book: BOOKS[id], reason: 'Recent' });
         }
       }
-
       const popularBooks = Object.values(BOOKS)
         .filter(b => !seen.has(b.id))
         .sort((a, b) => (b.contributorCount || 0) - (a.contributorCount || 0));
@@ -801,12 +770,8 @@
       for (const book of popularBooks) {
         if (suggestions.length >= 3) break;
         seen.add(book.id);
-        suggestions.push({
-          book,
-          reason: book.contributorCount > 0 ? 'Popular' : 'Trending'
-        });
+        suggestions.push({ book, reason: book.contributorCount > 0 ? 'Popular' : 'Trending' });
       }
-
       return suggestions;
     }
 
@@ -814,7 +779,6 @@
       let total = 0;
       let maxCount = -1;
       let consensus = 'None';
-
       SEVERITY_ORDER.forEach(level => {
         const count = votes[level] || 0;
         total += count;
@@ -823,7 +787,6 @@
           consensus = level;
         }
       });
-
       const ratio = total > 0 ? Math.round((maxCount / total) * 100) : 0;
       return { total, consensus, ratio };
     }
@@ -841,11 +804,9 @@
         about: document.getElementById('pill-about'),
         guidelines: document.getElementById('pill-guidelines')
       };
-
       Object.entries(headerNavPills).forEach(([key, el]) => {
         if (!el) return;
         const isActive = currentView === 'static' && currentStaticPage === key;
-
         el.className = isActive
           ? 'header-nav-pill text-xs font-semibold px-3 py-1.5 rounded-md border border-stone-900 bg-stone-900 text-white transition cursor-pointer'
           : 'header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition cursor-pointer';
@@ -858,7 +819,6 @@
           ? 'header-nav-pill text-xs font-semibold px-3 py-1.5 rounded-md border border-stone-900 bg-stone-900 text-white transition cursor-pointer inline-flex items-center gap-1.5'
           : 'header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition cursor-pointer inline-flex items-center gap-1.5';
       }
-
       updateContributionsBadge();
     }
 
@@ -866,26 +826,17 @@
       const ratedBookIds = Object.keys(userSubmittedRatings);
       const userNotes = [];
       let totalUpvotes = 0;
-
       Object.values(BOOKS).forEach(book => {
         CATEGORIES.forEach(cat => {
           const notes = book.ratings?.[cat.id]?.notes || [];
           notes.forEach(note => {
             if (note.isUserNote) {
-              userNotes.push({
-                bookId: book.id,
-                bookTitle: book.title,
-                bookAuthor: book.author,
-                catId: cat.id,
-                catTitle: cat.title,
-                note
-              });
+              userNotes.push({ bookId: book.id, bookTitle: book.title, bookAuthor: book.author, catId: cat.id, catTitle: cat.title, note });
               totalUpvotes += note.votes || 0;
             }
           });
         });
       });
-
       return { ratedBookIds, userNotes, totalUpvotes };
     }
 
@@ -1021,7 +972,7 @@
               </button>
             </div>
 
-            <!-- Adaptive Reading Suggestions (Recent + Popular, shown once books exist) -->
+            <!-- Adaptive Reading Suggestions -->
             ${suggestedItems.length > 0 ? `
               <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs text-stone-500">
                 <span>Maybe you’re interested in?</span>
@@ -1038,24 +989,6 @@
               </div>
             ` : ''}
           </div>
-        </div>
-
-        <!-- Subtle Non-Intrusive Sponsor Bar -->
-        <div class="bg-white border border-stone-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-2.5">
-            <span class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded">Sponsor</span>
-            <span class="text-stone-700">
-              <strong>Bookshop.org</strong> — Every purchase supports independent local bookstores.
-            </span>
-          </div>
-          <a
-            href="https://bookshop.org"
-            target="_blank"
-            rel="noopener sponsored"
-            class="text-stone-900 font-semibold hover:underline shrink-0"
-          >
-            Browse Bestsellers ↗
-          </a>
         </div>
 
         <!-- Recently Verified Books Grid -->
@@ -1115,12 +1048,29 @@
             </div>
           `}
         </div>
+
+        <!-- Subtle Non-Intrusive Sponsor Bar (Moved to Bottom of Homepage) -->
+        <div class="bg-white border border-stone-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-2xs">
+          <div class="flex items-center gap-2.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded">Sponsor</span>
+            <span class="text-stone-700">
+              <strong>Bookshop.org</strong> — Every purchase supports independent local bookstores.
+            </span>
+          </div>
+          <a
+            href="https://bookshop.org"
+            target="_blank"
+            rel="noopener sponsored"
+            class="text-stone-900 font-semibold hover:underline shrink-0"
+          >
+            Browse Bestsellers ↗
+          </a>
+        </div>
       `;
     }
 
     function renderStaticPage(pageId) {
       const staticArea = document.getElementById('staticViewArea');
-
       const navTabs = `
         <div class="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-3">
           <button type="button" onclick="openStaticPage('about')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'about' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">About</button>
@@ -1131,7 +1081,6 @@
       `;
 
       let bodyHtml = '';
-
       if (pageId === 'about') {
         bodyHtml = `
           <div class="space-y-5">
@@ -1141,167 +1090,37 @@
                 <strong>Should I Read?</strong> is a fast, objective content guide built for readers, parents, educators, and book clubs who want to know what is inside a book before committing to it.
               </p>
             </div>
-
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">Facts over star ratings</h2>
-                <p class="text-xs text-stone-600 leading-relaxed">
-                  Star ratings tell you if someone liked a book, not whether it includes graphic violence, explicit romance, or heavy profanity. We separate objective content data from personal taste.
-                </p>
+                <p class="text-xs text-stone-600 leading-relaxed">Star ratings tell you if someone liked a book, not whether it includes graphic violence, explicit romance, or heavy profanity.</p>
               </div>
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">Human-verified first</h2>
-                <p class="text-xs text-stone-600 leading-relaxed">
-                  Every primary rating comes from real readers voting across five standardized categories. Optional AI scans are only run when requested on unrated titles and are clearly labeled until human votes replace them.
-                </p>
+                <p class="text-xs text-stone-600 leading-relaxed">Every primary rating comes from real readers voting across five standardized categories.</p>
               </div>
-            </div>
-
-            <div class="pt-2 border-t border-stone-100 flex items-center justify-between flex-wrap gap-3">
-              <span class="text-xs text-stone-500">Have a title in mind? Search by title or scan its back-cover barcode.</span>
-              <button type="button" onclick="goHome()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
-                Back to Search
-              </button>
             </div>
           </div>
         `;
       } else if (pageId === 'guidelines') {
         bodyHtml = `
           <div class="space-y-5">
-            <div class="space-y-2">
-              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Severity Rating Scale</h1>
-              <p class="text-sm text-stone-600 leading-relaxed">
-                To keep ratings consistent across genres and age groups, contributors rate each of the five categories using four clear benchmarks.
-              </p>
-            </div>
-
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Severity Rating Scale</h1>
             <div class="space-y-3">
-              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-stone-400"></span>
-                  <h2 class="text-sm font-bold text-stone-900">None</h2>
-                </div>
-                <p class="text-xs text-stone-600 leading-relaxed">
-                  Completely absent or purely incidental (e.g., background wine at a dinner party or a non-violent historical mention).
-                </p>
-              </div>
-
-              <div class="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/35 space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-                  <h2 class="text-sm font-bold text-emerald-950">Mild</h2>
-                </div>
-                <p class="text-xs text-stone-700 leading-relaxed">
-                  Brief, non-graphic, or infrequent. Typical of PG-rated stories or younger YA (e.g., closed-door romance, mild exclamations, bloodless sword fights).
-                </p>
-              </div>
-
-              <div class="p-4 rounded-xl border border-amber-200/80 bg-amber-50/35 space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-amber-600"></span>
-                  <h2 class="text-sm font-bold text-amber-950">Moderate</h2>
-                </div>
-                <p class="text-xs text-stone-700 leading-relaxed">
-                  Noticeable recurring elements without extreme graphic detail (e.g., visceral battle injuries, fade-to-black or non-explicit sensual scenes, occasional strong profanity).
-                </p>
-              </div>
-
-              <div class="p-4 rounded-xl border border-rose-200/80 bg-rose-50/35 space-y-1">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-rose-600"></span>
-                  <h2 class="text-sm font-bold text-rose-950">Severe</h2>
-                </div>
-                <p class="text-xs text-stone-700 leading-relaxed">
-                  Frequent, graphic, explicit, or central to the story (e.g., detailed gore or torture, explicit on-page sexual content, pervasive strong profanity, or heavy substance abuse).
-                </p>
-              </div>
-            </div>
-
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600 leading-relaxed">
-              <strong class="text-stone-900">Writing Context Notes:</strong> Keep bullets factual and under 220 characters. Describe <em>what</em> happens rather than judging whether others should read it, and check <strong>Contains spoiler</strong> if your note reveals a major plot twist or character death.
+              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1"><h2 class="text-sm font-bold text-stone-900">None</h2><p class="text-xs text-stone-600">Completely absent or purely incidental.</p></div>
+              <div class="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/35 space-y-1"><h2 class="text-sm font-bold text-emerald-950">Mild</h2><p class="text-xs text-stone-700">Brief, non-graphic, or infrequent.</p></div>
+              <div class="p-4 rounded-xl border border-amber-200/80 bg-amber-50/35 space-y-1"><h2 class="text-sm font-bold text-amber-950">Moderate</h2><p class="text-xs text-stone-700">Noticeable recurring elements without extreme graphic detail.</p></div>
+              <div class="p-4 rounded-xl border border-rose-200/80 bg-rose-50/35 space-y-1"><h2 class="text-sm font-bold text-rose-950">Severe</h2><p class="text-xs text-stone-700">Frequent, graphic, explicit, or central to the story.</p></div>
             </div>
           </div>
         `;
       } else if (pageId === 'moderation') {
-        bodyHtml = `
-          <div class="space-y-5">
-            <div class="space-y-2">
-              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Verification &amp; Community Safety</h1>
-              <p class="text-sm text-stone-600 leading-relaxed">
-                How consensus ratings are calculated and how we keep context notes helpful and spoiler-safe.
-              </p>
-            </div>
-
-            <div class="space-y-3 text-xs text-stone-600 leading-relaxed">
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1">
-                <h2 class="text-sm font-bold text-stone-900">Majority Consensus &amp; Transparency</h2>
-                <p>Each category badge reflects the majority severity vote alongside the exact agreement percentage and vote distribution bars, so edge cases are immediately visible.</p>
-              </div>
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1">
-                <h2 class="text-sm font-bold text-stone-900">Helpfulness Upvotes</h2>
-                <p>Context notes are ranked by reader upvotes so the clearest, most accurate descriptions rise to the top automatically.</p>
-              </div>
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1">
-                <h2 class="text-sm font-bold text-stone-900">Spoiler Protection &amp; Abuse Prevention</h2>
-                <p>Notes marked as spoilers remain blurred until a reader explicitly clicks to reveal them. One-vote-per-reader rules prevent brigading or ballot stuffing.</p>
-              </div>
-            </div>
-          </div>
-        `;
+        bodyHtml = `<div class="space-y-5"><h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Verification &amp; Safety</h1><p class="text-sm text-stone-600">Consensus ratings and spoiler protection rules.</p></div>`;
       } else if (pageId === 'privacy') {
-        bodyHtml = `
-          <div class="space-y-5">
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between flex-wrap gap-2">
-                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Privacy Policy &amp; Terms of Use</h1>
-                <span class="text-xs text-stone-400">Effective Date: November 2026</span>
-              </div>
-              <p class="text-sm text-stone-600 leading-relaxed">
-                <strong>Should I Read?</strong> is designed to collect the minimum data necessary to operate a reliable, spam-resistant book content index. We never sell personal data or build behavioral advertising profiles.
-              </p>
-            </div>
-
-            <div class="space-y-3 text-xs text-stone-600 leading-relaxed">
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">1. Reader Accounts &amp; Anti-Spam Verification</h2>
-                <p>Browsing books, scanning barcodes, and reading content ratings require no account. If you sign in to submit ratings or context notes, we store your email address and account identifier strictly to enforce one-vote-per-book integrity, prevent automated spam, and let you edit your contributions.</p>
-              </div>
-
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">2. Camera Access for ISBN Barcode Scanning</h2>
-                <p>When you grant camera permission to scan a book’s back-cover barcode, video frames are processed locally in real time on your device solely to decode the numeric ISBN. Camera video is never recorded, transmitted, or stored on our servers.</p>
-              </div>
-
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">3. Local Storage &amp; Reading Suggestions</h2>
-                <p>We store a lightweight list of your recently viewed book IDs in your browser’s local storage to power the “Maybe you’re interested in?” suggestions on the homepage. You can clear this data anytime through your browser settings.</p>
-              </div>
-
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">4. Hosting Infrastructure &amp; Book Metadata</h2>
-                <p>Our application and database infrastructure process standard request metadata (such as IP addresses for rate limiting and security logs). Book covers, titles, authors, and synopses are retrieved via public catalog APIs including Google Books and Open Library.</p>
-              </div>
-
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">5. Community Contributions &amp; Acceptable Use</h2>
-                <p>By submitting severity votes or context notes, you grant <strong>Should I Read?</strong> a non-exclusive, perpetual license to display and aggregate those contributions within the public index. Submissions containing hate speech, harassment, spam, or untagged major spoilers may be edited or removed.</p>
-              </div>
-
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">6. Affiliate Links, Sponsors &amp; Reader Tips</h2>
-                <p>Outbound bookstore links (such as Bookshop.org and Amazon) may include affiliate tags that earn a small commission at no additional cost to you, helping cover database and hosting expenses. Optional reader tips are processed securely via third-party payment providers.</p>
-              </div>
-            </div>
-          </div>
-        `;
+        bodyHtml = `<div class="space-y-5"><h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Privacy Policy &amp; Terms</h1><p class="text-sm text-stone-600">We collect minimal data to operate the index.</p></div>`;
       }
 
-      staticArea.innerHTML = `
-        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">
-          ${navTabs}
-          ${bodyHtml}
-        </div>
-      `;
+      staticArea.innerHTML = `<div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">${navTabs}${bodyHtml}</div>`;
     }
 
     let editingContributionNoteId = null;
@@ -1322,13 +1141,11 @@
       const inputEl = document.getElementById(`edit-contrib-input-${noteId}`);
       const spoilerEl = document.getElementById(`edit-contrib-spoiler-${noteId}`);
       if (!note || !inputEl) return;
-
       const updatedText = inputEl.value.trim();
       if (!updatedText) {
         showToast('Context note cannot be empty');
         return;
       }
-
       note.text = updatedText;
       note.spoiler = Boolean(spoilerEl && spoilerEl.checked);
       db.editContextNote(noteId, note.text, note.spoiler);
@@ -1342,9 +1159,7 @@
       if (!book?.ratings?.[catId]?.notes) return;
       book.ratings[catId].notes = book.ratings[catId].notes.filter(n => n.id !== noteId);
       db.deleteContextNote(noteId);
-      if (editingContributionNoteId === noteId) {
-        editingContributionNoteId = null;
-      }
+      if (editingContributionNoteId === noteId) editingContributionNoteId = null;
       updateContributionsBadge();
       renderContributionsPage();
       showToast('Context note deleted');
@@ -1358,20 +1173,15 @@
     function renderContributionsPage() {
       const area = document.getElementById('contributionsViewArea');
       if (!area) return;
-
       const { ratedBookIds, userNotes, totalUpvotes } = getUserContributionsSummary();
 
       const cloudStatusBadge = db.isLive()
         ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Supabase Connected</span>`
-        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Local Mode — Add Supabase Keys</span>`;
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Local Mode</span>`;
 
       const accountStatusBadge = isVerifiedUser
         ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-800 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Verified Reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`
-        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Guest Session (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} free ratings left today)</span>`;
-
-      const supporterBadge = isSupporterUser
-        ? `<span class="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 bg-amber-100/80 border border-amber-200 px-2.5 py-1 rounded-full">★ Index Supporter</span>`
-        : '';
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Guest Session (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} left today)</span>`;
 
       const ratedBooksHtml = ratedBookIds.length > 0
         ? ratedBookIds.map(bookId => {
@@ -1381,212 +1191,81 @@
             const pills = Object.entries(submission.votes || {}).map(([catId, lvl]) => {
               const catObj = CATEGORIES.find(c => c.id === catId);
               const style = SEVERITY_LEVELS[lvl] || SEVERITY_LEVELS.None;
-              return `
-                <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${style.badgeBg}">
-                  <span>${escapeHtml(catObj ? catObj.title.split(' ')[0] : catId)}:</span>
-                  <strong>${escapeHtml(lvl)}</strong>
-                </span>
-              `;
+              return `<span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${style.badgeBg}"><span>${escapeHtml(catObj ? catObj.title.split(' ')[0] : catId)}:</span><strong>${escapeHtml(lvl)}</strong></span>`;
             }).join('');
 
             return `
               <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-start gap-3 min-w-0">
-                  <img
-                    src="${escapeHtml(book.coverUrl)}"
-                    alt="${escapeHtml(book.title)}"
-                    class="w-11 h-16 object-cover rounded border border-stone-200 bg-stone-100 shrink-0"
-                    onerror="this.src='https://placehold.co/90x135/e7e5e4/57534e?text=Book'"
-                  />
+                  <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-11 h-16 object-cover rounded border border-stone-200 bg-stone-100 shrink-0" onerror="this.src='https://placehold.co/90x135/e7e5e4/57534e?text=Book'" />
                   <div class="space-y-1.5 min-w-0">
                     <div>
-                      <button type="button" onclick="selectBook('${escapeHtml(book.id)}')" class="text-sm font-bold text-stone-900 hover:underline text-left cursor-pointer">
-                        ${escapeHtml(book.title)}
-                      </button>
+                      <button type="button" onclick="selectBook('${escapeHtml(book.id)}')" class="text-sm font-bold text-stone-900 hover:underline text-left cursor-pointer">${escapeHtml(book.title)}</button>
                       <p class="text-xs text-stone-500">${escapeHtml(book.author)} · ${escapeHtml(book.year)}</p>
                     </div>
-                    <div class="flex flex-wrap gap-1.5">
-                      ${pills || '<span class="text-xs text-stone-400">Note-only contribution</span>'}
-                    </div>
+                    <div class="flex flex-wrap gap-1.5">${pills}</div>
                   </div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onclick="editRatedBookFromProfile('${escapeHtml(book.id)}')"
-                    class="px-3 py-1.5 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer"
-                  >
-                    ✎ Edit Votes
-                  </button>
-                </div>
+                <button type="button" onclick="editRatedBookFromProfile('${escapeHtml(book.id)}')" class="px-3 py-1.5 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer">✎ Edit Votes</button>
               </div>
             `;
           }).join('')
-        : `
-          <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-2">
-            <p class="text-xs text-stone-600">You haven’t submitted any book ratings yet in this session.</p>
-            <button type="button" onclick="goHome()" class="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
-              Find a Book to Rate
-            </button>
-          </div>
-        `;
+        : `<div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-2"><p class="text-xs text-stone-600">You haven’t submitted any book ratings yet.</p></div>`;
 
       const userNotesHtml = userNotes.length > 0
         ? userNotes.map(({ bookId, bookTitle, catId, catTitle, note }) => {
             const isEditing = editingContributionNoteId === note.id;
-
             if (isEditing) {
               return `
                 <div class="p-4 rounded-xl border border-stone-400 bg-white space-y-3 shadow-2xs">
-                  <div class="flex items-center justify-between gap-2 text-xs">
-                    <span class="font-semibold text-stone-900">${escapeHtml(bookTitle)} · <span class="text-stone-500 font-medium">${escapeHtml(catTitle)}</span></span>
-                    <span class="text-[11px] text-stone-400">Editing note</span>
-                  </div>
-                  <input
-                    id="edit-contrib-input-${escapeHtml(note.id)}"
-                    type="text"
-                    maxlength="220"
-                    value="${escapeHtml(note.text)}"
-                    class="w-full text-xs bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 focus:outline-none focus:bg-white focus:border-stone-500"
-                  />
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer select-none">
-                      <input
-                        id="edit-contrib-spoiler-${escapeHtml(note.id)}"
-                        type="checkbox"
-                        ${note.spoiler ? 'checked' : ''}
-                        class="rounded border-stone-300 text-stone-900 focus:ring-stone-500"
-                      />
-                      <span>Contains spoiler</span>
-                    </label>
+                  <div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold text-stone-900">${escapeHtml(bookTitle)} · ${escapeHtml(catTitle)}</span></div>
+                  <input id="edit-contrib-input-${escapeHtml(note.id)}" type="text" maxlength="220" value="${escapeHtml(note.text)}" class="w-full text-xs bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 focus:outline-none" />
+                  <div class="flex items-center justify-between gap-2">
+                    <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer"><input id="edit-contrib-spoiler-${escapeHtml(note.id)}" type="checkbox" ${note.spoiler ? 'checked' : ''} class="rounded border-stone-300" /><span>Spoiler</span></label>
                     <div class="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onclick="cancelEditContributionNote()"
-                        class="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onclick="saveEditedContributionNote('${escapeHtml(bookId)}', '${escapeHtml(catId)}', '${escapeHtml(note.id)}')"
-                        class="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
-                      >
-                        Save Changes
-                      </button>
+                      <button type="button" onclick="cancelEditContributionNote()" class="px-3 py-1.5 text-xs text-stone-600 cursor-pointer">Cancel</button>
+                      <button type="button" onclick="saveEditedContributionNote('${escapeHtml(bookId)}', '${escapeHtml(catId)}', '${escapeHtml(note.id)}')" class="px-3.5 py-1.5 bg-stone-900 text-white text-xs font-semibold rounded-lg cursor-pointer">Save</button>
                     </div>
                   </div>
                 </div>
               `;
             }
-
             return `
               <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2 text-xs">
-                    <button type="button" onclick="selectBook('${escapeHtml(bookId)}', '${escapeHtml(catId)}')" class="font-bold text-stone-900 hover:underline cursor-pointer">
-                      ${escapeHtml(bookTitle)}
-                    </button>
-                    <span class="text-stone-400">·</span>
-                    <span class="font-medium text-stone-600">${escapeHtml(catTitle)}</span>
-                    ${note.spoiler ? `<span class="text-[10px] font-semibold text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded">Spoiler</span>` : ''}
+                    <button type="button" onclick="selectBook('${escapeHtml(bookId)}', '${escapeHtml(catId)}')" class="font-bold text-stone-900 hover:underline cursor-pointer">${escapeHtml(bookTitle)}</button>
+                    <span class="text-stone-400">·</span><span class="font-medium text-stone-600">${escapeHtml(catTitle)}</span>
+                    ${note.spoiler ? `<span class="text-[10px] font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Spoiler</span>` : ''}
                   </div>
                   <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center gap-1 text-xs font-semibold text-stone-700 bg-white border border-stone-200 px-2 py-0.5 rounded-md">
-                      <span>▲</span>
-                      <span>${note.votes}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onclick="startEditContributionNote('${escapeHtml(note.id)}')"
-                      class="text-xs font-medium text-stone-600 hover:text-stone-900 px-2 py-1 rounded hover:bg-stone-200/60 transition cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onclick="deleteContributionNote('${escapeHtml(bookId)}', '${escapeHtml(catId)}', '${escapeHtml(note.id)}')"
-                      class="text-xs font-medium text-rose-700 hover:text-rose-900 px-2 py-1 rounded hover:bg-rose-50 transition cursor-pointer"
-                    >
-                      Delete
-                    </button>
+                    <span class="inline-flex items-center gap-1 text-xs font-semibold text-stone-700 bg-white border border-stone-200 px-2 py-0.5 rounded-md"><span>▲</span><span>${note.votes}</span></span>
+                    <button type="button" onclick="startEditContributionNote('${escapeHtml(note.id)}')" class="text-xs text-stone-600 hover:text-stone-900 px-2 py-1 rounded cursor-pointer">Edit</button>
+                    <button type="button" onclick="deleteContributionNote('${escapeHtml(bookId)}', '${escapeHtml(catId)}', '${escapeHtml(note.id)}')" class="text-xs text-rose-700 hover:text-rose-900 px-2 py-1 rounded cursor-pointer">Delete</button>
                   </div>
                 </div>
                 <p class="text-xs sm:text-sm text-stone-700 leading-relaxed">${escapeHtml(note.text)}</p>
               </div>
             `;
           }).join('')
-        : `
-          <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center">
-            <p class="text-xs text-stone-600">You haven’t added any context notes yet. Expand <strong>+ Add note</strong> inside any rating modal to share helpful context.</p>
-          </div>
-        `;
+        : `<div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center"><p class="text-xs text-stone-600">No context notes added yet.</p></div>`;
 
       area.innerHTML = `
         <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">
-          <!-- Profile Header -->
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-stone-200">
             <div class="space-y-2">
-              <div class="flex flex-wrap items-center gap-2">
-                ${cloudStatusBadge}
-                ${accountStatusBadge}
-                ${supporterBadge}
-              </div>
+              <div class="flex flex-wrap items-center gap-2">${cloudStatusBadge}${accountStatusBadge}</div>
               <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">My Contributions</h1>
-              <p class="text-xs sm:text-sm text-stone-600">
-                Manage your submitted severity ratings, edit or delete your context notes, and track your helpfulness score.
-              </p>
             </div>
-            ${!isVerifiedUser ? `
-              <button
-                type="button"
-                onclick="openAuthModal()"
-                class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer"
-              >
-                Sign In to Save History
-              </button>
-            ` : `
-              <button
-                type="button"
-                onclick="signOutUser()"
-                class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer"
-              >
-                Sign Out
-              </button>
-            `}
+            ${!isVerifiedUser ? `<button type="button" onclick="openAuthModal()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Sign In to Save History</button>` : `<button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer">Sign Out</button>`}
           </div>
-
-          <!-- Impact Stats Row -->
           <div class="grid grid-cols-3 gap-3">
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
-              <div class="text-xs text-stone-500">Books Rated</div>
-              <div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${ratedBookIds.length}</div>
-            </div>
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
-              <div class="text-xs text-stone-500">Context Notes</div>
-              <div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${userNotes.length}</div>
-            </div>
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
-              <div class="text-xs text-stone-500">Helpfulness Score</div>
-              <div class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1 tabular-nums">▲ ${totalUpvotes}</div>
-            </div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Books Rated</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${ratedBookIds.length}</div></div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Context Notes</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${userNotes.length}</div></div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Helpfulness Score</div><div class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1 tabular-nums">▲ ${totalUpvotes}</div></div>
           </div>
-
-          <!-- Submitted Book Ratings -->
-          <div class="space-y-3">
-            <h2 class="text-sm font-bold text-stone-900">Books You’ve Rated</h2>
-            <div class="space-y-2.5">
-              ${ratedBooksHtml}
-            </div>
-          </div>
-
-          <!-- Submitted Context Notes -->
-          <div class="space-y-3 pt-2 border-t border-stone-100">
-            <h2 class="text-sm font-bold text-stone-900">Your Context Notes</h2>
-            <div class="space-y-2.5">
-              ${userNotesHtml}
-            </div>
-          </div>
+          <div class="space-y-3"><h2 class="text-sm font-bold text-stone-900">Books You’ve Rated</h2><div class="space-y-2.5">${ratedBooksHtml}</div></div>
+          <div class="space-y-3 pt-2 border-t border-stone-100"><h2 class="text-sm font-bold text-stone-900">Your Context Notes</h2><div class="space-y-2.5">${userNotesHtml}</div></div>
         </div>
       `;
     }
@@ -1596,30 +1275,15 @@
       const headerCard = document.getElementById('bookHeaderCard');
       const contentArea = document.getElementById('bookContentArea');
 
-      let statusBadgeHtml = '';
-      if (book.status === 'verified') {
-        statusBadgeHtml = `
-          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-            Reader-Verified (${book.contributorCount} contributors)
-          </span>`;
-      } else if (book.status === 'ai-preview') {
-        statusBadgeHtml = `
-          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
-            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-            Preliminary AI Estimate · Unverified
-          </span>`;
-      } else {
-        statusBadgeHtml = `
-          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">
-            No Reader Ratings Yet
-          </span>`;
-      }
+      let statusBadgeHtml = book.status === 'verified'
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Reader-Verified (${book.contributorCount} contributors)</span>`
+        : book.status === 'ai-preview'
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Preliminary AI Estimate · Unverified</span>`
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">No Reader Ratings Yet</span>`;
 
       const summaryItems = CATEGORIES.map(cat => {
         let level = 'Unrated';
         let subtext = 'No votes';
-
         if (book.status === 'verified') {
           const stats = getCategoryStats(book.ratings[cat.id].votes);
           level = stats.consensus;
@@ -1628,27 +1292,12 @@
           level = book.aiEstimate[cat.id].level;
           subtext = 'AI est.';
         }
-
-        const style = SEVERITY_LEVELS[level] || {
-          badgeBg: 'bg-stone-100 text-stone-500 border-stone-200',
-          dot: 'bg-stone-300',
-          cardTint: 'bg-stone-50/70 border-stone-200'
-        };
-
+        const style = SEVERITY_LEVELS[level] || { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200', dot: 'bg-stone-300', cardTint: 'bg-stone-50/70 border-stone-200' };
         return `
-          <button
-            type="button"
-            onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')"
-            class="flex flex-col justify-between p-3 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer"
-          >
-            <div class="text-xs font-medium text-stone-600 leading-snug mb-2">
-              ${escapeHtml(cat.title)}
-            </div>
+          <button type="button" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="flex flex-col justify-between p-3 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
+            <div class="text-xs font-medium text-stone-600 leading-snug mb-2">${escapeHtml(cat.title)}</div>
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${style.badgeBg}">
-                <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-                ${level}
-              </span>
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${level}</span>
               <span class="text-[11px] text-stone-400">${subtext}</span>
             </div>
           </button>
@@ -1657,7 +1306,6 @@
 
       const descriptionText = book.description || 'No publisher synopsis available for this edition.';
       const showReadMore = descriptionText.length > 210;
-
       const searchQueryEncoded = encodeURIComponent(book.isbn || `${book.title} ${book.author}`);
       const bookshopUrl = `https://bookshop.org/books?keywords=${searchQueryEncoded}`;
       const amazonUrl = `https://www.amazon.com/s?k=${searchQueryEncoded}&i=stripbooks`;
@@ -1665,169 +1313,46 @@
 
       headerCard.innerHTML = `
         <div class="flex flex-col sm:flex-row gap-5 items-start">
-          <!-- Book Cover Thumbnail -->
-          <img
-            src="${escapeHtml(book.coverUrl)}"
-            alt="${escapeHtml(book.title)} cover"
-            class="w-24 sm:w-28 h-36 sm:h-42 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-2xs"
-            onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'"
-          />
-
-          <!-- Title, Author, Status & Synopsis -->
+          <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-24 sm:w-28 h-36 sm:h-42 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-2xs" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
           <div class="flex-1 min-w-0 space-y-3 w-full">
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  ${statusBadgeHtml}
-                  <span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>
-                </div>
-                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">
-                  ${escapeHtml(book.title)}
-                </h1>
-                <p class="text-sm text-stone-600">
-                  by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span>
-                  <span class="text-stone-400 mx-1">·</span>
-                  <span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)} (${escapeHtml(book.audience)})</span>
-                </p>
+                <div class="flex flex-wrap items-center gap-2">${statusBadgeHtml}<span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span></div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">${escapeHtml(book.title)}</h1>
+                <p class="text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span><span class="text-stone-400 mx-1">·</span><span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)}</span></p>
               </div>
-
-              <button
-                type="button"
-                onclick="openRateModal()"
-                class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer"
-              >
-                <span>${userSubmittedRatings[book.id] ? '✎ Update Your Rating' : '+ Rate Content'}</span>
-              </button>
+              <button type="button" onclick="openRateModal()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer"><span>${userSubmittedRatings[book.id] ? '✎ Update Your Rating' : '+ Rate Content'}</span></button>
             </div>
-
-            <!-- Collapsible Publisher Synopsis -->
             <div class="pt-2.5 border-t border-stone-100">
-              <p class="text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">
-                ${escapeHtml(descriptionText)}
-              </p>
-              ${showReadMore ? `
-                <button
-                  type="button"
-                  onclick="toggleSynopsis()"
-                  class="mt-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 underline underline-offset-2 cursor-pointer"
-                >
-                  ${synopsisExpanded ? 'Show less' : 'Read full synopsis'}
-                </button>
-              ` : ''}
+              <p class="text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">${escapeHtml(descriptionText)}</p>
+              ${showReadMore ? `<button type="button" onclick="toggleSynopsis()" class="mt-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 underline cursor-pointer">${synopsisExpanded ? 'Show less' : 'Read full synopsis'}</button>` : ''}
             </div>
-
-            <!-- Subtle Affiliate & Library Links -->
             <div class="pt-2.5 border-t border-stone-100 flex flex-wrap items-center gap-2 text-xs">
-              <span class="text-stone-400 font-medium">Find this book:</span>
-              <a
-                href="${bookshopUrl}"
-                target="_blank"
-                rel="noopener sponsored"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50/80 hover:bg-stone-100 text-stone-800 font-medium transition"
-              >
-                <span>Bookshop.org</span>
-                <span class="text-stone-400">↗</span>
-              </a>
-              <a
-                href="${amazonUrl}"
-                target="_blank"
-                rel="noopener sponsored"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50/80 hover:bg-stone-100 text-stone-800 font-medium transition"
-              >
-                <span>Amazon</span>
-                <span class="text-stone-400">↗</span>
-              </a>
-              <a
-                href="${libraryUrl}"
-                target="_blank"
-                rel="noopener"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 font-medium transition"
-              >
-                <span>Local Library</span>
-                <span class="text-stone-400">↗</span>
-              </a>
-              <span class="text-[11px] text-stone-400 ml-auto hidden sm:inline">Affiliate links help fund this index</span>
+              <span class="text-stone-400 font-medium">Find:</span>
+              <a href="${bookshopUrl}" target="_blank" rel="noopener sponsored" class="px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Bookshop.org ↗</a>
+              <a href="${amazonUrl}" target="_blank" rel="noopener sponsored" class="px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Amazon ↗</a>
+              <a href="${libraryUrl}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 font-medium transition">Library ↗</a>
             </div>
           </div>
         </div>
-
-        <!-- Enlarged 5-Category Summary Grid -->
-        <div class="mt-5 pt-4 border-t border-stone-200 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-          ${summaryItems}
-        </div>
+        <div class="mt-5 pt-4 border-t border-stone-200 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">${summaryItems}</div>
       `;
 
-      // Render Unrated State vs. AI Preview vs. Reader-Verified Breakdown
       if (book.status === 'unrated') {
-        const hasAiData = Boolean(book.aiEstimate);
         contentArea.innerHTML = `
           <div class="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-4 shadow-2xs">
             <div class="max-w-md mx-auto space-y-2">
               <h2 class="text-base font-bold text-stone-900">No Reader Content Ratings Yet</h2>
-              <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                <strong>Should I Read?</strong> relies on real readers first. If you have read <em>${escapeHtml(book.title)}</em>, add the first ratings in a few clicks.
-              </p>
+              <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">Be the first reader to add ratings for <em>${escapeHtml(book.title)}</em>.</p>
             </div>
             <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onclick="openRateModal()"
-                class="w-full sm:w-auto px-5 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
-              >
-                + Add First Reader Rating
-              </button>
-              <button
-                id="analyzeAiBtn"
-                type="button"
-                onclick="triggerAiEstimate()"
-                class="w-full sm:w-auto px-5 py-2.5 bg-stone-50 hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
-              >
-                ${hasAiData ? 'Run Preliminary AI Scan (Optional)' : 'Generate Preliminary AI Scan (Optional)'}
-              </button>
+              <button type="button" onclick="openRateModal()" class="w-full sm:w-auto px-5 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">+ Add First Reader Rating</button>
             </div>
-            <p class="text-xs text-stone-400">
-              AI scans are strictly optional, user-initiated, and clearly labeled until replaced by human votes.
-            </p>
           </div>
         `;
         return;
       }
 
-      if (book.status === 'ai-preview') {
-        contentArea.innerHTML = `
-          <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="text-xs text-amber-950 leading-relaxed">
-              <span class="font-semibold">Preliminary AI Estimate:</span> Generated on demand from public book summaries. Not yet verified by human readers.
-            </div>
-            <button
-              type="button"
-              onclick="openRateModal()"
-              class="px-3.5 py-2 bg-stone-900 text-white text-xs font-semibold rounded-lg hover:bg-stone-800 transition shrink-0 cursor-pointer"
-            >
-              Verify with Your Rating
-            </button>
-          </div>
-          ${CATEGORIES.map(cat => {
-            const item = book.aiEstimate[cat.id];
-            const style = SEVERITY_LEVELS[item.level];
-            return `
-              <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-2xs">
-                <div class="flex items-center justify-between gap-3 pb-3 border-b border-stone-100">
-                  <h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2>
-                  <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}">
-                    <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-                    ${escapeHtml(item.level)} (AI Estimate)
-                  </span>
-                </div>
-                <p class="text-sm text-stone-700 mt-3 leading-relaxed">${escapeHtml(item.note)}</p>
-              </article>
-            `;
-          }).join('')}
-        `;
-        return;
-      }
-
-      // Render Verified Human-Crowdsourced Breakdown
       const categoryCardsHtml = CATEGORIES.map(cat => {
         const catData = book.ratings[cat.id];
         const stats = getCategoryStats(catData.votes);
@@ -1840,9 +1365,7 @@
           return `
             <div class="flex items-center gap-2.5 text-xs">
               <span class="w-16 font-medium text-stone-600">${lvl}</span>
-              <div class="flex-1 h-2 bg-stone-100 rounded-full overflow-hidden">
-                <div class="${lvlStyle.barColor} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
-              </div>
+              <div class="flex-1 h-2 bg-stone-100 rounded-full overflow-hidden"><div class="${lvlStyle.barColor} h-full rounded-full" style="width: ${pct}%"></div></div>
               <span class="w-8 text-right font-medium text-stone-700 tabular-nums">${count}</span>
             </div>
           `;
@@ -1853,103 +1376,29 @@
           ? sortedNotes.map(note => `
               <div class="flex items-start justify-between gap-3 p-3.5 rounded-lg bg-stone-50/80 border border-stone-200/80">
                 <div class="flex-1 space-y-1.5">
-                  ${note.spoiler ? `
-                    <div class="flex items-center gap-2">
-                      <span class="text-[11px] font-semibold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded">Spoiler</span>
-                      <button
-                        type="button"
-                        onclick="toggleSpoiler('${escapeHtml(note.id)}')"
-                        class="text-xs font-medium text-stone-600 underline hover:text-stone-900 cursor-pointer"
-                      >
-                        Reveal note
-                      </button>
-                    </div>
-                  ` : ''}
-                  <p id="note-text-${escapeHtml(note.id)}" class="text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">
-                    ${escapeHtml(note.text)}
-                  </p>
+                  ${note.spoiler ? `<div class="flex items-center gap-2"><span class="text-[11px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Spoiler</span><button type="button" onclick="toggleSpoiler('${escapeHtml(note.id)}')" class="text-xs text-stone-600 underline cursor-pointer">Reveal</button></div>` : ''}
+                  <p id="note-text-${escapeHtml(note.id)}" class="text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">${escapeHtml(note.text)}</p>
                 </div>
-                <button
-                  type="button"
-                  onclick="upvoteNote('${escapeHtml(cat.id)}', '${escapeHtml(note.id)}')"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition shrink-0 cursor-pointer ${
-                    note.upvoted
-                      ? 'bg-stone-900 text-white border-stone-900'
-                      : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
-                  }"
-                  title="Mark context note helpful"
-                >
-                  <span>▲</span>
-                  <span class="tabular-nums">${note.votes}</span>
-                </button>
+                <button type="button" onclick="upvoteNote('${escapeHtml(cat.id)}', '${escapeHtml(note.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition shrink-0 cursor-pointer ${note.upvoted ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'}"><span>▲</span><span class="tabular-nums">${note.votes}</span></button>
               </div>
             `).join('')
-          : `<p class="text-xs text-stone-400 italic">No context notes yet. Click "+ Rate Content" to add the first detail.</p>`;
+          : `<p class="text-xs text-stone-400 italic">No context notes yet.</p>`;
 
         return `
           <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-2xs space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
-              <div class="flex items-center gap-2.5">
-                <h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2>
-                <span class="text-xs text-stone-400">· ${stats.total} votes</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="text-xs text-stone-500 hidden sm:inline">${stats.ratio}% agreement</span>
-                <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}">
-                  <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-                  ${stats.consensus}
-                </span>
-              </div>
+              <div class="flex items-center gap-2.5"><h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2><span class="text-xs text-stone-400">· ${stats.total} votes</span></div>
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${stats.consensus}</span>
             </div>
-
             <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-              <!-- Vote Distribution Bars -->
-              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">
-                ${breakdownBars}
-              </div>
-
-              <!-- Community Context Bullets -->
-              <div class="md:col-span-7 space-y-2.5">
-                <div class="text-xs font-semibold text-stone-500">Reader Context Notes</div>
-                ${notesHtml}
-              </div>
+              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">${breakdownBars}</div>
+              <div class="md:col-span-7 space-y-2.5"><div class="text-xs font-semibold text-stone-500">Reader Context Notes</div>${notesHtml}</div>
             </div>
           </article>
         `;
       }).join('');
 
-      const bottomSponsorCard = `
-        <div class="bg-white border border-stone-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-          <div class="space-y-0.5">
-            <div class="flex items-center gap-2">
-              <span class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded">Partner Slot</span>
-              <span class="text-xs font-semibold text-stone-900">Ready to read <em>${escapeHtml(book.title)}</em>?</span>
-            </div>
-            <p class="text-xs text-stone-500">
-              Grab a copy via Bookshop.org to support independent bookstores and keep Should I Read? online.
-            </p>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <a
-              href="${bookshopUrl}"
-              target="_blank"
-              rel="noopener sponsored"
-              class="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition"
-            >
-              Order on Bookshop.org ↗
-            </a>
-            <button
-              type="button"
-              onclick="openSupportModal()"
-              class="px-3 py-2 bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer"
-            >
-              Tip Index
-            </button>
-          </div>
-        </div>
-      `;
-
-      contentArea.innerHTML = categoryCardsHtml + bottomSponsorCard;
+      contentArea.innerHTML = categoryCardsHtml;
     }
 
     function toggleSpoiler(noteId) {
@@ -1970,126 +1419,19 @@
       renderBook();
     }
 
-    // Optional User-Initiated AI Estimate (Analyzes real book synopsis & subject metadata)
-    async function triggerAiEstimate() {
-      const btn = document.getElementById('analyzeAiBtn');
-      const book = BOOKS[currentBookId];
-      if (!btn) return;
-
-      btn.disabled = true;
-      btn.textContent = 'Analyzing synopsis & metadata...';
-
-      let extraSubjects = [];
-      if (book.workKey) {
-        try {
-          const res = await fetch(`https://openlibrary.org${book.workKey}.json`);
-          if (res.ok) {
-            const workData = await res.json();
-            const rawDesc = typeof workData.description === 'string'
-              ? workData.description
-              : workData.description?.value;
-            if (rawDesc) book.description = rawDesc;
-            if (Array.isArray(workData.subjects)) extraSubjects = workData.subjects;
-          }
-        } catch (e) {
-          // Continue with existing metadata
-        }
-      }
-
-      setTimeout(() => {
-        if (!book.aiEstimate) {
-          book.aiEstimate = buildContextualAiEstimate(book, extraSubjects);
-        }
-        book.status = 'ai-preview';
-        renderBook();
-        showToast('Preliminary AI estimate generated from book metadata');
-      }, 650);
-    }
-
-    function buildContextualAiEstimate(book, extraSubjects = []) {
-      const corpus = [
-        book.title,
-        book.genre,
-        book.audience,
-        book.description,
-        ...extraSubjects
-      ].join(' ').toLowerCase();
-
-      const hasAny = (words) => words.some(w => corpus.includes(w));
-
-      let violence = { level: 'None', note: `No depictions of violence or combat were surfaced in the synopsis or subject tags for "${book.title}".` };
-      if (hasAny(['torture', 'massacre', 'slaughter', 'gore', 'brutal', 'serial killer', 'grimdark', 'bloodshed'])) {
-        violence = { level: 'Severe', note: 'Synopsis and subject metadata point to brutal violence, bloodshed, or graphic physical peril.' };
-      } else if (hasAny(['war', 'battle', 'murder', 'assassin', 'sword', 'revenge', 'combat', 'weapon', 'crime', 'thriller', 'attack', 'dragon', 'magic'])) {
-        violence = { level: 'Moderate', note: 'Metadata indicates recurring conflict, physical danger, or fantasy/thriller combat.' };
-      } else if (hasAny(['danger', 'peril', 'duel', 'mystery', 'adventure'])) {
-        violence = { level: 'Mild', note: 'Brief peril or non-graphic action suggested by the book summary.' };
-      }
-
-      let sex = { level: 'None', note: 'No romantic or sexual content is indicated in the available synopsis or tags.' };
-      if (hasAny(['erotica', 'explicit', 'steamy', 'smut', 'seduct', 'brothel'])) {
-        sex = { level: 'Severe', note: 'Catalog tags and synopsis indicate explicit adult romantic or sexual themes.' };
-      } else if (hasAny(['passion', 'affair', 'lover', 'desire', 'sensual', 'romance', 'courtship', 'intimate'])) {
-        sex = { level: 'Moderate', note: 'Contains notable romantic subplots or sensual themes; explicitness awaiting reader verification.' };
-      } else if (hasAny(['love', 'kiss', 'marriage', 'heartbreak', 'crush'])) {
-        sex = { level: 'Mild', note: 'Includes romantic elements without indicators of explicit content.' };
-      }
-
-      let profanity = { level: 'None', note: 'No indicators of strong language surfaced in public metadata.' };
-      if (hasAny(['gritty', 'grimdark', 'street', 'crime', 'thriller', 'contemporary adult'])) {
-        profanity = { level: 'Moderate', note: 'Gritty adult tone suggests occasional to regular strong language; awaiting reader count.' };
-      } else if (book.audience !== 'YA' && hasAny(['adult', 'fiction', 'fantasy', 'novel'])) {
-        profanity = { level: 'Mild', note: 'Typical adult fiction dialogue; specific profanity frequency requires human reader verification.' };
-      }
-
-      let substances = { level: 'None', note: 'No prominent alcohol, drug, or smoking themes mentioned in the synopsis.' };
-      if (hasAny(['addiction', 'overdose', 'heroin', 'cocaine', 'opium', 'narcotic', 'substance abuse'])) {
-        substances = { level: 'Severe', note: 'Synopsis or subject tags reference addiction or heavy substance use.' };
-      } else if (hasAny(['tavern', 'inn', 'ale', 'wine', 'whiskey', 'pub', 'drinking', 'smoking', 'bar', 'drunk'])) {
-        substances = { level: 'Mild', note: 'Social drinking or tavern/cafe settings appear in the story context.' };
-      }
-
-      let intense = { level: 'Mild', note: 'Standard narrative tension; confirm specific triggers with verified readers.' };
-      if (hasAny(['horror', 'nightmare', 'haunted', 'trauma', 'abuse', 'grief', 'starvation', 'poverty', 'orphan', 'tragedy', 'dark'])) {
-        intense = { level: 'Moderate', note: 'Themes of tragedy, hardship, survival, or dark suspense are highlighted in the book overview.' };
-      }
-      if (hasAny(['psychological horror', 'terror', 'torture', 'suicide', 'self-harm'])) {
-        intense = { level: 'Severe', note: 'Subject metadata flags intense psychological distress or horror elements.' };
-      }
-
-      return { violence, sex, profanity, substances, intense };
-    }
-
-    // Hybrid Auth & Guest Quota Helpers
     function updateGuestQuotaBanner() {
       const el = document.getElementById('guestQuotaIndicator');
       if (!el) return;
-
-      const supporterTag = isSupporterUser
-        ? ` <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100 text-amber-900 border border-amber-200">★ Supporter</span>`
-        : '';
-
       if (isVerifiedUser) {
-        el.innerHTML = `<span class="text-emerald-800 font-medium">✓ Verified reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>${supporterTag}`;
+        el.innerHTML = `<span class="text-emerald-800 font-medium">✓ Verified reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`;
       } else {
         const remaining = Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday);
-        el.innerHTML = `
-          <span>Guest IP check: <strong>${remaining}/${GUEST_DAILY_LIMIT}</strong> free left today</span>${supporterTag}
-          <button type="button" onclick="simulateHitGuestLimit()" class="ml-1.5 underline text-stone-600 hover:text-stone-900 cursor-pointer">(Test limit)</button>
-        `;
+        el.innerHTML = `<span>Guest IP check: <strong>${remaining}/${GUEST_DAILY_LIMIT}</strong> free left today</span>`;
       }
     }
 
-    // Supporter Tip Jar Controls
-    function openSupportModal() {
-      selectSupportTier(selectedSupportAmount);
-      document.getElementById('supportModal').classList.remove('hidden');
-    }
-
-    function closeSupportModal() {
-      document.getElementById('supportModal').classList.add('hidden');
-    }
-
+    function openSupportModal() { document.getElementById('supportModal').classList.remove('hidden'); }
+    function closeSupportModal() { document.getElementById('supportModal').classList.add('hidden'); }
     function selectSupportTier(amount) {
       selectedSupportAmount = amount;
       document.querySelectorAll('.support-tier-btn').forEach(btn => {
@@ -2097,145 +1439,72 @@
         btn.classList.toggle('border-stone-900', isMatch);
         btn.classList.toggle('bg-stone-900', isMatch);
         btn.classList.toggle('text-white', isMatch);
-        btn.classList.toggle('border-stone-200', !isMatch);
-        btn.classList.toggle('bg-stone-50', !isMatch);
-        btn.classList.toggle('hover:bg-stone-100', !isMatch);
-        const sub = btn.querySelector('div:last-child');
-        if (sub) {
-          sub.classList.toggle('text-stone-300', isMatch);
-          sub.classList.toggle('text-stone-500', !isMatch);
-        }
       });
-      const confirmBtn = document.getElementById('confirmSupportBtn');
-      if (confirmBtn) {
-        confirmBtn.textContent = `Contribute $${amount} & Unlock Supporter Badge`;
-      }
     }
-
     function completeSupportTip() {
       isSupporterUser = true;
       closeSupportModal();
-      updateGuestQuotaBanner();
-      if (currentView === 'contributions') renderContributionsPage();
-      showToast(`Thank you! $${selectedSupportAmount} tip recorded — Supporter badge unlocked.`);
+      showToast(`Thank you! $${selectedSupportAmount} tip recorded.`);
     }
 
-    function simulateHitGuestLimit() {
-      guestRatingsUsedToday = GUEST_DAILY_LIMIT;
-      updateGuestQuotaBanner();
-      showToast('Simulated reaching daily guest IP limit (2/2 used)');
-    }
-
-    function openAuthModal() {
-      document.getElementById('authModal').classList.remove('hidden');
-      setTimeout(() => document.getElementById('authEmailInput').focus(), 40);
-    }
-
-    function closeAuthModal() {
-      pendingSubmissionAfterAuth = false;
-      document.getElementById('authModal').classList.add('hidden');
-    }
+    function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }
+    function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
 
     async function signInWithGoogle() {
-      if (!supabaseClient) {
-        showToast('Supabase keys are missing in index.html (lines 469-470)');
-        return;
-      }
-
+      if (!supabaseClient) return;
       const { data: sessionData } = await supabaseClient.auth.getSession();
       const currentUser = sessionData?.session?.user;
-
-      // If user currently has an anonymous session, link Google identity to preserve their auth.uid() & past votes
       if (currentUser?.is_anonymous && typeof supabaseClient.auth.linkIdentity === 'function') {
-        const { error: linkErr } = await supabaseClient.auth.linkIdentity({
-          provider: 'google',
-          options: { redirectTo: window.location.origin }
-        });
+        const { error: linkErr } = await supabaseClient.auth.linkIdentity({ provider: 'google', options: { redirectTo: window.location.origin } });
         if (!linkErr) return;
       }
-
-      const { error } = await supabaseClient.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: window.location.origin }
-      });
-      if (error) {
-        showToast(`Google Sign-In error: ${error.message}`);
-      }
+      await supabaseClient.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
     }
 
     async function handleMagicLinkSubmit() {
       const email = document.getElementById('authEmailInput').value.trim();
       if (!email || !email.includes('@')) {
-        showToast('Enter a valid email address for the magic link');
+        showToast('Enter a valid email address');
         return;
       }
-
-      if (!supabaseClient) {
-        showToast('Supabase keys are missing in index.html (lines 469-470)');
-        return;
-      }
-
+      if (!supabaseClient) return;
       const { data: sessionData } = await supabaseClient.auth.getSession();
       const currentUser = sessionData?.session?.user;
-
-      // Upgrade anonymous session in-place so existing votes/notes stay attached to the same auth.uid()
       if (currentUser?.is_anonymous) {
-        const { error: updateErr } = await supabaseClient.auth.updateUser(
-          { email },
-          { emailRedirectTo: window.location.origin }
-        );
+        const { error: updateErr } = await supabaseClient.auth.updateUser({ email }, { emailRedirectTo: window.location.origin });
         if (!updateErr) {
-          document.getElementById('authModal').classList.add('hidden');
-          showToast(`Verification link sent to ${email}! Click it to unlock your account.`);
+          closeAuthModal();
+          showToast(`Verification link sent to ${email}`);
           return;
         }
       }
-
-      const { error } = await supabaseClient.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: window.location.origin }
-      });
-      if (error) {
-        showToast(`Magic link error: ${error.message}`);
-        return;
-      }
-      document.getElementById('authModal').classList.add('hidden');
-      showToast(`Check ${email} for your 1-click sign-in link!`);
+      await supabaseClient.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+      closeAuthModal();
+      showToast(`Check ${email} for your sign-in link`);
     }
 
     async function signOutUser() {
-      if (supabaseClient) {
-        await supabaseClient.auth.signOut();
-      }
+      if (supabaseClient) await supabaseClient.auth.signOut();
       isVerifiedUser = false;
       verifiedUserEmail = '';
       currentSupabaseUserId = null;
       userSubmittedRatings = {};
       updateContributionsBadge();
       updateGuestQuotaBanner();
-      if (supabaseClient) {
-        await db.hydrateFromSupabase();
-      }
+      if (supabaseClient) await db.hydrateFromSupabase();
       if (currentView === 'contributions') renderContributionsPage();
       showToast('Signed out');
     }
 
-    // Rating Submission Modal
     function openRateModal() {
       const book = BOOKS[currentBookId];
       const existing = userSubmittedRatings[currentBookId];
       modalDraftVotes = existing ? { ...existing.votes } : {};
       modalDraftNotes = {};
-      CATEGORIES.forEach(c => {
-        modalDraftNotes[c.id] = { open: false, text: '', spoiler: false };
-      });
+      CATEGORIES.forEach(c => { modalDraftNotes[c.id] = { open: false, text: '', spoiler: false }; });
       document.getElementById('rateModalBookTitle').textContent = `${book.title} — ${book.author}`;
-      document.getElementById('rateModalInstructionText').innerHTML = existing
-        ? `You’ve already rated <strong>${escapeHtml(book.title)}</strong>. Adjust your selections below to update your existing vote without double-counting.`
-        : `Select a severity level for any category you recall. You can also expand <strong>+ Add note</strong> under any category to share objective context.`;
       document.getElementById('submitRatingBtn').textContent = existing ? 'Update Rating' : 'Submit Rating';
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
-      document.getElementById('inlineScaleChevron').textContent = '▾';
       renderModalCategories();
       updateGuestQuotaBanner();
       document.getElementById('rateModal').classList.remove('hidden');
@@ -2250,33 +1519,21 @@
       if (chevron) chevron.textContent = isHidden ? '▴' : '▾';
     }
 
-    function closeRateModal() {
-      document.getElementById('rateModal').classList.add('hidden');
-    }
+    function closeRateModal() { document.getElementById('rateModal').classList.add('hidden'); }
 
     function toggleModalCategoryNote(catId) {
       const current = modalDraftNotes[catId] || { open: false, text: '', spoiler: false };
       modalDraftNotes[catId] = { ...current, open: !current.open };
       renderModalCategories();
-      if (modalDraftNotes[catId].open) {
-        setTimeout(() => {
-          const input = document.getElementById(`modalNoteInput-${catId}`);
-          if (input) input.focus();
-        }, 20);
-      }
     }
 
     function updateModalCategoryNoteText(catId, value) {
-      if (!modalDraftNotes[catId]) {
-        modalDraftNotes[catId] = { open: true, text: '', spoiler: false };
-      }
+      if (!modalDraftNotes[catId]) modalDraftNotes[catId] = { open: true, text: '', spoiler: false };
       modalDraftNotes[catId].text = value;
     }
 
     function toggleModalCategoryNoteSpoiler(catId, checked) {
-      if (!modalDraftNotes[catId]) {
-        modalDraftNotes[catId] = { open: true, text: '', spoiler: false };
-      }
+      if (!modalDraftNotes[catId]) modalDraftNotes[catId] = { open: true, text: '', spoiler: false };
       modalDraftNotes[catId].spoiler = checked;
     }
 
@@ -2285,68 +1542,22 @@
       container.innerHTML = CATEGORIES.map(cat => {
         const selected = modalDraftVotes[cat.id];
         const noteState = modalDraftNotes[cat.id] || { open: false, text: '', spoiler: false };
-        const hasNoteText = noteState.text.trim().length > 0;
-
         const buttons = SEVERITY_ORDER.map(lvl => {
           const isSelected = selected === lvl;
-          const activeClass = isSelected
-            ? 'bg-stone-900 text-white border-stone-900 font-semibold'
-            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100';
-          return `
-            <button
-              type="button"
-              onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')"
-              class="py-1.5 text-xs rounded-md border transition cursor-pointer ${activeClass}"
-            >
-              ${lvl}
-            </button>
-          `;
+          return `<button type="button" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="py-1.5 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
         }).join('');
 
         return `
           <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold text-stone-900">${escapeHtml(cat.title)}</span>
-              <div class="flex items-center gap-2.5">
-                <span class="text-xs font-medium text-stone-500">${selected ? selected : 'Skipped'}</span>
-                <button
-                  type="button"
-                  onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')"
-                  class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${
-                    noteState.open || hasNoteText
-                      ? 'border-stone-400 bg-stone-200/70 text-stone-900'
-                      : 'border-stone-200 bg-white text-stone-600 hover:text-stone-900 hover:border-stone-300'
-                  }"
-                >
-                  ${noteState.open ? '− Hide note' : hasNoteText ? '✎ Edit note' : '+ Add note'}
-                </button>
-              </div>
+              <button type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${noteState.open || noteState.text ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide note' : '+ Add note'}</button>
             </div>
-
-            <div class="grid grid-cols-4 gap-1.5">
-              ${buttons}
-            </div>
-
+            <div class="grid grid-cols-4 gap-1.5">${buttons}</div>
             ${noteState.open ? `
               <div class="pt-1.5 space-y-1.5">
-                <input
-                  id="modalNoteInput-${escapeHtml(cat.id)}"
-                  type="text"
-                  maxlength="220"
-                  value="${escapeHtml(noteState.text)}"
-                  oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)"
-                  placeholder="Optional: brief context for ${escapeHtml(cat.title.toLowerCase())} (max 220 chars)..."
-                  class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-stone-400"
-                />
-                <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    ${noteState.spoiler ? 'checked' : ''}
-                    onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)"
-                    class="rounded border-stone-300 text-stone-900 focus:ring-stone-500"
-                  />
-                  <span>Contains spoiler (blur until clicked)</span>
-                </label>
+                <input type="text" maxlength="220" value="${escapeHtml(noteState.text)}" oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)" placeholder="Optional context..." class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 focus:outline-none" />
+                <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
               </div>
             ` : ''}
           </div>
@@ -2355,50 +1566,27 @@
     }
 
     function selectModalSeverity(catId, level) {
-      if (modalDraftVotes[catId] === level) {
-        delete modalDraftVotes[catId];
-      } else {
-        modalDraftVotes[catId] = level;
-      }
+      if (modalDraftVotes[catId] === level) delete modalDraftVotes[catId];
+      else modalDraftVotes[catId] = level;
       renderModalCategories();
     }
 
     async function submitRating() {
       const selectedCats = Object.keys(modalDraftVotes);
-      const enteredNotes = Object.entries(modalDraftNotes)
-        .filter(([, n]) => n && n.text && n.text.trim().length > 0);
-
+      const enteredNotes = Object.entries(modalDraftNotes).filter(([, n]) => n && n.text && n.text.trim().length > 0);
       if (selectedCats.length === 0 && enteredNotes.length === 0) {
-        showToast('Select at least one severity level or add a context note');
+        showToast('Select at least one severity level or add a note');
         return;
       }
-
       const previousSubmission = userSubmittedRatings[currentBookId];
       const isUpdate = Boolean(previousSubmission);
 
-      if (!isUpdate && !isVerifiedUser && guestRatingsUsedToday >= GUEST_DAILY_LIMIT) {
-        pendingSubmissionAfterAuth = true;
-        openAuthModal();
-        return;
-      }
-
-      const submitBtn = document.getElementById('submitRatingBtn');
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Saving...';
-      }
-
       const book = BOOKS[currentBookId];
-      if (book.status !== 'verified') {
-        book.status = 'verified';
-      }
+      if (book.status !== 'verified') book.status = 'verified';
 
-      // If updating an existing submission, roll back previous category votes first
       if (previousSubmission && previousSubmission.votes) {
         Object.entries(previousSubmission.votes).forEach(([catId, prevLevel]) => {
-          if (book.ratings[catId]?.votes[prevLevel] > 0) {
-            book.ratings[catId].votes[prevLevel] -= 1;
-          }
+          if (book.ratings[catId]?.votes[prevLevel] > 0) book.ratings[catId].votes[prevLevel] -= 1;
         });
       }
 
@@ -2408,73 +1596,39 @@
       });
 
       enteredNotes.forEach(([catId, noteObj]) => {
-        book.ratings[catId].notes.unshift({
-          id: 'note-' + Date.now() + '-' + catId,
-          text: noteObj.text.trim(),
-          votes: 1,
-          spoiler: Boolean(noteObj.spoiler),
-          upvoted: true,
-          isUserNote: true
-        });
+        book.ratings[catId].notes.unshift({ id: 'note-' + Date.now() + '-' + catId, text: noteObj.text.trim(), votes: 1, spoiler: Boolean(noteObj.spoiler), upvoted: true, isUserNote: true });
       });
 
       if (!isUpdate) {
         book.contributorCount += 1;
-        if (!isVerifiedUser) {
-          guestRatingsUsedToday += 1;
-        }
+        if (!isVerifiedUser) guestRatingsUsedToday += 1;
       }
 
       userSubmittedRatings[currentBookId] = { votes: { ...modalDraftVotes } };
       updateContributionsBadge();
-
-      // Sync with Supabase if configured
-      const syncResult = await db.syncRating(book, modalDraftVotes, enteredNotes);
-
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Submit Rating';
-      }
-
+      await db.syncRating(book, modalDraftVotes, enteredNotes);
       closeRateModal();
       renderBook();
-
-      if (syncResult && syncResult.ok) {
-        showToast(isUpdate ? `Saved updated rating to cloud for ${book.title}` : `Saved rating to database for ${book.title}`);
-      } else if (!db.isLive()) {
-        showToast(
-          isUpdate
-            ? `Updated your rating for ${book.title}`
-            : `Guest rating recorded (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} free left today)`
-        );
-      }
+      showToast('Rating saved successfully');
     }
 
-    // Normalize Google Books API volume into Should I Read? book model
     function normalizeGoogleVolume(item) {
       const info = item.volumeInfo || {};
       const identifiers = info.industryIdentifiers || [];
       const isbnObj = identifiers.find(i => i.type === 'ISBN_13') || identifiers.find(i => i.type === 'ISBN_10');
       const isbn = isbnObj ? isbnObj.identifier : item.id;
       const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
-      const coverUrl = rawThumb
-        ? rawThumb.replace('http://', 'https://').replace('&edge=curl', '')
-        : (isbnObj ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
-
-      const categories = info.categories || ['General Fiction'];
-      const isYA = categories.some(c => /juvenile|young adult/i.test(c));
-
+      const coverUrl = rawThumb ? rawThumb.replace('http://', 'https://').replace('&edge=curl', '') : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
       return {
         id: 'gb-' + item.id,
         title: info.title || 'Untitled Edition',
-        author: (info.authors && info.authors.join(', ')) || 'Unknown Author',
+        author: (info.authors && info.authors.join(', ')) || 'Unknown',
         year: info.publishedDate ? info.publishedDate.slice(0, 4) : 'N/A',
         isbn,
-        genre: categories[0],
-        audience: isYA ? 'YA' : 'Adult',
-        pages: info.pageCount || null,
+        genre: info.categories?.[0] || 'General',
+        audience: 'Adult',
         coverUrl,
-        description: info.description || 'No publisher synopsis available for this edition.',
+        description: info.description || '',
         status: 'unrated',
         contributorCount: 0,
         ratings: {
@@ -2487,36 +1641,20 @@
       };
     }
 
-    // Normalize Open Library Search doc into Should I Read? book model
     function normalizeOpenLibraryDoc(doc) {
-      const isbn = Array.isArray(doc.isbn) && doc.isbn.length > 0
-        ? (doc.isbn.find(code => code.length === 13) || doc.isbn[0])
-        : (doc.key ? doc.key.replace('/works/', '') : 'N/A');
-
-      const coverUrl = doc.cover_i
-        ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`
-        : (isbn !== 'N/A'
-          ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`
-          : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
-
-      const subjects = Array.isArray(doc.subject) ? doc.subject.slice(0, 4) : [];
-      const isYA = subjects.some(s => /young adult|juvenile/i.test(s));
-      const cleanKey = (doc.key || isbn).replace(/[^a-zA-Z0-9_-]/g, '');
-
+      const isbn = Array.isArray(doc.isbn) && doc.isbn.length > 0 ? (doc.isbn.find(c => c.length === 13) || doc.isbn[0]) : (doc.key ? doc.key.replace('/works/', '') : 'N/A');
+      const coverUrl = doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
       return {
-        id: 'ol-' + cleanKey,
+        id: 'ol-' + (doc.key || isbn).replace(/[^a-zA-Z0-9_-]/g, ''),
         workKey: doc.key || null,
-        title: doc.title || 'Untitled Edition',
-        author: Array.isArray(doc.author_name) ? doc.author_name.slice(0, 2).join(', ') : 'Unknown Author',
+        title: doc.title || 'Untitled',
+        author: Array.isArray(doc.author_name) ? doc.author_name.slice(0, 2).join(', ') : 'Unknown',
         year: doc.first_publish_year ? String(doc.first_publish_year) : 'N/A',
         isbn,
-        genre: subjects[0] || 'Fiction / General',
-        audience: isYA ? 'YA' : 'Adult',
-        pages: doc.number_of_pages_median || null,
+        genre: doc.subject?.[0] || 'Fiction',
+        audience: 'Adult',
         coverUrl,
-        description: doc.first_sentence
-          ? (Array.isArray(doc.first_sentence) ? doc.first_sentence[0] : doc.first_sentence)
-          : '',
+        description: '',
         status: 'unrated',
         contributorCount: 0,
         ratings: {
@@ -2533,11 +1671,7 @@
       const trimmed = query.trim();
       const digitsOnly = trimmed.replace(/[-\s]/g, '');
       const isIsbn = /^(97(8|9))?\d{9}(\d|X)$/i.test(digitsOnly);
-
-      const olUrl = isIsbn
-        ? `https://openlibrary.org/search.json?isbn=${encodeURIComponent(digitsOnly)}&limit=${limit}`
-        : `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=${limit}`;
-
+      const olUrl = isIsbn ? `https://openlibrary.org/search.json?isbn=${encodeURIComponent(digitsOnly)}&limit=${limit}` : `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=${limit}`;
       const gbQuery = isIsbn ? `isbn:${digitsOnly}` : trimmed;
       const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(gbQuery)}&maxResults=${limit}`;
 
@@ -2548,214 +1682,162 @@
 
       const combined = [];
       const seenKeys = new Set();
-
-      if (olRes.status === 'fulfilled' && olRes.value && Array.isArray(olRes.value.docs)) {
+      if (olRes.status === 'fulfilled' && olRes.value?.docs) {
         olRes.value.docs.forEach(doc => {
           const book = normalizeOpenLibraryDoc(doc);
-          const dedupeKey = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
-          if (!seenKeys.has(dedupeKey)) {
-            seenKeys.add(dedupeKey);
-            combined.push(book);
-          }
+          const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
+          if (!seenKeys.has(key)) { seenKeys.add(key); combined.push(book); }
         });
       }
-
-      if (gbRes.status === 'fulfilled' && gbRes.value && Array.isArray(gbRes.value.items)) {
+      if (gbRes.status === 'fulfilled' && gbRes.value?.items) {
         gbRes.value.items.forEach(item => {
           const book = normalizeGoogleVolume(item);
-          const dedupeKey = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
-          if (!seenKeys.has(dedupeKey)) {
-            seenKeys.add(dedupeKey);
-            combined.push(book);
-          }
+          const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
+          if (!seenKeys.has(key)) { seenKeys.add(key); combined.push(book); }
         });
       }
-
       return combined.slice(0, limit);
     }
 
-    // Live Search (Local Index + Open Library & Google Books API)
     function handleSearch(rawQuery, dropdownId = 'searchDropdown') {
       const query = rawQuery.trim();
       const dropdown = document.getElementById(dropdownId);
       const clearBtn = document.getElementById('clearSearchBtn');
       if (!dropdown) return;
-
-      if (dropdownId === 'searchDropdown' && clearBtn) {
-        clearBtn.classList.toggle('hidden', query.length === 0);
-      }
-
-      if (!query) {
-        dropdown.classList.add('hidden');
-        return;
-      }
+      if (dropdownId === 'searchDropdown' && clearBtn) clearBtn.classList.toggle('hidden', !query);
+      if (!query) { dropdown.classList.add('hidden'); return; }
 
       const lower = query.toLowerCase();
-      const localMatches = Object.values(BOOKS).filter(b =>
-        b.title.toLowerCase().includes(lower) ||
-        b.author.toLowerCase().includes(lower) ||
-        b.isbn.includes(query.replace(/[-\s]/g, ''))
-      );
-
+      const localMatches = Object.values(BOOKS).filter(b => b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower) || b.isbn.includes(query.replace(/[-\s]/g, '')));
       renderSearchDropdown(localMatches, [], query, true, dropdownId);
 
       const timerRef = dropdownId === 'homeSearchDropdown' ? homeSearchDebounceTimer : searchDebounceTimer;
       clearTimeout(timerRef);
-
       const newTimer = setTimeout(async () => {
         try {
           const remoteBooks = await fetchCatalogResults(query, 6);
-          remoteBooks.forEach(b => {
-            liveSearchResultsCache[b.id] = b;
-          });
+          remoteBooks.forEach(b => { liveSearchResultsCache[b.id] = b; });
           renderSearchDropdown(localMatches, remoteBooks, query, false, dropdownId);
-        } catch (err) {
+        } catch (e) {
           renderSearchDropdown(localMatches, [], query, false, dropdownId);
         }
       }, 300);
-
-      if (dropdownId === 'homeSearchDropdown') {
-        homeSearchDebounceTimer = newTimer;
-      } else {
-        searchDebounceTimer = newTimer;
-      }
+      if (dropdownId === 'homeSearchDropdown') homeSearchDebounceTimer = newTimer;
+      else searchDebounceTimer = newTimer;
     }
 
     function renderSearchDropdown(localMatches, remoteMatches, query, isLoading, dropdownId) {
       const dropdown = document.getElementById(dropdownId);
       if (!dropdown) return;
       dropdown.classList.remove('hidden');
-
       let html = '';
-
       if (localMatches.length > 0) {
         html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">In Should I Read? Index</div>`;
-        html += localMatches.map(b => {
-          const tag = b.status === 'verified'
-            ? `<span class="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Verified (${b.contributorCount})</span>`
-            : `<span class="text-xs text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">Unrated</span>`;
-          return `
-            <button
-              type="button"
-              onclick="selectBook('${escapeHtml(b.id)}'); closeAllDropdowns();"
-              class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 transition cursor-pointer"
-            >
-              <div class="flex items-center gap-3 min-w-0">
-                <img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
-                <div class="min-w-0">
-                  <div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div>
-                  <div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)} · ${escapeHtml(b.year)}</div>
-                </div>
-              </div>
-              <div class="shrink-0">${tag}</div>
-            </button>
-          `;
-        }).join('');
+        html += localMatches.map(b => `
+          <button type="button" onclick="selectBook('${escapeHtml(b.id)}'); closeAllDropdowns();" class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 cursor-pointer">
+            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)}</div></div></div>
+            <span class="text-xs text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full">Verified (${b.contributorCount})</span>
+          </button>
+        `).join('');
       }
-
       if (isLoading) {
-        html += `<div class="px-3.5 py-3 text-xs text-stone-400">Searching Open Library &amp; Google Books for "${escapeHtml(query)}"...</div>`;
+        html += `<div class="px-3.5 py-3 text-xs text-stone-400">Searching catalog...</div>`;
       } else if (remoteMatches.length > 0) {
-        html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">Book Catalog Results</div>`;
+        html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">Catalog Results</div>`;
         html += remoteMatches.map(b => `
-          <button
-            type="button"
-            onclick="selectGoogleBookResult('${escapeHtml(b.id)}', '${escapeHtml(dropdownId)}')"
-            class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 last:border-b-0 transition cursor-pointer"
-          >
-            <div class="flex items-center gap-3 min-w-0">
-              <img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
-              <div class="min-w-0">
-                <div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div>
-                <div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)} · ${escapeHtml(b.year)} · ISBN ${escapeHtml(b.isbn)}</div>
-              </div>
-            </div>
-            <span class="text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-md shrink-0">Open →</span>
+          <button type="button" onclick="selectGoogleBookResult('${escapeHtml(b.id)}', '${escapeHtml(dropdownId)}')" class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 last:border-b-0 cursor-pointer">
+            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)} · ISBN ${escapeHtml(b.isbn)}</div></div></div>
+            <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md">Open →</span>
           </button>
         `).join('');
       } else if (localMatches.length === 0) {
-        html += `<div class="px-3.5 py-4 text-xs text-stone-500">No books found for "${escapeHtml(query)}". Try another title or 13-digit ISBN.</div>`;
+        html += `<div class="px-3.5 py-4 text-xs text-stone-500">No books found for "${escapeHtml(query)}".</div>`;
       }
-
       dropdown.innerHTML = html;
     }
 
-    async function selectGoogleBookResult(bookId, dropdownId) {
+    async function selectGoogleBookResult(bookId) {
       const book = liveSearchResultsCache[bookId];
       if (!book) return;
-      const existingMatch = Object.values(BOOKS).find(b => b.isbn === book.isbn && book.isbn !== 'N/A');
-      if (existingMatch) {
-        selectBook(existingMatch.id);
-      } else {
-        BOOKS[book.id] = book;
-        selectBook(book.id);
-
-        if (book.workKey && (!book.description || book.description.length < 120)) {
-          try {
-            const res = await fetch(`https://openlibrary.org${book.workKey}.json`);
-            if (res.ok) {
-              const workData = await res.json();
-              const rawDesc = typeof workData.description === 'string'
-                ? workData.description
-                : workData.description?.value;
-              if (rawDesc && currentBookId === book.id) {
-                BOOKS[book.id].description = rawDesc;
-                renderBook();
-              }
-            }
-          } catch (e) {
-            // Keep existing short summary if work fetch fails
-          }
-        }
-      }
+      BOOKS[book.id] = book;
+      selectBook(book.id);
       closeAllDropdowns();
     }
 
     function closeAllDropdowns() {
-      const d1 = document.getElementById('searchDropdown');
-      const d2 = document.getElementById('homeSearchDropdown');
-      if (d1) d1.classList.add('hidden');
-      if (d2) d2.classList.add('hidden');
+      document.getElementById('searchDropdown')?.classList.add('hidden');
+      document.getElementById('homeSearchDropdown')?.classList.add('hidden');
     }
 
     function clearSearch() {
       const input = document.getElementById('searchInput');
       if (input) input.value = '';
-      const clearBtn = document.getElementById('clearSearchBtn');
-      if (clearBtn) clearBtn.classList.add('hidden');
+      document.getElementById('clearSearchBtn')?.classList.add('hidden');
       closeAllDropdowns();
     }
 
-    // Barcode Scanner & Direct ISBN Lookup
+    // Live Camera Barcode Scanner Implementation using html5-qrcode
+    let html5QrCode = null;
+
     function openScannerModal() {
       document.getElementById('scannerModal').classList.remove('hidden');
-      setTimeout(() => document.getElementById('manualIsbnInput').focus(), 50);
+      setTimeout(() => {
+        if (!html5QrCode) {
+          html5QrCode = new Html5Qrcode("interactive-scanner");
+        }
+        const config = { fps: 10, qrbox: { width: 250, height: 120 } };
+        html5QrCode.start(
+          { facingMode: "environment" },
+          config,
+          onScanSuccess,
+          onScanFailure
+        ).catch(err => {
+          console.warn("Camera access failed or denied:", err);
+          showToast('Camera unavailable — use manual ISBN input below');
+        });
+      }, 100);
     }
 
     function closeScannerModal() {
-      document.getElementById('scannerModal').classList.add('hidden');
+      if (html5QrCode && html5QrCode.isScanning) {
+        html5QrCode.stop().then(() => {
+          document.getElementById('scannerModal').classList.add('hidden');
+        }).catch(err => {
+          console.error("Failed to stop scanner", err);
+          document.getElementById('scannerModal').classList.add('hidden');
+        });
+      } else {
+        document.getElementById('scannerModal').classList.add('hidden');
+      }
     }
 
-    async function lookupManualIsbn() {
-      const raw = document.getElementById('manualIsbnInput').value.trim();
+    async function onScanSuccess(decodedText, decodedResult) {
+      const cleaned = decodedText.replace(/[-\s]/g, '');
+      if (/^(97(8|9))?\d{9}(\d|X)$/i.test(cleaned)) {
+        await closeScannerModal();
+        document.getElementById('manualIsbnInput').value = cleaned;
+        lookupManualIsbn(cleaned);
+      }
+    }
+
+    function onScanFailure(error) {
+      // Ignore routine scan frame misses
+    }
+
+    async function lookupManualIsbn(isbnOverride = null) {
+      const raw = isbnOverride || document.getElementById('manualIsbnInput').value.trim();
       const cleaned = raw.replace(/[-\s]/g, '');
       if (!cleaned) {
         showToast('Enter an ISBN barcode number first');
         return;
       }
-
       const localMatch = Object.values(BOOKS).find(b => b.isbn === cleaned);
       if (localMatch) {
         closeScannerModal();
         selectBook(localMatch.id);
-        showToast(`Matched in index: ${localMatch.title}`);
+        showToast(`Matched: ${localMatch.title}`);
         return;
       }
-
-      const btn = document.getElementById('isbnLookupBtn');
-      btn.disabled = true;
-      btn.textContent = 'Searching...';
-
       try {
         const results = await fetchCatalogResults(cleaned, 1);
         if (results && results.length > 0) {
@@ -2768,29 +1850,19 @@
           showToast(`No book found for ISBN ${cleaned}`);
         }
       } catch (e) {
-        showToast('Catalog lookup failed — check connection');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Lookup';
+        showToast('Catalog lookup failed');
       }
     }
 
-    // Close search dropdowns on outside click
     document.addEventListener('click', (e) => {
-      const d1 = document.getElementById('searchDropdown');
-      const i1 = document.getElementById('searchInput');
-      if (d1 && i1 && !d1.contains(e.target) && e.target !== i1) {
-        d1.classList.add('hidden');
+      if (!document.getElementById('searchDropdown')?.contains(e.target) && e.target !== document.getElementById('searchInput')) {
+        document.getElementById('searchDropdown')?.classList.add('hidden');
       }
-
-      const d2 = document.getElementById('homeSearchDropdown');
-      const i2 = document.getElementById('homeSearchInput');
-      if (d2 && i2 && !d2.contains(e.target) && e.target !== i2) {
-        d2.classList.add('hidden');
+      if (!document.getElementById('homeSearchDropdown')?.contains(e.target) && e.target !== document.getElementById('homeSearchInput')) {
+        document.getElementById('homeSearchDropdown')?.classList.add('hidden');
       }
     });
 
-    // Initial boot into Homepage (or hash route) & hydrate live Supabase data
     const initialHash = window.location.hash.replace('#', '');
     if (['about', 'guidelines', 'moderation', 'privacy'].includes(initialHash)) {
       openStaticPage(initialHash);

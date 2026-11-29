@@ -257,32 +257,7 @@
           </div>
         </div>
 
-        <div class="border-t border-stone-200 pt-3 space-y-2">
-          <p class="text-xs font-medium text-stone-500">Quick sample barcodes:</p>
-          <div class="grid grid-cols-1 gap-2">
-            <button type="button" onclick="simulateScan('red-rising')" class="flex items-center justify-between p-2.5 rounded-lg border border-stone-200 hover:border-stone-400 hover:bg-stone-50 text-left transition cursor-pointer">
-              <div>
-                <div class="text-xs font-semibold text-stone-900">Red Rising — Pierce Brown</div>
-                <div class="text-xs text-stone-500">ISBN 9780345539786</div>
-              </div>
-              <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md border border-stone-200">Open →</span>
-            </button>
-            <button type="button" onclick="simulateScan('curse-dark')" class="flex items-center justify-between p-2.5 rounded-lg border border-stone-200 hover:border-stone-400 hover:bg-stone-50 text-left transition cursor-pointer">
-              <div>
-                <div class="text-xs font-semibold text-stone-900">A Curse So Dark and Lonely — Brigid Kemmerer</div>
-                <div class="text-xs text-stone-500">ISBN 9781681195087</div>
-              </div>
-              <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md border border-stone-200">Open →</span>
-            </button>
-            <button type="button" onclick="simulateScan('shadow-wind')" class="flex items-center justify-between p-2.5 rounded-lg border border-stone-200 hover:border-stone-400 hover:bg-stone-50 text-left transition cursor-pointer">
-              <div>
-                <div class="text-xs font-semibold text-stone-900">The Shadow of the Wind — Carlos Ruiz Zafón</div>
-                <div class="text-xs text-stone-500">ISBN 9780143034902 · Unrated</div>
-              </div>
-              <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md border border-stone-200">Open →</span>
-            </button>
-          </div>
-        </div>
+
       </div>
     </div>
   </div>
@@ -448,7 +423,7 @@
     }
 
     // Production Supabase Configuration (Paste your live project keys here when deploying)
-    const SUPABASE_URL = 'https://swymoaixqfjzmysdrdlk.supabase.co/';
+    const SUPABASE_URL = 'https://swymoaixqfjzmysdrdlk.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_btHs_H3-futxyun-o1HYbg_ErGwVxhZ';
 
     const supabaseClient = (
@@ -761,136 +736,12 @@
 
     const SEVERITY_ORDER = ['None', 'Mild', 'Moderate', 'Severe'];
 
-    // Seed Book Dataset with real cover art URLs & publisher descriptions
-    const BOOKS = {
-      'red-rising': {
-        id: 'red-rising',
-        title: 'Red Rising',
-        author: 'Pierce Brown',
-        year: '2014',
-        isbn: '9780345539786',
-        genre: 'Sci-Fi / Dystopian Fantasy',
-        audience: 'Adult / Older YA',
-        pages: 382,
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780345539786-L.jpg',
-        description: 'Darrow is a Red, a member of the lowest caste in the color-coded society of the future. Like his fellow Reds, he works all day, believing that he and his people are making the surface of Mars livable for future generations. Yet he spends his life willingly, knowing that his blood and sweat will one day result in a better world for his children. But Darrow and his kind have been betrayed—and he will stop at nothing to infiltrate the ruling Gold caste and bring down their empire from within.',
-        status: 'verified',
-        contributorCount: 142,
-        ratings: {
-          violence: {
-            votes: { None: 1, Mild: 4, Moderate: 19, Severe: 118 },
-            notes: [
-              { id: 'rr-v1', text: 'Frequent brutal hand-to-hand combat, executions, torture, and war casualties throughout the Institute trials.', votes: 84, spoiler: false, upvoted: false },
-              { id: 'rr-v2', text: 'Includes a graphic early scene where Darrow is forced to pull his wife’s feet during a public hanging.', votes: 61, spoiler: true, upvoted: false }
-            ]
-          },
-          sex: {
-            votes: { None: 12, Mild: 76, Moderate: 48, Severe: 6 },
-            notes: [
-              { id: 'rr-s1', text: 'No explicit on-page sex scenes, though sexual assault and slavery among lower castes are referenced.', votes: 53, spoiler: false, upvoted: false },
-              { id: 'rr-s2', text: 'Brief non-graphic kissing and references to nudity during physical conditioning.', votes: 29, spoiler: false, upvoted: false }
-            ]
-          },
-          profanity: {
-            votes: { None: 4, Mild: 28, Moderate: 89, Severe: 21 },
-            notes: [
-              { id: 'rr-p1', text: 'Uses in-universe slang ("bloodydamn", "gorydamn") heavily alongside occasional standard profanity.', votes: 72, spoiler: false, upvoted: false }
-            ]
-          },
-          substances: {
-            votes: { None: 34, Mild: 88, Moderate: 18, Severe: 2 },
-            notes: [
-              { id: 'rr-sub1', text: 'Characters drink wine at banquets; medical stimulants and sedatives are used after injuries.', votes: 31, spoiler: false, upvoted: false }
-            ]
-          },
-          intense: {
-            votes: { None: 2, Mild: 11, Moderate: 41, Severe: 88 },
-            notes: [
-              { id: 'rr-i1', text: 'High-stakes survival betrayal, claustrophobic underground mining scenes, and psychological cruelty.', votes: 67, spoiler: false, upvoted: false }
-            ]
-          }
-        }
-      },
-      'curse-dark': {
-        id: 'curse-dark',
-        title: 'A Curse So Dark and Lonely',
-        author: 'Brigid Kemmerer',
-        year: '2019',
-        isbn: '9781681195087',
-        genre: 'Young Adult Fantasy',
-        audience: 'YA (13+)',
-        pages: 484,
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9781681195087-L.jpg',
-        description: 'Fall in love, break the curse. Cursed by a powerful enchantress to repeat the autumn of his eighteenth year, Prince Rhen, the heir of Emberfall, thought he could be saved easily if a girl fell for him. But that was before he turned into a vicious beast hell-bent on destruction. Nothing has ever been easy for Harper Lacy—living in Washington, D.C. with cerebral palsy, she has learned to be tough enough to survive until she is pulled into Rhen’s cursed realm.',
-        status: 'verified',
-        contributorCount: 96,
-        ratings: {
-          violence: {
-            votes: { None: 3, Mild: 32, Moderate: 54, Severe: 7 },
-            notes: [
-              { id: 'cd-v1', text: 'Sword fights, monster attacks, and off-page deaths of royal guards; moderate blood without graphic gore.', votes: 49, spoiler: false, upvoted: false },
-              { id: 'cd-v2', text: 'Opening scene depicts Harper intervening in a street abduction with a crowbar.', votes: 33, spoiler: false, upvoted: false }
-            ]
-          },
-          sex: {
-            votes: { None: 18, Mild: 68, Moderate: 10, Severe: 0 },
-            notes: [
-              { id: 'cd-s1', text: 'Strictly YA romance—kissing and romantic tension only; no explicit scenes.', votes: 64, spoiler: false, upvoted: false }
-            ]
-          },
-          profanity: {
-            votes: { None: 14, Mild: 65, Moderate: 17, Severe: 0 },
-            notes: [
-              { id: 'cd-p1', text: 'Infrequent mild language ("hell", "damn", "ass"); no strong profanity.', votes: 41, spoiler: false, upvoted: false }
-            ]
-          },
-          substances: {
-            votes: { None: 58, Mild: 35, Moderate: 3, Severe: 0 },
-            notes: [
-              { id: 'cd-sub1', text: 'Background wine served at royal dinners; no substance abuse.', votes: 22, spoiler: false, upvoted: false }
-            ]
-          },
-          intense: {
-            votes: { None: 6, Mild: 38, Moderate: 46, Severe: 6 },
-            notes: [
-              { id: 'cd-i1', text: 'Deals with a parent dying of terminal cancer, kidnapping, and magical coercion.', votes: 52, spoiler: false, upvoted: false }
-            ]
-          }
-        }
-      },
-      'shadow-wind': {
-        id: 'shadow-wind',
-        title: 'The Shadow of the Wind',
-        author: 'Carlos Ruiz Zafón',
-        year: '2001',
-        isbn: '9780143034902',
-        genre: 'Literary Mystery / Historical Fiction',
-        audience: 'Adult',
-        pages: 487,
-        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780143034902-L.jpg',
-        description: 'Barcelona, 1945: A city slowly heals in the aftermath of the Spanish Civil War, and Daniel, an antiquarian book dealer’s son who mourns the loss of his mother, finds solace in a mysterious book entitled The Shadow of the Wind, by one Julián Carax. But when he sets out to find the author’s other works, he makes a shocking discovery: someone has been systematically destroying every copy of every book Carax has written.',
-        status: 'unrated',
-        contributorCount: 0,
-        ratings: {
-          violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
-          sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
-          profanity: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
-          substances: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
-          intense: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] }
-        },
-        aiEstimate: {
-          violence: { level: 'Moderate', note: 'Contains police brutality, torture scenes in a post-war prison, shootings, and arson.' },
-          sex: { level: 'Moderate', note: 'Includes passionate romantic encounters, nudity, and references to brothels.' },
-          profanity: { level: 'Mild', note: 'Occasional crude language and religious exclamations appropriate to 1940s Barcelona.' },
-          substances: { level: 'Mild', note: 'Frequent cigarette smoking and social drinking in cafes.' },
-          intense: { level: 'Moderate', note: 'Gothic mystery atmosphere with themes of grief, obsession, and authoritarian persecution.' }
-        }
-      }
-    };
+    // Live Book Index (hydrated from Supabase & real-time catalog searches)
+    const BOOKS = {};
 
     let currentView = 'home'; // 'home' | 'book' | 'static' | 'contributions'
     let currentStaticPage = 'about';
-    let currentBookId = 'red-rising';
+    let currentBookId = null;
     let modalDraftVotes = {};
     let modalDraftNotes = {}; // { [catId]: { open: boolean, text: string, spoiler: boolean } }
     let synopsisExpanded = false;
@@ -1170,20 +1021,22 @@
               </button>
             </div>
 
-            <!-- Adaptive Reading Suggestions (Recent + Popular) -->
-            <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs text-stone-500">
-              <span>Maybe you’re interested in?</span>
-              ${suggestedItems.map(({ book, reason }) => `
-                <button
-                  type="button"
-                  onclick="selectBook('${escapeHtml(book.id)}')"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-stone-700 font-medium transition cursor-pointer"
-                >
-                  <span>${escapeHtml(book.title)}</span>
-                  <span class="text-[10px] text-stone-400 font-normal">· ${escapeHtml(reason)}</span>
-                </button>
-              `).join('')}
-            </div>
+            <!-- Adaptive Reading Suggestions (Recent + Popular, shown once books exist) -->
+            ${suggestedItems.length > 0 ? `
+              <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs text-stone-500">
+                <span>Maybe you’re interested in?</span>
+                ${suggestedItems.map(({ book, reason }) => `
+                  <button
+                    type="button"
+                    onclick="selectBook('${escapeHtml(book.id)}')"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-stone-700 font-medium transition cursor-pointer"
+                  >
+                    <span>${escapeHtml(book.title)}</span>
+                    <span class="text-[10px] text-stone-400 font-normal">· ${escapeHtml(reason)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
           </div>
         </div>
 
@@ -1209,49 +1062,58 @@
         <div class="space-y-3">
           <div class="flex items-center justify-between px-0.5">
             <h2 class="text-xs font-semibold text-stone-500">Recently Verified Titles</h2>
-            <span class="text-xs text-stone-400">${totalVotesLogged} reader contributions logged</span>
+            <span class="text-xs text-stone-400">${totalVotesLogged} reader ${totalVotesLogged === 1 ? 'contribution' : 'contributions'} logged</span>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${verifiedBooks.map(book => {
-              const badgesHtml = CATEGORIES.map(cat => {
-                const stats = getCategoryStats(book.ratings[cat.id].votes);
-                const style = SEVERITY_LEVELS[stats.consensus];
+          ${verifiedBooks.length > 0 ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${verifiedBooks.map(book => {
+                const badgesHtml = CATEGORIES.map(cat => {
+                  const stats = getCategoryStats(book.ratings[cat.id].votes);
+                  const style = SEVERITY_LEVELS[stats.consensus];
+                  return `
+                    <div class="flex items-center justify-between text-xs py-1">
+                      <span class="text-stone-600">${escapeHtml(cat.title)}</span>
+                      <span class="inline-flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md border ${style.badgeBg}">
+                        <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                        ${stats.consensus}
+                      </span>
+                    </div>
+                  `;
+                }).join('');
+
                 return `
-                  <div class="flex items-center justify-between text-xs py-1">
-                    <span class="text-stone-600">${escapeHtml(cat.title)}</span>
-                    <span class="inline-flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md border ${style.badgeBg}">
-                      <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-                      ${stats.consensus}
-                    </span>
-                  </div>
+                  <article
+                    onclick="selectBook('${escapeHtml(book.id)}')"
+                    class="bg-white border border-stone-200 hover:border-stone-400 rounded-xl p-4 shadow-2xs transition cursor-pointer flex gap-4 group"
+                  >
+                    <img
+                      src="${escapeHtml(book.coverUrl)}"
+                      alt="${escapeHtml(book.title)} cover"
+                      class="w-20 h-30 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0"
+                      onerror="this.src='https://placehold.co/160x240/e7e5e4/57534e?text=Book'"
+                    />
+                    <div class="flex-1 min-w-0 flex flex-col justify-between space-y-2.5">
+                      <div>
+                        <h3 class="text-base font-bold text-stone-900 group-hover:underline truncate">${escapeHtml(book.title)}</h3>
+                        <p class="text-xs text-stone-500">${escapeHtml(book.author)} · ${escapeHtml(book.year)}</p>
+                      </div>
+                      <div class="border-t border-stone-100 pt-2 divide-y divide-stone-100">
+                        ${badgesHtml}
+                      </div>
+                    </div>
+                  </article>
                 `;
-              }).join('');
-
-              return `
-                <article
-                  onclick="selectBook('${escapeHtml(book.id)}')"
-                  class="bg-white border border-stone-200 hover:border-stone-400 rounded-xl p-4 shadow-2xs transition cursor-pointer flex gap-4 group"
-                >
-                  <img
-                    src="${escapeHtml(book.coverUrl)}"
-                    alt="${escapeHtml(book.title)} cover"
-                    class="w-20 h-30 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0"
-                    onerror="this.src='https://placehold.co/160x240/e7e5e4/57534e?text=Book'"
-                  />
-                  <div class="flex-1 min-w-0 flex flex-col justify-between space-y-2.5">
-                    <div>
-                      <h3 class="text-base font-bold text-stone-900 group-hover:underline truncate">${escapeHtml(book.title)}</h3>
-                      <p class="text-xs text-stone-500">${escapeHtml(book.author)} · ${escapeHtml(book.year)}</p>
-                    </div>
-                    <div class="border-t border-stone-100 pt-2 divide-y divide-stone-100">
-                      ${badgesHtml}
-                    </div>
-                  </div>
-                </article>
-              `;
-            }).join('')}
-          </div>
+              }).join('')}
+            </div>
+          ` : `
+            <div class="bg-white border border-dashed border-stone-200 rounded-xl p-8 text-center space-y-2">
+              <p class="text-sm font-semibold text-stone-800">No verified titles yet</p>
+              <p class="text-xs text-stone-500 max-w-md mx-auto leading-relaxed">
+                Search for any book above or scan a 13-digit ISBN barcode to pull its catalog details and add the first reader rating.
+              </p>
+            </div>
+          `}
         </div>
       `;
     }
@@ -2874,12 +2736,6 @@
       document.getElementById('scannerModal').classList.add('hidden');
     }
 
-    function simulateScan(bookId) {
-      closeScannerModal();
-      selectBook(bookId);
-      showToast(`Barcode matched: ${BOOKS[bookId].title}`);
-    }
-
     async function lookupManualIsbn() {
       const raw = document.getElementById('manualIsbnInput').value.trim();
       const cleaned = raw.replace(/[-\s]/g, '');
@@ -2934,8 +2790,13 @@
       }
     });
 
-    // Initial boot into Homepage & hydrate live Supabase data
-    goHome();
+    // Initial boot into Homepage (or hash route) & hydrate live Supabase data
+    const initialHash = window.location.hash.replace('#', '');
+    if (['about', 'guidelines', 'moderation', 'privacy'].includes(initialHash)) {
+      openStaticPage(initialHash);
+    } else {
+      goHome();
+    }
     db.hydrateFromSupabase();
   </script>
 </body>

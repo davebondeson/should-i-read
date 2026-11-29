@@ -382,7 +382,7 @@
         <!-- 1-Click Google Sign-In -->
         <button
           type="button"
-          onclick="completeSignIn('reader@gmail.com')"
+          onclick="signInWithGoogle()"
           class="w-full py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition flex items-center justify-center gap-2 cursor-pointer"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
@@ -446,9 +446,9 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Production Supabase Configuration (Paste your live project keys here when deploying)
-    const SUPABASE_URL = 'https://swymoaixqfjzmysdrdlk.supabase.co/rest/v1/';
-    const SUPABASE_ANON_KEY = 'sb_publishable_btHs_H3-futxyun-o1HYbg_ErGwVxhZ';
+    // Production Supabase Configuration (Paste your live project keys here)
+    const SUPABASE_URL = 'https://YOUR_PROJECT_REF.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
     const supabaseClient = (
       typeof window !== 'undefined' &&
@@ -459,18 +459,166 @@
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
       : null;
 
-    // Cloud persistence adapter (automatically uses Supabase when keys are set, otherwise local prototype state)
+    let currentSupabaseUserId = null;
+
+    // Cloud persistence adapter: authenticates anonymously if needed, hydrates on boot, and writes all changes
     const db = {
       isLive: () => Boolean(supabaseClient),
-      async syncRating(book, votesMap, notesEntries) {
+
+      async ensureSession() {
+        if (!supabaseClient) return null;
+        try {
+          const { data: sessionData } = await supabaseClient.auth.getSession();
+          let user = sessionData?.session?.user || null;
+
+          if (!user) {
+            const { data: anonData, error: anonErr } = await supabaseClient.auth.signInAnonymously();
+            if (anonErr) {
+              console.warn('Supabase anonymous sign-in failed (check Authentication -> Providers -> Anonymous Sign-Ins):', anonErr.message);
+              return null;
+            }
+            user = anonData?.user || null;
+          }
+
+          if (user) {
+            currentSupabaseUserId = user.id;
+            if (!user.is_anonymous && user.email) {
+              isVerifiedUser = true;
+              verifiedUserEmail = user.email;
+            }
+          }
+          return user;
+        } catch (err) {
+          console.error('Supabase session init error:', err);
+          return null;
+        }
+      },
+
+      async hydrateFromSupabase() {
         if (!supabaseClient) return;
         try {
-          await supabaseClient.from('books').upsert({
+          await this.ensureSession();
+
+          const [booksRes, votesRes, notesRes] = await Promise.all([
+            supabaseClient.from('books').select('*'),
+            supabaseClient.from('category_votes').select('*'),
+            supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false })
+          ]);
+
+          if (booksRes.error) {
+            console.error('Failed to load books from Supabase:', booksRes.error.message);
+            return;
+          }
+
+          // Merge cloud books into local BOOKS registry
+          (booksRes.data || []).forEach(row => {
+            if (!BOOKS[row.id]) {
+              BOOKS[row.id] = {
+                id: row.id,
+                title: row.title,
+                author: row.author,
+                year: row.year || 'N/A',
+                isbn: row.isbn || row.id,
+                genre: row.genre || 'General',
+                audience: row.audience || 'Adult',
+                pages: row.pages || null,
+                coverUrl: row.cover_url || 'https://placehold.co/180x270/e7e5e4/57534e?text=Book',
+                description: row.description || '',
+                status: row.status || 'unrated',
+                contributorCount: row.contributor_count || 0,
+                ratings: {
+                  violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+                  sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+                  profanity: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+                  substances: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+                  intense: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] }
+                }
+              };
+            } else {
+              BOOKS[row.id].status = row.status || BOOKS[row.id].status;
+              if (typeof row.contributor_count === 'number' && row.contributor_count > 0) {
+                BOOKS[row.id].contributorCount = row.contributor_count;
+              }
+            }
+          });
+
+          // Apply real votes from category_votes table
+          if (!votesRes.error && Array.isArray(votesRes.data) && votesRes.data.length > 0) {
+            const votesByBook = {};
+            votesRes.data.forEach(v => {
+              if (!votesByBook[v.book_id]) votesByBook[v.book_id] = [];
+              votesByBook[v.book_id].push(v);
+
+              if (currentSupabaseUserId && v.user_id === currentSupabaseUserId) {
+                if (!userSubmittedRatings[v.book_id]) {
+                  userSubmittedRatings[v.book_id] = { votes: {} };
+                }
+                userSubmittedRatings[v.book_id].votes[v.category] = v.severity;
+              }
+            });
+
+            Object.entries(votesByBook).forEach(([bookId, rows]) => {
+              const book = BOOKS[bookId];
+              if (!book) return;
+              const uniqueUsers = new Set(rows.map(r => r.user_id));
+              book.status = 'verified';
+              book.contributorCount = Math.max(book.contributorCount || 0, uniqueUsers.size);
+
+              // Reset category counts for cloud-backed books so live votes are exact
+              CATEGORIES.forEach(c => {
+                book.ratings[c.id].votes = { None: 0, Mild: 0, Moderate: 0, Severe: 0 };
+              });
+              rows.forEach(r => {
+                if (book.ratings[r.category]) {
+                  book.ratings[r.category].votes[r.severity] = (book.ratings[r.category].votes[r.severity] || 0) + 1;
+                }
+              });
+            });
+          }
+
+          // Merge context_notes from Supabase
+          if (!notesRes.error && Array.isArray(notesRes.data)) {
+            notesRes.data.forEach(n => {
+              const book = BOOKS[n.book_id];
+              if (!book || !book.ratings[n.category]) return;
+              const alreadyExists = book.ratings[n.category].notes.some(existing => existing.id === n.id);
+              if (!alreadyExists) {
+                book.ratings[n.category].notes.unshift({
+                  id: n.id,
+                  text: n.note_text,
+                  votes: n.upvotes || 1,
+                  spoiler: Boolean(n.spoiler),
+                  upvoted: false,
+                  isUserNote: Boolean(currentSupabaseUserId && n.user_id === currentSupabaseUserId)
+                });
+              }
+            });
+          }
+
+          updateContributionsBadge();
+          if (currentView === 'home') renderHome();
+          else if (currentView === 'book') renderBook();
+          else if (currentView === 'contributions') renderContributionsPage();
+        } catch (err) {
+          console.error('Supabase hydration error:', err);
+        }
+      },
+
+      async syncRating(book, votesMap, notesEntries) {
+        if (!supabaseClient) return { ok: false, reason: 'not-configured' };
+        try {
+          const user = await this.ensureSession();
+          if (!user) {
+            showToast('Supabase Auth error: Enable Anonymous Sign-Ins in Supabase');
+            return { ok: false, reason: 'no-session' };
+          }
+
+          const { error: bookErr } = await supabaseClient.from('books').upsert({
             id: book.id,
             title: book.title,
             author: book.author,
             year: book.year,
-            isbn: book.isbn,
+            isbn: book.isbn && book.isbn !== 'N/A' ? book.isbn : null,
             genre: book.genre,
             audience: book.audience,
             pages: book.pages,
@@ -478,37 +626,81 @@
             description: book.description,
             status: 'verified',
             contributor_count: book.contributorCount
-          });
+          }, { onConflict: 'id' });
 
-          const { data: sessionData } = await supabaseClient.auth.getSession();
-          const userId = sessionData?.session?.user?.id;
-          if (!userId) return;
+          if (bookErr) {
+            console.error('Supabase book upsert failed:', bookErr);
+            showToast(`DB Error (books): ${bookErr.message}`);
+            return { ok: false, reason: bookErr.message };
+          }
 
           const voteRows = Object.entries(votesMap).map(([category, severity]) => ({
             book_id: book.id,
-            user_id: userId,
+            user_id: user.id,
             category,
             severity
           }));
+
           if (voteRows.length > 0) {
-            await supabaseClient.from('category_votes').upsert(voteRows, {
+            const { error: voteErr } = await supabaseClient.from('category_votes').upsert(voteRows, {
               onConflict: 'book_id,user_id,category'
             });
+            if (voteErr) {
+              console.error('Supabase vote upsert failed:', voteErr);
+              showToast(`DB Error (votes): ${voteErr.message}`);
+              return { ok: false, reason: voteErr.message };
+            }
           }
 
           const noteRows = notesEntries.map(([category, noteObj]) => ({
             book_id: book.id,
-            user_id: userId,
+            user_id: user.id,
             category,
             note_text: noteObj.text.trim(),
-            spoiler: Boolean(noteObj.spoiler)
+            spoiler: Boolean(noteObj.spoiler),
+            upvotes: 1
           }));
+
           if (noteRows.length > 0) {
-            await supabaseClient.from('context_notes').insert(noteRows);
+            const { data: insertedNotes, error: noteErr } = await supabaseClient
+              .from('context_notes')
+              .insert(noteRows)
+              .select();
+            if (noteErr) {
+              console.error('Supabase note insert failed:', noteErr);
+              showToast(`DB Error (notes): ${noteErr.message}`);
+              return { ok: false, reason: noteErr.message };
+            }
+            // Replace temporary local IDs with real Supabase UUIDs so edits/deletes work immediately
+            if (Array.isArray(insertedNotes)) {
+              insertedNotes.forEach(dbNote => {
+                const localList = book.ratings[dbNote.category]?.notes || [];
+                const match = localList.find(item => item.isUserNote && item.text === dbNote.note_text);
+                if (match) match.id = dbNote.id;
+              });
+            }
           }
+
+          return { ok: true };
         } catch (err) {
           console.error('Supabase sync error:', err);
+          return { ok: false, reason: err.message };
         }
+      },
+
+      async updateNoteUpvote(noteId, newVotes) {
+        if (!supabaseClient || !String(noteId).includes('-')) return;
+        await supabaseClient.from('context_notes').update({ upvotes: newVotes }).eq('id', noteId);
+      },
+
+      async editContextNote(noteId, text, spoiler) {
+        if (!supabaseClient) return;
+        await supabaseClient.from('context_notes').update({ note_text: text, spoiler }).eq('id', noteId);
+      },
+
+      async deleteContextNote(noteId) {
+        if (!supabaseClient) return;
+        await supabaseClient.from('context_notes').delete().eq('id', noteId);
       }
     };
 
@@ -1250,6 +1442,7 @@
 
       note.text = updatedText;
       note.spoiler = Boolean(spoilerEl && spoilerEl.checked);
+      db.editContextNote(noteId, note.text, note.spoiler);
       editingContributionNoteId = null;
       renderContributionsPage();
       showToast('Context note updated');
@@ -1259,6 +1452,7 @@
       const book = BOOKS[bookId];
       if (!book?.ratings?.[catId]?.notes) return;
       book.ratings[catId].notes = book.ratings[catId].notes.filter(n => n.id !== noteId);
+      db.deleteContextNote(noteId);
       if (editingContributionNoteId === noteId) {
         editingContributionNoteId = null;
       }
@@ -1870,6 +2064,7 @@
       if (!note) return;
       note.upvoted = !note.upvoted;
       note.votes += note.upvoted ? 1 : -1;
+      db.updateNoteUpvote(noteId, note.votes);
       renderBook();
     }
 
@@ -2039,12 +2234,41 @@
       document.getElementById('authModal').classList.add('hidden');
     }
 
-    function handleMagicLinkSubmit() {
+    async function signInWithGoogle() {
+      if (supabaseClient) {
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: window.location.origin }
+        });
+        if (error) {
+          showToast(`Google Sign-In error: ${error.message}`);
+        }
+        return;
+      }
+      completeSignIn('reader@gmail.com');
+    }
+
+    async function handleMagicLinkSubmit() {
       const email = document.getElementById('authEmailInput').value.trim();
       if (!email || !email.includes('@')) {
         showToast('Enter a valid email address for the magic link');
         return;
       }
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: window.location.origin }
+        });
+        if (error) {
+          showToast(`Magic link error: ${error.message}`);
+          return;
+        }
+        document.getElementById('authModal').classList.add('hidden');
+        showToast(`Check ${email} for your 1-click sign-in link!`);
+        return;
+      }
+
       completeSignIn(email);
     }
 
@@ -2207,7 +2431,7 @@
       renderModalCategories();
     }
 
-    function submitRating() {
+    async function submitRating() {
       const selectedCats = Object.keys(modalDraftVotes);
       const enteredNotes = Object.entries(modalDraftNotes)
         .filter(([, n]) => n && n.text && n.text.trim().length > 0);
@@ -2224,6 +2448,12 @@
         pendingSubmissionAfterAuth = true;
         openAuthModal();
         return;
+      }
+
+      const submitBtn = document.getElementById('submitRatingBtn');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Saving...';
       }
 
       const book = BOOKS[currentBookId];
@@ -2267,17 +2497,25 @@
       updateContributionsBadge();
 
       // Sync with Supabase if configured
-      db.syncRating(book, modalDraftVotes, enteredNotes);
+      const syncResult = await db.syncRating(book, modalDraftVotes, enteredNotes);
+
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Rating';
+      }
 
       closeRateModal();
       renderBook();
-      showToast(
-        isUpdate
-          ? `Updated your rating for ${book.title}`
-          : isVerifiedUser
-          ? `Rating added to ${book.title}`
-          : `Guest rating recorded (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} free left today)`
-      );
+
+      if (syncResult && syncResult.ok) {
+        showToast(isUpdate ? `Saved updated rating to cloud for ${book.title}` : `Saved rating to database for ${book.title}`);
+      } else if (!db.isLive()) {
+        showToast(
+          isUpdate
+            ? `Updated your rating for ${book.title}`
+            : `Guest rating recorded (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} free left today)`
+        );
+      }
     }
 
     // Normalize Google Books API volume into Should I Read? book model
@@ -2626,8 +2864,9 @@
       }
     });
 
-    // Initial boot into Homepage
+    // Initial boot into Homepage & hydrate live Supabase data
     goHome();
+    db.hydrateFromSupabase();
   </script>
 </body>
 </html>

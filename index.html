@@ -1,0 +1,2633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Should I Read? — Reader-Verified Book Content Guide</title>
+  <meta name="description" content="Fast, reader-verified content ratings for violence, romance, profanity, substances, and intense themes in books." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F7F6F3;
+      color: #1C1917;
+    }
+    .spoiler-blur {
+      filter: blur(5px);
+      user-select: none;
+      transition: filter 0.18s ease;
+    }
+    .spoiler-revealed {
+      filter: none;
+      user-select: auto;
+    }
+    @keyframes scanline {
+      0% { top: 10%; }
+      50% { top: 88%; }
+      100% { top: 10%; }
+    }
+    .scanner-laser {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      height: 2px;
+      background: #DC2626;
+      box-shadow: 0 0 8px rgba(220, 38, 38, 0.5);
+      animation: scanline 2.2s infinite ease-in-out;
+    }
+    .line-clamp-3 {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-stone-200 selection:text-stone-900">
+
+  <!-- Top Navigation & Persistent Search Bar -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-stone-200">
+    <div class="max-w-4xl mx-auto px-4 py-3 space-y-2.5">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <!-- Brand Mark (Clicking returns to Homepage) -->
+        <button type="button" onclick="goHome()" class="flex items-center gap-2.5 text-left group cursor-pointer focus:outline-none">
+          <div class="w-7 h-7 rounded-md bg-stone-900 flex items-center justify-center text-white font-semibold text-xs tracking-tight group-hover:bg-stone-700 transition">
+            SIR?
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span class="font-bold text-base tracking-tight text-stone-900">Should I Read?</span>
+          </div>
+        </button>
+
+        <!-- Right-Aligned Navigation -->
+        <nav class="flex items-center gap-1.5 ml-auto">
+          <button id="pill-about" type="button" onclick="openStaticPage('about')" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
+            About
+          </button>
+          <button id="pill-guidelines" type="button" onclick="openStaticPage('guidelines')" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
+            Rating Scale
+          </button>
+          <button id="pill-contributions" type="button" onclick="openContributionsPage()" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer inline-flex items-center gap-1.5">
+            <span>My Contributions</span>
+            <span id="contributionsCountBadge" class="hidden text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-stone-200 text-stone-800">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Compact Search + Barcode Scanner Row (Shown on sub-pages) -->
+      <div id="headerSearchRow" class="hidden flex items-stretch gap-2">
+        <div class="relative flex-1">
+          <span class="absolute inset-y-0 left-3 flex items-center text-stone-400 pointer-events-none">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z" />
+            </svg>
+          </span>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search any book by title, author, or ISBN..."
+            class="w-full pl-9 pr-8 py-2 text-sm bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:bg-white focus:border-stone-400 transition placeholder:text-stone-400"
+            oninput="handleSearch(this.value, 'searchDropdown')"
+            onfocus="handleSearch(this.value, 'searchDropdown')"
+          />
+          <button id="clearSearchBtn" type="button" onclick="clearSearch()" class="hidden absolute inset-y-0 right-2.5 flex items-center text-stone-400 hover:text-stone-700 text-xs px-1 cursor-pointer">
+            ✕
+          </button>
+          <!-- Live Autocomplete Dropdown -->
+          <div id="searchDropdown" class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden z-40 max-h-96 overflow-y-auto"></div>
+        </div>
+
+        <button
+          type="button"
+          onclick="openScannerModal()"
+          class="inline-flex items-center gap-2 px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium rounded-lg transition shrink-0 cursor-pointer"
+          title="Scan ISBN Barcode"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8m3-8v8m4-8v8m3-8v8" />
+          </svg>
+          <span>Scan ISBN</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-4xl w-full mx-auto px-4 py-7 flex-1 space-y-6">
+    <!-- Homepage View Container -->
+    <section id="homeViewArea" class="space-y-6"></section>
+
+    <!-- Static Info Pages Container (About, Rating Guidelines, Privacy & Terms) -->
+    <section id="staticViewArea" class="hidden space-y-6"></section>
+
+    <!-- My Contributions Profile Container -->
+    <section id="contributionsViewArea" class="hidden space-y-6"></section>
+
+    <!-- Book Detail View Container -->
+    <div id="bookViewArea" class="hidden space-y-5">
+      <!-- Book Metadata & Consensus Header Card -->
+      <section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-2xs"></section>
+
+      <!-- 5 Category Cards or Unrated State -->
+      <section id="bookContentArea" class="space-y-4"></section>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-stone-200 bg-white mt-12">
+    <div class="max-w-4xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-stone-800">Should I Read?</span>
+        <span>·</span>
+        <span>Reader-Verified Content Index</span>
+      </div>
+      <nav class="flex flex-wrap items-center gap-4">
+        <button type="button" onclick="openStaticPage('about')" class="hover:text-stone-900 transition cursor-pointer">About</button>
+        <button type="button" onclick="openStaticPage('guidelines')" class="hover:text-stone-900 transition cursor-pointer">Rating Scale</button>
+        <button type="button" onclick="openStaticPage('moderation')" class="hover:text-stone-900 transition cursor-pointer">Verification &amp; Safety</button>
+        <button type="button" onclick="openStaticPage('privacy')" class="hover:text-stone-900 transition cursor-pointer">Privacy &amp; Terms</button>
+        <button type="button" onclick="openSupportModal()" class="font-medium text-stone-700 hover:text-stone-900 transition cursor-pointer">Support the Index</button>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-stone-700 transition-opacity"></div>
+
+  <!-- Supporter Tip Jar Modal -->
+  <div id="supportModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
+        <span class="text-xs font-semibold text-stone-900">Support Should I Read?</span>
+        <button type="button" onclick="closeSupportModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="space-y-1.5">
+          <h3 class="text-base font-bold text-stone-900">Keep the index fast, independent &amp; clutter-free</h3>
+          <p class="text-xs text-stone-600 leading-relaxed">
+            <strong>Should I Read?</strong> is independently maintained. Small reader tips cover database hosting and keep intrusive pop-ups off the site.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 pt-1">
+          <button type="button" onclick="selectSupportTier(3)" class="support-tier-btn py-2.5 px-3 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-center transition cursor-pointer" data-amount="3">
+            <div class="text-sm font-bold text-stone-900">$3</div>
+            <div class="text-[11px] text-stone-500">Coffee</div>
+          </button>
+          <button type="button" onclick="selectSupportTier(5)" class="support-tier-btn py-2.5 px-3 rounded-lg border border-stone-900 bg-stone-900 text-white text-center transition cursor-pointer" data-amount="5">
+            <div class="text-sm font-bold">$5</div>
+            <div class="text-[11px] text-stone-300">Paperback</div>
+          </button>
+          <button type="button" onclick="selectSupportTier(15)" class="support-tier-btn py-2.5 px-3 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-center transition cursor-pointer" data-amount="15">
+            <div class="text-sm font-bold text-stone-900">$15</div>
+            <div class="text-[11px] text-stone-500">Patron</div>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          id="confirmSupportBtn"
+          onclick="completeSupportTip()"
+          class="w-full py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
+        >
+          Contribute $5 &amp; Unlock Supporter Badge
+        </button>
+
+        <p class="text-[11px] text-stone-400 leading-relaxed text-center">
+          One-time contribution via Stripe / Ko-fi · Unlocks a Supporter badge on your reader profile.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ISBN Barcode Scanner Modal -->
+  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
+        <span class="font-semibold text-xs text-stone-900">ISBN Barcode Lookup</span>
+        <button type="button" onclick="closeScannerModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <!-- Simulated Camera Viewfinder -->
+        <div class="relative h-48 bg-stone-900 rounded-xl border border-stone-800 overflow-hidden flex flex-col items-center justify-center text-white">
+          <div class="w-60 h-28 border border-stone-500 rounded-lg relative flex flex-col items-center justify-center bg-stone-950/40">
+            <div class="scanner-laser"></div>
+            <svg class="w-40 h-14 text-stone-400" viewBox="0 0 120 40" fill="currentColor">
+              <rect x="4" y="4" width="2" height="32"/><rect x="8" y="4" width="4" height="32"/>
+              <rect x="15" y="4" width="1" height="32"/><rect x="19" y="4" width="3" height="32"/>
+              <rect x="25" y="4" width="2" height="32"/><rect x="31" y="4" width="5" height="32"/>
+              <rect x="39" y="4" width="2" height="32"/><rect x="44" y="4" width="1" height="32"/>
+              <rect x="48" y="4" width="4" height="32"/><rect x="55" y="4" width="2" height="32"/>
+              <rect x="61" y="4" width="3" height="32"/><rect x="67" y="4" width="1" height="32"/>
+              <rect x="72" y="4" width="4" height="32"/><rect x="79" y="4" width="2" height="32"/>
+              <rect x="85" y="4" width="3" height="32"/><rect x="91" y="4" width="1" height="32"/>
+              <rect x="96" y="4" width="4" height="32"/><rect x="103" y="4" width="2" height="32"/>
+              <rect x="109" y="4" width="5" height="32"/>
+            </svg>
+            <span class="text-xs text-stone-400 mt-1">Align back-cover barcode inside frame</span>
+          </div>
+          <span class="absolute bottom-2.5 text-xs text-stone-400">Live Optical Lookup · Google Books + Open Library</span>
+        </div>
+
+        <!-- Direct ISBN Input -->
+        <div class="space-y-2">
+          <label class="text-xs font-medium text-stone-600 block">Or enter a 10- or 13-digit ISBN directly:</label>
+          <div class="flex gap-2">
+            <input
+              id="manualIsbnInput"
+              type="text"
+              placeholder="e.g., 9780765326355 (The Way of Kings)"
+              class="flex-1 text-xs border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+              onkeydown="if(event.key==='Enter') lookupManualIsbn()"
+            />
+            <button
+              id="isbnLookupBtn"
+              type="button"
+              onclick="lookupManualIsbn()"
+              class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium rounded-lg transition cursor-pointer"
+            >
+              Lookup
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-stone-200 pt-3 space-y-2">
+          <p class="text-xs font-medium text-stone-500">Quick sample barcodes:</p>
+          <div class="grid grid-cols-1 gap-2">
+            <button type="button" onclick="simulateScan('red-rising')" class="flex items-center justify-between p-2.5 rounded-lg border border-stone-200 hover:border-stone-400 hover:bg-stone-50 text-left transition cursor-pointer">
+              <div>
+                <div class="text-xs font-semibold text-stone-900">Red Rising — Pierce Brown</div>
+                <div class="text-xs text-stone-500">ISBN 9780345539786</div>
+              </div>
+              <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md border border-stone-200">Open →</span>
+            </button>
+            <button type="button" onclick="simulateScan('curse-dark')" class="flex items-center justify-between p-2.5 rounded-lg border border-stone-200 hover:border-stone-400 hover:bg-stone-50 text-left transition cursor-pointer">
+              <div>
+                <div class="text-xs font-semibold text-stone-900">A Curse So Dark and Lonely — Brigid Kemmerer</div>
+                <div class="text-xs text-stone-500">ISBN 9781681195087</div>
+              </div>
+              <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md border border-stone-200">Open →</span>
+            </button>
+            <button type="button" onclick="simulateScan('shadow-wind')" class="flex items-center justify-between p-2.5 rounded-lg border border-stone-200 hover:border-stone-400 hover:bg-stone-50 text-left transition cursor-pointer">
+              <div>
+                <div class="text-xs font-semibold text-stone-900">The Shadow of the Wind — Carlos Ruiz Zafón</div>
+                <div class="text-xs text-stone-500">ISBN 9780143034902 · Unrated</div>
+              </div>
+              <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md border border-stone-200">Open →</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes) -->
+  <div id="rateModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-xl border border-stone-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
+        <div>
+          <span class="text-xs font-medium text-stone-500">Rate Content</span>
+          <h3 id="rateModalBookTitle" class="text-sm font-bold text-stone-900">Book Title</h3>
+        </div>
+        <button type="button" onclick="closeRateModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2.5">
+          <div class="flex items-start justify-between gap-2 text-xs text-stone-600 leading-relaxed">
+            <span id="rateModalInstructionText">Select a severity level for any category you recall. You can also expand <strong>+ Add note</strong> under any category to share objective context.</span>
+            <button
+              type="button"
+              id="toggleInlineScaleBtn"
+              onclick="toggleModalScaleGuide()"
+              class="shrink-0 inline-flex items-center gap-1 font-medium text-stone-800 hover:text-stone-950 bg-white border border-stone-200 px-2 py-1 rounded-md shadow-2xs transition cursor-pointer"
+            >
+              <span>Rating scale</span>
+              <span id="inlineScaleChevron" class="text-[10px] text-stone-400">▾</span>
+            </button>
+          </div>
+
+          <!-- Inline Collapsible Rating Scale Reference -->
+          <div id="modalInlineScaleGuide" class="hidden pt-2 border-t border-stone-200/80 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+            <div class="p-2 rounded-md bg-white border border-stone-200/80">
+              <div class="flex items-center gap-1.5 font-semibold text-stone-800">
+                <span class="w-1.5 h-1.5 rounded-full bg-stone-400"></span>
+                <span>None</span>
+              </div>
+              <p class="text-stone-500 mt-0.5 leading-snug">Absent or purely incidental (e.g., background wine at dinner).</p>
+            </div>
+            <div class="p-2 rounded-md bg-white border border-emerald-200/80">
+              <div class="flex items-center gap-1.5 font-semibold text-emerald-900">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                <span>Mild</span>
+              </div>
+              <p class="text-stone-500 mt-0.5 leading-snug">Brief, non-graphic, or infrequent; typical of PG / younger YA.</p>
+            </div>
+            <div class="p-2 rounded-md bg-white border border-amber-200/80">
+              <div class="flex items-center gap-1.5 font-semibold text-amber-900">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+                <span>Moderate</span>
+              </div>
+              <p class="text-stone-500 mt-0.5 leading-snug">Noticeable recurring elements without extreme graphic detail.</p>
+            </div>
+            <div class="p-2 rounded-md bg-white border border-rose-200/80">
+              <div class="flex items-center gap-1.5 font-semibold text-rose-900">
+                <span class="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
+                <span>Severe</span>
+              </div>
+              <p class="text-stone-500 mt-0.5 leading-snug">Frequent, graphic, explicit, or central to the story.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
+        <div id="modalCategoryPickers" class="space-y-3"></div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" onclick="closeRateModal()" class="px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
+            Cancel
+          </button>
+          <button id="submitRatingBtn" type="button" onclick="submitRating()" class="px-5 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+            Submit Rating
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lazy Sign-In Modal (Triggered when Guest IP Quota is Reached) -->
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
+        <span class="text-xs font-semibold text-stone-900">Verify Reader Account</span>
+        <button type="button" onclick="closeAuthModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="space-y-1.5">
+          <h3 class="text-base font-bold text-stone-900">You’ve used your 2 free guest ratings for today</h3>
+          <p class="text-xs text-stone-600 leading-relaxed">
+            Your draft rating is saved. Sign in once to unlock unlimited contributions, keep your rating history, and help prevent automated spam.
+          </p>
+        </div>
+
+        <!-- 1-Click Google Sign-In -->
+        <button
+          type="button"
+          onclick="completeSignIn('reader@gmail.com')"
+          class="w-full py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.22-.92 2.26-1.96 2.95v2.45h3.17c1.86-1.71 2.93-4.23 2.93-7.21 0-.7-.06-1.38-.23-2.17z"/>
+            <path d="M12.17 22c2.65 0 4.88-.88 6.5-2.38l-3.17-2.45c-.88.59-2.01.94-3.33.94-2.56 0-4.73-1.73-5.51-4.05H3.39v2.54A9.82 9.82 0 0012.17 22z"/>
+            <path d="M6.66 14.06a5.9 5.9 0 010-3.76V7.76H3.39a9.83 9.83 0 000 8.84l3.27-2.54z"/>
+            <path d="M12.17 6.25c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 3.31 14.82 2.36 12.17 2.36a9.82 9.82 0 00-8.78 5.4l3.27 2.54c.78-2.32 2.95-4.05 5.51-4.05z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+
+        <div class="relative flex py-1 items-center">
+          <div class="grow border-t border-stone-200"></div>
+          <span class="shrink mx-3 text-[11px] text-stone-400">or email magic link</span>
+          <div class="grow border-t border-stone-200"></div>
+        </div>
+
+        <!-- Passwordless Email Magic Link -->
+        <div class="flex gap-2">
+          <input
+            id="authEmailInput"
+            type="email"
+            placeholder="you@example.com"
+            class="flex-1 text-xs border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+            onkeydown="if(event.key==='Enter') handleMagicLinkSubmit()"
+          />
+          <button
+            type="button"
+            onclick="handleMagicLinkSubmit()"
+            class="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
+          >
+            Send Link
+          </button>
+        </div>
+
+        <p class="text-[11px] text-stone-400 leading-relaxed">
+          No passwords required. Your email is used strictly for anti-spam verification and is never shared.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Standardized 5 Content Categories
+    const CATEGORIES = [
+      { id: 'violence', title: 'Violence & Gore' },
+      { id: 'sex', title: 'Sex & Nudity' },
+      { id: 'profanity', title: 'Profanity' },
+      { id: 'substances', title: 'Alcohol, Drugs & Smoking' },
+      { id: 'intense', title: 'Frightening & Intense Scenes' }
+    ];
+
+    // Safe HTML escaping for dynamic book metadata & user context notes
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Production Supabase Configuration (Paste your live project keys here when deploying)
+    const SUPABASE_URL = 'https://YOUR_PROJECT_REF.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+
+    const supabaseClient = (
+      typeof window !== 'undefined' &&
+      window.supabase &&
+      !SUPABASE_URL.includes('YOUR_PROJECT_REF') &&
+      !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY')
+    )
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    // Cloud persistence adapter (automatically uses Supabase when keys are set, otherwise local prototype state)
+    const db = {
+      isLive: () => Boolean(supabaseClient),
+      async syncRating(book, votesMap, notesEntries) {
+        if (!supabaseClient) return;
+        try {
+          await supabaseClient.from('books').upsert({
+            id: book.id,
+            title: book.title,
+            author: book.author,
+            year: book.year,
+            isbn: book.isbn,
+            genre: book.genre,
+            audience: book.audience,
+            pages: book.pages,
+            cover_url: book.coverUrl,
+            description: book.description,
+            status: 'verified',
+            contributor_count: book.contributorCount
+          });
+
+          const { data: sessionData } = await supabaseClient.auth.getSession();
+          const userId = sessionData?.session?.user?.id;
+          if (!userId) return;
+
+          const voteRows = Object.entries(votesMap).map(([category, severity]) => ({
+            book_id: book.id,
+            user_id: userId,
+            category,
+            severity
+          }));
+          if (voteRows.length > 0) {
+            await supabaseClient.from('category_votes').upsert(voteRows, {
+              onConflict: 'book_id,user_id,category'
+            });
+          }
+
+          const noteRows = notesEntries.map(([category, noteObj]) => ({
+            book_id: book.id,
+            user_id: userId,
+            category,
+            note_text: noteObj.text.trim(),
+            spoiler: Boolean(noteObj.spoiler)
+          }));
+          if (noteRows.length > 0) {
+            await supabaseClient.from('context_notes').insert(noteRows);
+          }
+        } catch (err) {
+          console.error('Supabase sync error:', err);
+        }
+      }
+    };
+
+    // Restrained Severity Scale Palette
+    const SEVERITY_LEVELS = {
+      None: {
+        badgeBg: 'bg-stone-100 text-stone-700 border-stone-200',
+        dot: 'bg-stone-400',
+        barColor: 'bg-stone-400',
+        cardTint: 'bg-stone-50/70 border-stone-200'
+      },
+      Mild: {
+        badgeBg: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+        dot: 'bg-emerald-600',
+        barColor: 'bg-emerald-600',
+        cardTint: 'bg-emerald-50/35 border-emerald-200/80'
+      },
+      Moderate: {
+        badgeBg: 'bg-amber-50 text-amber-900 border-amber-200',
+        dot: 'bg-amber-600',
+        barColor: 'bg-amber-600',
+        cardTint: 'bg-amber-50/35 border-amber-200/80'
+      },
+      Severe: {
+        badgeBg: 'bg-rose-50 text-rose-900 border-rose-200',
+        dot: 'bg-rose-600',
+        barColor: 'bg-rose-600',
+        cardTint: 'bg-rose-50/35 border-rose-200/80'
+      }
+    };
+
+    const SEVERITY_ORDER = ['None', 'Mild', 'Moderate', 'Severe'];
+
+    // Seed Book Dataset with real cover art URLs & publisher descriptions
+    const BOOKS = {
+      'red-rising': {
+        id: 'red-rising',
+        title: 'Red Rising',
+        author: 'Pierce Brown',
+        year: '2014',
+        isbn: '9780345539786',
+        genre: 'Sci-Fi / Dystopian Fantasy',
+        audience: 'Adult / Older YA',
+        pages: 382,
+        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780345539786-L.jpg',
+        description: 'Darrow is a Red, a member of the lowest caste in the color-coded society of the future. Like his fellow Reds, he works all day, believing that he and his people are making the surface of Mars livable for future generations. Yet he spends his life willingly, knowing that his blood and sweat will one day result in a better world for his children. But Darrow and his kind have been betrayed—and he will stop at nothing to infiltrate the ruling Gold caste and bring down their empire from within.',
+        status: 'verified',
+        contributorCount: 142,
+        ratings: {
+          violence: {
+            votes: { None: 1, Mild: 4, Moderate: 19, Severe: 118 },
+            notes: [
+              { id: 'rr-v1', text: 'Frequent brutal hand-to-hand combat, executions, torture, and war casualties throughout the Institute trials.', votes: 84, spoiler: false, upvoted: false },
+              { id: 'rr-v2', text: 'Includes a graphic early scene where Darrow is forced to pull his wife’s feet during a public hanging.', votes: 61, spoiler: true, upvoted: false }
+            ]
+          },
+          sex: {
+            votes: { None: 12, Mild: 76, Moderate: 48, Severe: 6 },
+            notes: [
+              { id: 'rr-s1', text: 'No explicit on-page sex scenes, though sexual assault and slavery among lower castes are referenced.', votes: 53, spoiler: false, upvoted: false },
+              { id: 'rr-s2', text: 'Brief non-graphic kissing and references to nudity during physical conditioning.', votes: 29, spoiler: false, upvoted: false }
+            ]
+          },
+          profanity: {
+            votes: { None: 4, Mild: 28, Moderate: 89, Severe: 21 },
+            notes: [
+              { id: 'rr-p1', text: 'Uses in-universe slang ("bloodydamn", "gorydamn") heavily alongside occasional standard profanity.', votes: 72, spoiler: false, upvoted: false }
+            ]
+          },
+          substances: {
+            votes: { None: 34, Mild: 88, Moderate: 18, Severe: 2 },
+            notes: [
+              { id: 'rr-sub1', text: 'Characters drink wine at banquets; medical stimulants and sedatives are used after injuries.', votes: 31, spoiler: false, upvoted: false }
+            ]
+          },
+          intense: {
+            votes: { None: 2, Mild: 11, Moderate: 41, Severe: 88 },
+            notes: [
+              { id: 'rr-i1', text: 'High-stakes survival betrayal, claustrophobic underground mining scenes, and psychological cruelty.', votes: 67, spoiler: false, upvoted: false }
+            ]
+          }
+        }
+      },
+      'curse-dark': {
+        id: 'curse-dark',
+        title: 'A Curse So Dark and Lonely',
+        author: 'Brigid Kemmerer',
+        year: '2019',
+        isbn: '9781681195087',
+        genre: 'Young Adult Fantasy',
+        audience: 'YA (13+)',
+        pages: 484,
+        coverUrl: 'https://covers.openlibrary.org/b/isbn/9781681195087-L.jpg',
+        description: 'Fall in love, break the curse. Cursed by a powerful enchantress to repeat the autumn of his eighteenth year, Prince Rhen, the heir of Emberfall, thought he could be saved easily if a girl fell for him. But that was before he turned into a vicious beast hell-bent on destruction. Nothing has ever been easy for Harper Lacy—living in Washington, D.C. with cerebral palsy, she has learned to be tough enough to survive until she is pulled into Rhen’s cursed realm.',
+        status: 'verified',
+        contributorCount: 96,
+        ratings: {
+          violence: {
+            votes: { None: 3, Mild: 32, Moderate: 54, Severe: 7 },
+            notes: [
+              { id: 'cd-v1', text: 'Sword fights, monster attacks, and off-page deaths of royal guards; moderate blood without graphic gore.', votes: 49, spoiler: false, upvoted: false },
+              { id: 'cd-v2', text: 'Opening scene depicts Harper intervening in a street abduction with a crowbar.', votes: 33, spoiler: false, upvoted: false }
+            ]
+          },
+          sex: {
+            votes: { None: 18, Mild: 68, Moderate: 10, Severe: 0 },
+            notes: [
+              { id: 'cd-s1', text: 'Strictly YA romance—kissing and romantic tension only; no explicit scenes.', votes: 64, spoiler: false, upvoted: false }
+            ]
+          },
+          profanity: {
+            votes: { None: 14, Mild: 65, Moderate: 17, Severe: 0 },
+            notes: [
+              { id: 'cd-p1', text: 'Infrequent mild language ("hell", "damn", "ass"); no strong profanity.', votes: 41, spoiler: false, upvoted: false }
+            ]
+          },
+          substances: {
+            votes: { None: 58, Mild: 35, Moderate: 3, Severe: 0 },
+            notes: [
+              { id: 'cd-sub1', text: 'Background wine served at royal dinners; no substance abuse.', votes: 22, spoiler: false, upvoted: false }
+            ]
+          },
+          intense: {
+            votes: { None: 6, Mild: 38, Moderate: 46, Severe: 6 },
+            notes: [
+              { id: 'cd-i1', text: 'Deals with a parent dying of terminal cancer, kidnapping, and magical coercion.', votes: 52, spoiler: false, upvoted: false }
+            ]
+          }
+        }
+      },
+      'shadow-wind': {
+        id: 'shadow-wind',
+        title: 'The Shadow of the Wind',
+        author: 'Carlos Ruiz Zafón',
+        year: '2001',
+        isbn: '9780143034902',
+        genre: 'Literary Mystery / Historical Fiction',
+        audience: 'Adult',
+        pages: 487,
+        coverUrl: 'https://covers.openlibrary.org/b/isbn/9780143034902-L.jpg',
+        description: 'Barcelona, 1945: A city slowly heals in the aftermath of the Spanish Civil War, and Daniel, an antiquarian book dealer’s son who mourns the loss of his mother, finds solace in a mysterious book entitled The Shadow of the Wind, by one Julián Carax. But when he sets out to find the author’s other works, he makes a shocking discovery: someone has been systematically destroying every copy of every book Carax has written.',
+        status: 'unrated',
+        contributorCount: 0,
+        ratings: {
+          violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          profanity: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          substances: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          intense: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] }
+        },
+        aiEstimate: {
+          violence: { level: 'Moderate', note: 'Contains police brutality, torture scenes in a post-war prison, shootings, and arson.' },
+          sex: { level: 'Moderate', note: 'Includes passionate romantic encounters, nudity, and references to brothels.' },
+          profanity: { level: 'Mild', note: 'Occasional crude language and religious exclamations appropriate to 1940s Barcelona.' },
+          substances: { level: 'Mild', note: 'Frequent cigarette smoking and social drinking in cafes.' },
+          intense: { level: 'Moderate', note: 'Gothic mystery atmosphere with themes of grief, obsession, and authoritarian persecution.' }
+        }
+      }
+    };
+
+    let currentView = 'home'; // 'home' | 'book' | 'static' | 'contributions'
+    let currentStaticPage = 'about';
+    let currentBookId = 'red-rising';
+    let modalDraftVotes = {};
+    let modalDraftNotes = {}; // { [catId]: { open: boolean, text: string, spoiler: boolean } }
+    let synopsisExpanded = false;
+    let searchDebounceTimer = null;
+    let homeSearchDebounceTimer = null;
+    let liveSearchResultsCache = {};
+
+    // Hybrid Auth State: IP-throttled guest tier (2/day) + Lazy Sign-In
+    const GUEST_DAILY_LIMIT = 2;
+    let guestRatingsUsedToday = 0;
+    let isVerifiedUser = false;
+    let verifiedUserEmail = '';
+    let isSupporterUser = false;
+    let selectedSupportAmount = 5;
+    let pendingSubmissionAfterAuth = false;
+    let userSubmittedRatings = {}; // { [bookId]: { votes: { [catId]: level } } }
+
+    const RECENT_STORAGE_KEY = 'sir_recent_book_ids';
+
+    function getRecentBookIds() {
+      try {
+        const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function recordBookVisit(id) {
+      if (!BOOKS[id]) return;
+      try {
+        const existing = getRecentBookIds().filter(item => item !== id);
+        const updated = [id, ...existing].slice(0, 6);
+        localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(updated));
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+    }
+
+    function getSuggestedBooks() {
+      const suggestions = [];
+      const seen = new Set();
+
+      const recentIds = getRecentBookIds();
+      for (const id of recentIds) {
+        if (BOOKS[id] && !seen.has(id) && suggestions.length < 2) {
+          seen.add(id);
+          suggestions.push({ book: BOOKS[id], reason: 'Recent' });
+        }
+      }
+
+      const popularBooks = Object.values(BOOKS)
+        .filter(b => !seen.has(b.id))
+        .sort((a, b) => (b.contributorCount || 0) - (a.contributorCount || 0));
+
+      for (const book of popularBooks) {
+        if (suggestions.length >= 3) break;
+        seen.add(book.id);
+        suggestions.push({
+          book,
+          reason: book.contributorCount > 0 ? 'Popular' : 'Trending'
+        });
+      }
+
+      return suggestions;
+    }
+
+    function getCategoryStats(votes) {
+      let total = 0;
+      let maxCount = -1;
+      let consensus = 'None';
+
+      SEVERITY_ORDER.forEach(level => {
+        const count = votes[level] || 0;
+        total += count;
+        if (count >= maxCount) {
+          maxCount = count;
+          consensus = level;
+        }
+      });
+
+      const ratio = total > 0 ? Math.round((maxCount / total) * 100) : 0;
+      return { total, consensus, ratio };
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function updateNavPills() {
+      const headerNavPills = {
+        about: document.getElementById('pill-about'),
+        guidelines: document.getElementById('pill-guidelines')
+      };
+
+      Object.entries(headerNavPills).forEach(([key, el]) => {
+        if (!el) return;
+        const isActive = currentView === 'static' && currentStaticPage === key;
+
+        el.className = isActive
+          ? 'header-nav-pill text-xs font-semibold px-3 py-1.5 rounded-md border border-stone-900 bg-stone-900 text-white transition cursor-pointer'
+          : 'header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition cursor-pointer';
+      });
+
+      const contribPill = document.getElementById('pill-contributions');
+      if (contribPill) {
+        const isContribActive = currentView === 'contributions';
+        contribPill.className = isContribActive
+          ? 'header-nav-pill text-xs font-semibold px-3 py-1.5 rounded-md border border-stone-900 bg-stone-900 text-white transition cursor-pointer inline-flex items-center gap-1.5'
+          : 'header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition cursor-pointer inline-flex items-center gap-1.5';
+      }
+
+      updateContributionsBadge();
+    }
+
+    function getUserContributionsSummary() {
+      const ratedBookIds = Object.keys(userSubmittedRatings);
+      const userNotes = [];
+      let totalUpvotes = 0;
+
+      Object.values(BOOKS).forEach(book => {
+        CATEGORIES.forEach(cat => {
+          const notes = book.ratings?.[cat.id]?.notes || [];
+          notes.forEach(note => {
+            if (note.isUserNote) {
+              userNotes.push({
+                bookId: book.id,
+                bookTitle: book.title,
+                bookAuthor: book.author,
+                catId: cat.id,
+                catTitle: cat.title,
+                note
+              });
+              totalUpvotes += note.votes || 0;
+            }
+          });
+        });
+      });
+
+      return { ratedBookIds, userNotes, totalUpvotes };
+    }
+
+    function updateContributionsBadge() {
+      const badge = document.getElementById('contributionsCountBadge');
+      if (!badge) return;
+      const { ratedBookIds, userNotes } = getUserContributionsSummary();
+      const totalItems = ratedBookIds.length + userNotes.length;
+      if (totalItems > 0) {
+        badge.textContent = totalItems;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function toggleSynopsis() {
+      synopsisExpanded = !synopsisExpanded;
+      renderBook();
+    }
+
+    function openContributionsPage() {
+      currentView = 'contributions';
+      document.getElementById('homeViewArea').classList.add('hidden');
+      document.getElementById('bookViewArea').classList.add('hidden');
+      document.getElementById('staticViewArea').classList.add('hidden');
+      document.getElementById('contributionsViewArea').classList.remove('hidden');
+      document.getElementById('headerSearchRow').classList.remove('hidden');
+      updateNavPills();
+      renderContributionsPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openStaticPage(pageId) {
+      currentView = 'static';
+      currentStaticPage = pageId;
+      document.getElementById('homeViewArea').classList.add('hidden');
+      document.getElementById('bookViewArea').classList.add('hidden');
+      document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('staticViewArea').classList.remove('hidden');
+      document.getElementById('headerSearchRow').classList.remove('hidden');
+      updateNavPills();
+      renderStaticPage(pageId);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function goHome() {
+      currentView = 'home';
+      document.getElementById('homeViewArea').classList.remove('hidden');
+      document.getElementById('bookViewArea').classList.add('hidden');
+      document.getElementById('staticViewArea').classList.add('hidden');
+      document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('headerSearchRow').classList.add('hidden');
+      updateNavPills();
+      renderHome();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function selectBook(id, focusCategoryId = null) {
+      if (!BOOKS[id]) return;
+      currentView = 'book';
+      currentBookId = id;
+      synopsisExpanded = false;
+      recordBookVisit(id);
+      document.getElementById('homeViewArea').classList.add('hidden');
+      document.getElementById('staticViewArea').classList.add('hidden');
+      document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('bookViewArea').classList.remove('hidden');
+      document.getElementById('headerSearchRow').classList.remove('hidden');
+      updateNavPills();
+      renderBook();
+
+      if (focusCategoryId) {
+        setTimeout(() => {
+          const target = document.getElementById(`cat-${focusCategoryId}`);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 50);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function renderHome() {
+      const homeArea = document.getElementById('homeViewArea');
+      const suggestedItems = getSuggestedBooks();
+      const verifiedBooks = Object.values(BOOKS).filter(b => b.status === 'verified');
+      const totalVotesLogged = Object.values(BOOKS).reduce((sum, b) => sum + (b.contributorCount || 0), 0);
+
+      homeArea.innerHTML = `
+        <!-- Focused Hero Search Card -->
+        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-10 shadow-2xs space-y-6">
+          <div class="max-w-xl mx-auto text-center space-y-2.5">
+            <div class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 bg-stone-100 px-3 py-1 rounded-full">
+              <span>Crowdsourced · Spoiler-Safe · Fast</span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+              Know what’s inside a book before you read.
+            </h1>
+            <p class="text-sm text-stone-600 leading-relaxed">
+              Clear, reader-verified breakdowns for violence, romance, language, substances, and intense themes—so you can choose your next book with confidence.
+            </p>
+          </div>
+
+          <!-- Primary Search & Barcode Bar -->
+          <div class="max-w-2xl mx-auto space-y-3">
+            <div class="flex flex-col sm:flex-row items-stretch gap-2.5">
+              <div class="relative flex-1">
+                <span class="absolute inset-y-0 left-3.5 flex items-center text-stone-400 pointer-events-none">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z" />
+                  </svg>
+                </span>
+                <input
+                  id="homeSearchInput"
+                  type="text"
+                  placeholder="Search by book title, author, or 13-digit ISBN..."
+                  class="w-full pl-10 pr-4 py-3 text-sm bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:bg-white focus:border-stone-400 transition placeholder:text-stone-400"
+                  oninput="handleSearch(this.value, 'homeSearchDropdown')"
+                  onfocus="handleSearch(this.value, 'homeSearchDropdown')"
+                />
+                <div id="homeSearchDropdown" class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden z-40 max-h-96 overflow-y-auto text-left"></div>
+              </div>
+
+              <button
+                type="button"
+                onclick="openScannerModal()"
+                class="inline-flex items-center justify-center gap-2 px-5 py-3 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-xl transition shrink-0 cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8m3-8v8m4-8v8m3-8v8" />
+                </svg>
+                <span>Scan Barcode</span>
+              </button>
+            </div>
+
+            <!-- Adaptive Reading Suggestions (Recent + Popular) -->
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs text-stone-500">
+              <span>Maybe you’re interested in?</span>
+              ${suggestedItems.map(({ book, reason }) => `
+                <button
+                  type="button"
+                  onclick="selectBook('${escapeHtml(book.id)}')"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50/70 hover:bg-stone-100 text-stone-700 font-medium transition cursor-pointer"
+                >
+                  <span>${escapeHtml(book.title)}</span>
+                  <span class="text-[10px] text-stone-400 font-normal">· ${escapeHtml(reason)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle Non-Intrusive Sponsor Bar -->
+        <div class="bg-white border border-stone-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded">Sponsor</span>
+            <span class="text-stone-700">
+              <strong>Bookshop.org</strong> — Every purchase supports independent local bookstores.
+            </span>
+          </div>
+          <a
+            href="https://bookshop.org"
+            target="_blank"
+            rel="noopener sponsored"
+            class="text-stone-900 font-semibold hover:underline shrink-0"
+          >
+            Browse Bestsellers ↗
+          </a>
+        </div>
+
+        <!-- Recently Verified Books Grid -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-0.5">
+            <h2 class="text-xs font-semibold text-stone-500">Recently Verified Titles</h2>
+            <span class="text-xs text-stone-400">${totalVotesLogged} reader contributions logged</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${verifiedBooks.map(book => {
+              const badgesHtml = CATEGORIES.map(cat => {
+                const stats = getCategoryStats(book.ratings[cat.id].votes);
+                const style = SEVERITY_LEVELS[stats.consensus];
+                return `
+                  <div class="flex items-center justify-between text-xs py-1">
+                    <span class="text-stone-600">${escapeHtml(cat.title)}</span>
+                    <span class="inline-flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md border ${style.badgeBg}">
+                      <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                      ${stats.consensus}
+                    </span>
+                  </div>
+                `;
+              }).join('');
+
+              return `
+                <article
+                  onclick="selectBook('${escapeHtml(book.id)}')"
+                  class="bg-white border border-stone-200 hover:border-stone-400 rounded-xl p-4 shadow-2xs transition cursor-pointer flex gap-4 group"
+                >
+                  <img
+                    src="${escapeHtml(book.coverUrl)}"
+                    alt="${escapeHtml(book.title)} cover"
+                    class="w-20 h-30 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0"
+                    onerror="this.src='https://placehold.co/160x240/e7e5e4/57534e?text=Book'"
+                  />
+                  <div class="flex-1 min-w-0 flex flex-col justify-between space-y-2.5">
+                    <div>
+                      <h3 class="text-base font-bold text-stone-900 group-hover:underline truncate">${escapeHtml(book.title)}</h3>
+                      <p class="text-xs text-stone-500">${escapeHtml(book.author)} · ${escapeHtml(book.year)}</p>
+                    </div>
+                    <div class="border-t border-stone-100 pt-2 divide-y divide-stone-100">
+                      ${badgesHtml}
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStaticPage(pageId) {
+      const staticArea = document.getElementById('staticViewArea');
+
+      const navTabs = `
+        <div class="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-3">
+          <button type="button" onclick="openStaticPage('about')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'about' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">About</button>
+          <button type="button" onclick="openStaticPage('guidelines')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'guidelines' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Rating Scale</button>
+          <button type="button" onclick="openStaticPage('moderation')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'moderation' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Verification &amp; Safety</button>
+          <button type="button" onclick="openStaticPage('privacy')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'privacy' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Privacy &amp; Terms</button>
+        </div>
+      `;
+
+      let bodyHtml = '';
+
+      if (pageId === 'about') {
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="space-y-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">About Should I Read?</h1>
+              <p class="text-sm text-stone-600 leading-relaxed">
+                <strong>Should I Read?</strong> is a fast, objective content guide built for readers, parents, educators, and book clubs who want to know what is inside a book before committing to it.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">Facts over star ratings</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Star ratings tell you if someone liked a book, not whether it includes graphic violence, explicit romance, or heavy profanity. We separate objective content data from personal taste.
+                </p>
+              </div>
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">Human-verified first</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Every primary rating comes from real readers voting across five standardized categories. Optional AI scans are only run when requested on unrated titles and are clearly labeled until human votes replace them.
+                </p>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-stone-100 flex items-center justify-between flex-wrap gap-3">
+              <span class="text-xs text-stone-500">Have a title in mind? Search by title or scan its back-cover barcode.</span>
+              <button type="button" onclick="goHome()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+                Back to Search
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (pageId === 'guidelines') {
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="space-y-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Severity Rating Scale</h1>
+              <p class="text-sm text-stone-600 leading-relaxed">
+                To keep ratings consistent across genres and age groups, contributors rate each of the five categories using four clear benchmarks.
+              </p>
+            </div>
+
+            <div class="space-y-3">
+              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-stone-400"></span>
+                  <h2 class="text-sm font-bold text-stone-900">None</h2>
+                </div>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  Completely absent or purely incidental (e.g., background wine at a dinner party or a non-violent historical mention).
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/35 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                  <h2 class="text-sm font-bold text-emerald-950">Mild</h2>
+                </div>
+                <p class="text-xs text-stone-700 leading-relaxed">
+                  Brief, non-graphic, or infrequent. Typical of PG-rated stories or younger YA (e.g., closed-door romance, mild exclamations, bloodless sword fights).
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl border border-amber-200/80 bg-amber-50/35 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-amber-600"></span>
+                  <h2 class="text-sm font-bold text-amber-950">Moderate</h2>
+                </div>
+                <p class="text-xs text-stone-700 leading-relaxed">
+                  Noticeable recurring elements without extreme graphic detail (e.g., visceral battle injuries, fade-to-black or non-explicit sensual scenes, occasional strong profanity).
+                </p>
+              </div>
+
+              <div class="p-4 rounded-xl border border-rose-200/80 bg-rose-50/35 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-rose-600"></span>
+                  <h2 class="text-sm font-bold text-rose-950">Severe</h2>
+                </div>
+                <p class="text-xs text-stone-700 leading-relaxed">
+                  Frequent, graphic, explicit, or central to the story (e.g., detailed gore or torture, explicit on-page sexual content, pervasive strong profanity, or heavy substance abuse).
+                </p>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600 leading-relaxed">
+              <strong class="text-stone-900">Writing Context Notes:</strong> Keep bullets factual and under 220 characters. Describe <em>what</em> happens rather than judging whether others should read it, and check <strong>Contains spoiler</strong> if your note reveals a major plot twist or character death.
+            </div>
+          </div>
+        `;
+      } else if (pageId === 'moderation') {
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="space-y-2">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Verification &amp; Community Safety</h1>
+              <p class="text-sm text-stone-600 leading-relaxed">
+                How consensus ratings are calculated and how we keep context notes helpful and spoiler-safe.
+              </p>
+            </div>
+
+            <div class="space-y-3 text-xs text-stone-600 leading-relaxed">
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1">
+                <h2 class="text-sm font-bold text-stone-900">Majority Consensus &amp; Transparency</h2>
+                <p>Each category badge reflects the majority severity vote alongside the exact agreement percentage and vote distribution bars, so edge cases are immediately visible.</p>
+              </div>
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1">
+                <h2 class="text-sm font-bold text-stone-900">Helpfulness Upvotes</h2>
+                <p>Context notes are ranked by reader upvotes so the clearest, most accurate descriptions rise to the top automatically.</p>
+              </div>
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1">
+                <h2 class="text-sm font-bold text-stone-900">Spoiler Protection &amp; Abuse Prevention</h2>
+                <p>Notes marked as spoilers remain blurred until a reader explicitly clicks to reveal them. One-vote-per-reader rules prevent brigading or ballot stuffing.</p>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (pageId === 'privacy') {
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Privacy Policy &amp; Terms of Use</h1>
+                <span class="text-xs text-stone-400">Effective Date: November 2026</span>
+              </div>
+              <p class="text-sm text-stone-600 leading-relaxed">
+                <strong>Should I Read?</strong> is designed to collect the minimum data necessary to operate a reliable, spam-resistant book content index. We never sell personal data or build behavioral advertising profiles.
+              </p>
+            </div>
+
+            <div class="space-y-3 text-xs text-stone-600 leading-relaxed">
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">1. Reader Accounts &amp; Anti-Spam Verification</h2>
+                <p>Browsing books, scanning barcodes, and reading content ratings require no account. If you sign in to submit ratings or context notes, we store your email address and account identifier strictly to enforce one-vote-per-book integrity, prevent automated spam, and let you edit your contributions.</p>
+              </div>
+
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">2. Camera Access for ISBN Barcode Scanning</h2>
+                <p>When you grant camera permission to scan a book’s back-cover barcode, video frames are processed locally in real time on your device solely to decode the numeric ISBN. Camera video is never recorded, transmitted, or stored on our servers.</p>
+              </div>
+
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">3. Local Storage &amp; Reading Suggestions</h2>
+                <p>We store a lightweight list of your recently viewed book IDs in your browser’s local storage to power the “Maybe you’re interested in?” suggestions on the homepage. You can clear this data anytime through your browser settings.</p>
+              </div>
+
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">4. Hosting Infrastructure &amp; Book Metadata</h2>
+                <p>Our application and database infrastructure process standard request metadata (such as IP addresses for rate limiting and security logs). Book covers, titles, authors, and synopses are retrieved via public catalog APIs including Google Books and Open Library.</p>
+              </div>
+
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">5. Community Contributions &amp; Acceptable Use</h2>
+                <p>By submitting severity votes or context notes, you grant <strong>Should I Read?</strong> a non-exclusive, perpetual license to display and aggregate those contributions within the public index. Submissions containing hate speech, harassment, spam, or untagged major spoilers may be edited or removed.</p>
+              </div>
+
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">6. Affiliate Links, Sponsors &amp; Reader Tips</h2>
+                <p>Outbound bookstore links (such as Bookshop.org and Amazon) may include affiliate tags that earn a small commission at no additional cost to you, helping cover database and hosting expenses. Optional reader tips are processed securely via third-party payment providers.</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      staticArea.innerHTML = `
+        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">
+          ${navTabs}
+          ${bodyHtml}
+        </div>
+      `;
+    }
+
+    let editingContributionNoteId = null;
+
+    function startEditContributionNote(noteId) {
+      editingContributionNoteId = noteId;
+      renderContributionsPage();
+    }
+
+    function cancelEditContributionNote() {
+      editingContributionNoteId = null;
+      renderContributionsPage();
+    }
+
+    function saveEditedContributionNote(bookId, catId, noteId) {
+      const book = BOOKS[bookId];
+      const note = book?.ratings?.[catId]?.notes?.find(n => n.id === noteId);
+      const inputEl = document.getElementById(`edit-contrib-input-${noteId}`);
+      const spoilerEl = document.getElementById(`edit-contrib-spoiler-${noteId}`);
+      if (!note || !inputEl) return;
+
+      const updatedText = inputEl.value.trim();
+      if (!updatedText) {
+        showToast('Context note cannot be empty');
+        return;
+      }
+
+      note.text = updatedText;
+      note.spoiler = Boolean(spoilerEl && spoilerEl.checked);
+      editingContributionNoteId = null;
+      renderContributionsPage();
+      showToast('Context note updated');
+    }
+
+    function deleteContributionNote(bookId, catId, noteId) {
+      const book = BOOKS[bookId];
+      if (!book?.ratings?.[catId]?.notes) return;
+      book.ratings[catId].notes = book.ratings[catId].notes.filter(n => n.id !== noteId);
+      if (editingContributionNoteId === noteId) {
+        editingContributionNoteId = null;
+      }
+      updateContributionsBadge();
+      renderContributionsPage();
+      showToast('Context note deleted');
+    }
+
+    function editRatedBookFromProfile(bookId) {
+      selectBook(bookId);
+      setTimeout(() => openRateModal(), 60);
+    }
+
+    function renderContributionsPage() {
+      const area = document.getElementById('contributionsViewArea');
+      if (!area) return;
+
+      const { ratedBookIds, userNotes, totalUpvotes } = getUserContributionsSummary();
+
+      const accountStatusBadge = isVerifiedUser
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Verified Reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Guest Session (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} free ratings left today)</span>`;
+
+      const supporterBadge = isSupporterUser
+        ? `<span class="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 bg-amber-100/80 border border-amber-200 px-2.5 py-1 rounded-full">★ Index Supporter</span>`
+        : '';
+
+      const ratedBooksHtml = ratedBookIds.length > 0
+        ? ratedBookIds.map(bookId => {
+            const book = BOOKS[bookId];
+            if (!book) return '';
+            const submission = userSubmittedRatings[bookId];
+            const pills = Object.entries(submission.votes || {}).map(([catId, lvl]) => {
+              const catObj = CATEGORIES.find(c => c.id === catId);
+              const style = SEVERITY_LEVELS[lvl] || SEVERITY_LEVELS.None;
+              return `
+                <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${style.badgeBg}">
+                  <span>${escapeHtml(catObj ? catObj.title.split(' ')[0] : catId)}:</span>
+                  <strong>${escapeHtml(lvl)}</strong>
+                </span>
+              `;
+            }).join('');
+
+            return `
+              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3 min-w-0">
+                  <img
+                    src="${escapeHtml(book.coverUrl)}"
+                    alt="${escapeHtml(book.title)}"
+                    class="w-11 h-16 object-cover rounded border border-stone-200 bg-stone-100 shrink-0"
+                    onerror="this.src='https://placehold.co/90x135/e7e5e4/57534e?text=Book'"
+                  />
+                  <div class="space-y-1.5 min-w-0">
+                    <div>
+                      <button type="button" onclick="selectBook('${escapeHtml(book.id)}')" class="text-sm font-bold text-stone-900 hover:underline text-left cursor-pointer">
+                        ${escapeHtml(book.title)}
+                      </button>
+                      <p class="text-xs text-stone-500">${escapeHtml(book.author)} · ${escapeHtml(book.year)}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${pills || '<span class="text-xs text-stone-400">Note-only contribution</span>'}
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onclick="editRatedBookFromProfile('${escapeHtml(book.id)}')"
+                    class="px-3 py-1.5 bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer"
+                  >
+                    ✎ Edit Votes
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : `
+          <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-2">
+            <p class="text-xs text-stone-600">You haven’t submitted any book ratings yet in this session.</p>
+            <button type="button" onclick="goHome()" class="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+              Find a Book to Rate
+            </button>
+          </div>
+        `;
+
+      const userNotesHtml = userNotes.length > 0
+        ? userNotes.map(({ bookId, bookTitle, catId, catTitle, note }) => {
+            const isEditing = editingContributionNoteId === note.id;
+
+            if (isEditing) {
+              return `
+                <div class="p-4 rounded-xl border border-stone-400 bg-white space-y-3 shadow-2xs">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-semibold text-stone-900">${escapeHtml(bookTitle)} · <span class="text-stone-500 font-medium">${escapeHtml(catTitle)}</span></span>
+                    <span class="text-[11px] text-stone-400">Editing note</span>
+                  </div>
+                  <input
+                    id="edit-contrib-input-${escapeHtml(note.id)}"
+                    type="text"
+                    maxlength="220"
+                    value="${escapeHtml(note.text)}"
+                    class="w-full text-xs bg-stone-50 border border-stone-300 rounded-lg px-3 py-2 focus:outline-none focus:bg-white focus:border-stone-500"
+                  />
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer select-none">
+                      <input
+                        id="edit-contrib-spoiler-${escapeHtml(note.id)}"
+                        type="checkbox"
+                        ${note.spoiler ? 'checked' : ''}
+                        class="rounded border-stone-300 text-stone-900 focus:ring-stone-500"
+                      />
+                      <span>Contains spoiler</span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onclick="cancelEditContributionNote()"
+                        class="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onclick="saveEditedContributionNote('${escapeHtml(bookId)}', '${escapeHtml(catId)}', '${escapeHtml(note.id)}')"
+                        class="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }
+
+            return `
+              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 text-xs">
+                    <button type="button" onclick="selectBook('${escapeHtml(bookId)}', '${escapeHtml(catId)}')" class="font-bold text-stone-900 hover:underline cursor-pointer">
+                      ${escapeHtml(bookTitle)}
+                    </button>
+                    <span class="text-stone-400">·</span>
+                    <span class="font-medium text-stone-600">${escapeHtml(catTitle)}</span>
+                    ${note.spoiler ? `<span class="text-[10px] font-semibold text-amber-800 bg-amber-100/80 px-1.5 py-0.5 rounded">Spoiler</span>` : ''}
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center gap-1 text-xs font-semibold text-stone-700 bg-white border border-stone-200 px-2 py-0.5 rounded-md">
+                      <span>▲</span>
+                      <span>${note.votes}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onclick="startEditContributionNote('${escapeHtml(note.id)}')"
+                      class="text-xs font-medium text-stone-600 hover:text-stone-900 px-2 py-1 rounded hover:bg-stone-200/60 transition cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onclick="deleteContributionNote('${escapeHtml(bookId)}', '${escapeHtml(catId)}', '${escapeHtml(note.id)}')"
+                      class="text-xs font-medium text-rose-700 hover:text-rose-900 px-2 py-1 rounded hover:bg-rose-50 transition cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+                <p class="text-xs sm:text-sm text-stone-700 leading-relaxed">${escapeHtml(note.text)}</p>
+              </div>
+            `;
+          }).join('')
+        : `
+          <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center">
+            <p class="text-xs text-stone-600">You haven’t added any context notes yet. Expand <strong>+ Add note</strong> inside any rating modal to share helpful context.</p>
+          </div>
+        `;
+
+      area.innerHTML = `
+        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">
+          <!-- Profile Header -->
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-stone-200">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                ${accountStatusBadge}
+                ${supporterBadge}
+              </div>
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">My Contributions</h1>
+              <p class="text-xs sm:text-sm text-stone-600">
+                Manage your submitted severity ratings, edit or delete your context notes, and track your helpfulness score.
+              </p>
+            </div>
+            ${!isVerifiedUser ? `
+              <button
+                type="button"
+                onclick="openAuthModal()"
+                class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer"
+              >
+                Sign In to Save History
+              </button>
+            ` : ''}
+          </div>
+
+          <!-- Impact Stats Row -->
+          <div class="grid grid-cols-3 gap-3">
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
+              <div class="text-xs text-stone-500">Books Rated</div>
+              <div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${ratedBookIds.length}</div>
+            </div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
+              <div class="text-xs text-stone-500">Context Notes</div>
+              <div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${userNotes.length}</div>
+            </div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
+              <div class="text-xs text-stone-500">Helpfulness Score</div>
+              <div class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1 tabular-nums">▲ ${totalUpvotes}</div>
+            </div>
+          </div>
+
+          <!-- Submitted Book Ratings -->
+          <div class="space-y-3">
+            <h2 class="text-sm font-bold text-stone-900">Books You’ve Rated</h2>
+            <div class="space-y-2.5">
+              ${ratedBooksHtml}
+            </div>
+          </div>
+
+          <!-- Submitted Context Notes -->
+          <div class="space-y-3 pt-2 border-t border-stone-100">
+            <h2 class="text-sm font-bold text-stone-900">Your Context Notes</h2>
+            <div class="space-y-2.5">
+              ${userNotesHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBook() {
+      const book = BOOKS[currentBookId];
+      const headerCard = document.getElementById('bookHeaderCard');
+      const contentArea = document.getElementById('bookContentArea');
+
+      let statusBadgeHtml = '';
+      if (book.status === 'verified') {
+        statusBadgeHtml = `
+          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+            Reader-Verified (${book.contributorCount} contributors)
+          </span>`;
+      } else if (book.status === 'ai-preview') {
+        statusBadgeHtml = `
+          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+            Preliminary AI Estimate · Unverified
+          </span>`;
+      } else {
+        statusBadgeHtml = `
+          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">
+            No Reader Ratings Yet
+          </span>`;
+      }
+
+      const summaryItems = CATEGORIES.map(cat => {
+        let level = 'Unrated';
+        let subtext = 'No votes';
+
+        if (book.status === 'verified') {
+          const stats = getCategoryStats(book.ratings[cat.id].votes);
+          level = stats.consensus;
+          subtext = `${stats.ratio}% agree`;
+        } else if (book.status === 'ai-preview' && book.aiEstimate) {
+          level = book.aiEstimate[cat.id].level;
+          subtext = 'AI est.';
+        }
+
+        const style = SEVERITY_LEVELS[level] || {
+          badgeBg: 'bg-stone-100 text-stone-500 border-stone-200',
+          dot: 'bg-stone-300',
+          cardTint: 'bg-stone-50/70 border-stone-200'
+        };
+
+        return `
+          <button
+            type="button"
+            onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')"
+            class="flex flex-col justify-between p-3 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer"
+          >
+            <div class="text-xs font-medium text-stone-600 leading-snug mb-2">
+              ${escapeHtml(cat.title)}
+            </div>
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${style.badgeBg}">
+                <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                ${level}
+              </span>
+              <span class="text-[11px] text-stone-400">${subtext}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const descriptionText = book.description || 'No publisher synopsis available for this edition.';
+      const showReadMore = descriptionText.length > 210;
+
+      const searchQueryEncoded = encodeURIComponent(book.isbn || `${book.title} ${book.author}`);
+      const bookshopUrl = `https://bookshop.org/books?keywords=${searchQueryEncoded}`;
+      const amazonUrl = `https://www.amazon.com/s?k=${searchQueryEncoded}&i=stripbooks`;
+      const libraryUrl = `https://search.worldcat.org/search?q=${searchQueryEncoded}`;
+
+      headerCard.innerHTML = `
+        <div class="flex flex-col sm:flex-row gap-5 items-start">
+          <!-- Book Cover Thumbnail -->
+          <img
+            src="${escapeHtml(book.coverUrl)}"
+            alt="${escapeHtml(book.title)} cover"
+            class="w-24 sm:w-28 h-36 sm:h-42 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-2xs"
+            onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'"
+          />
+
+          <!-- Title, Author, Status & Synopsis -->
+          <div class="flex-1 min-w-0 space-y-3 w-full">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  ${statusBadgeHtml}
+                  <span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">
+                  ${escapeHtml(book.title)}
+                </h1>
+                <p class="text-sm text-stone-600">
+                  by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span>
+                  <span class="text-stone-400 mx-1">·</span>
+                  <span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)} (${escapeHtml(book.audience)})</span>
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onclick="openRateModal()"
+                class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer"
+              >
+                <span>${userSubmittedRatings[book.id] ? '✎ Update Your Rating' : '+ Rate Content'}</span>
+              </button>
+            </div>
+
+            <!-- Collapsible Publisher Synopsis -->
+            <div class="pt-2.5 border-t border-stone-100">
+              <p class="text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">
+                ${escapeHtml(descriptionText)}
+              </p>
+              ${showReadMore ? `
+                <button
+                  type="button"
+                  onclick="toggleSynopsis()"
+                  class="mt-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 underline underline-offset-2 cursor-pointer"
+                >
+                  ${synopsisExpanded ? 'Show less' : 'Read full synopsis'}
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Subtle Affiliate & Library Links -->
+            <div class="pt-2.5 border-t border-stone-100 flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-stone-400 font-medium">Find this book:</span>
+              <a
+                href="${bookshopUrl}"
+                target="_blank"
+                rel="noopener sponsored"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50/80 hover:bg-stone-100 text-stone-800 font-medium transition"
+              >
+                <span>Bookshop.org</span>
+                <span class="text-stone-400">↗</span>
+              </a>
+              <a
+                href="${amazonUrl}"
+                target="_blank"
+                rel="noopener sponsored"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50/80 hover:bg-stone-100 text-stone-800 font-medium transition"
+              >
+                <span>Amazon</span>
+                <span class="text-stone-400">↗</span>
+              </a>
+              <a
+                href="${libraryUrl}"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 font-medium transition"
+              >
+                <span>Local Library</span>
+                <span class="text-stone-400">↗</span>
+              </a>
+              <span class="text-[11px] text-stone-400 ml-auto hidden sm:inline">Affiliate links help fund this index</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Enlarged 5-Category Summary Grid -->
+        <div class="mt-5 pt-4 border-t border-stone-200 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+          ${summaryItems}
+        </div>
+      `;
+
+      // Render Unrated State vs. AI Preview vs. Reader-Verified Breakdown
+      if (book.status === 'unrated') {
+        const hasAiData = Boolean(book.aiEstimate);
+        contentArea.innerHTML = `
+          <div class="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-4 shadow-2xs">
+            <div class="max-w-md mx-auto space-y-2">
+              <h2 class="text-base font-bold text-stone-900">No Reader Content Ratings Yet</h2>
+              <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                <strong>Should I Read?</strong> relies on real readers first. If you have read <em>${escapeHtml(book.title)}</em>, add the first ratings in a few clicks.
+              </p>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onclick="openRateModal()"
+                class="w-full sm:w-auto px-5 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
+              >
+                + Add First Reader Rating
+              </button>
+              <button
+                id="analyzeAiBtn"
+                type="button"
+                onclick="triggerAiEstimate()"
+                class="w-full sm:w-auto px-5 py-2.5 bg-stone-50 hover:bg-stone-100 text-stone-800 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
+              >
+                ${hasAiData ? 'Run Preliminary AI Scan (Optional)' : 'Generate Preliminary AI Scan (Optional)'}
+              </button>
+            </div>
+            <p class="text-xs text-stone-400">
+              AI scans are strictly optional, user-initiated, and clearly labeled until replaced by human votes.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      if (book.status === 'ai-preview') {
+        contentArea.innerHTML = `
+          <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-xs text-amber-950 leading-relaxed">
+              <span class="font-semibold">Preliminary AI Estimate:</span> Generated on demand from public book summaries. Not yet verified by human readers.
+            </div>
+            <button
+              type="button"
+              onclick="openRateModal()"
+              class="px-3.5 py-2 bg-stone-900 text-white text-xs font-semibold rounded-lg hover:bg-stone-800 transition shrink-0 cursor-pointer"
+            >
+              Verify with Your Rating
+            </button>
+          </div>
+          ${CATEGORIES.map(cat => {
+            const item = book.aiEstimate[cat.id];
+            const style = SEVERITY_LEVELS[item.level];
+            return `
+              <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-2xs">
+                <div class="flex items-center justify-between gap-3 pb-3 border-b border-stone-100">
+                  <h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2>
+                  <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}">
+                    <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                    ${escapeHtml(item.level)} (AI Estimate)
+                  </span>
+                </div>
+                <p class="text-sm text-stone-700 mt-3 leading-relaxed">${escapeHtml(item.note)}</p>
+              </article>
+            `;
+          }).join('')}
+        `;
+        return;
+      }
+
+      // Render Verified Human-Crowdsourced Breakdown
+      const categoryCardsHtml = CATEGORIES.map(cat => {
+        const catData = book.ratings[cat.id];
+        const stats = getCategoryStats(catData.votes);
+        const style = SEVERITY_LEVELS[stats.consensus] || SEVERITY_LEVELS.None;
+
+        const breakdownBars = SEVERITY_ORDER.map(lvl => {
+          const count = catData.votes[lvl] || 0;
+          const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
+          const lvlStyle = SEVERITY_LEVELS[lvl];
+          return `
+            <div class="flex items-center gap-2.5 text-xs">
+              <span class="w-16 font-medium text-stone-600">${lvl}</span>
+              <div class="flex-1 h-2 bg-stone-100 rounded-full overflow-hidden">
+                <div class="${lvlStyle.barColor} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+              <span class="w-8 text-right font-medium text-stone-700 tabular-nums">${count}</span>
+            </div>
+          `;
+        }).join('');
+
+        const sortedNotes = [...catData.notes].sort((a, b) => b.votes - a.votes);
+        const notesHtml = sortedNotes.length > 0
+          ? sortedNotes.map(note => `
+              <div class="flex items-start justify-between gap-3 p-3.5 rounded-lg bg-stone-50/80 border border-stone-200/80">
+                <div class="flex-1 space-y-1.5">
+                  ${note.spoiler ? `
+                    <div class="flex items-center gap-2">
+                      <span class="text-[11px] font-semibold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded">Spoiler</span>
+                      <button
+                        type="button"
+                        onclick="toggleSpoiler('${escapeHtml(note.id)}')"
+                        class="text-xs font-medium text-stone-600 underline hover:text-stone-900 cursor-pointer"
+                      >
+                        Reveal note
+                      </button>
+                    </div>
+                  ` : ''}
+                  <p id="note-text-${escapeHtml(note.id)}" class="text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">
+                    ${escapeHtml(note.text)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onclick="upvoteNote('${escapeHtml(cat.id)}', '${escapeHtml(note.id)}')"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition shrink-0 cursor-pointer ${
+                    note.upvoted
+                      ? 'bg-stone-900 text-white border-stone-900'
+                      : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
+                  }"
+                  title="Mark context note helpful"
+                >
+                  <span>▲</span>
+                  <span class="tabular-nums">${note.votes}</span>
+                </button>
+              </div>
+            `).join('')
+          : `<p class="text-xs text-stone-400 italic">No context notes yet. Click "+ Rate Content" to add the first detail.</p>`;
+
+        return `
+          <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-2xs space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+              <div class="flex items-center gap-2.5">
+                <h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2>
+                <span class="text-xs text-stone-400">· ${stats.total} votes</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-stone-500 hidden sm:inline">${stats.ratio}% agreement</span>
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}">
+                  <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                  ${stats.consensus}
+                </span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+              <!-- Vote Distribution Bars -->
+              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">
+                ${breakdownBars}
+              </div>
+
+              <!-- Community Context Bullets -->
+              <div class="md:col-span-7 space-y-2.5">
+                <div class="text-xs font-semibold text-stone-500">Reader Context Notes</div>
+                ${notesHtml}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      const bottomSponsorCard = `
+        <div class="bg-white border border-stone-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded">Partner Slot</span>
+              <span class="text-xs font-semibold text-stone-900">Ready to read <em>${escapeHtml(book.title)}</em>?</span>
+            </div>
+            <p class="text-xs text-stone-500">
+              Grab a copy via Bookshop.org to support independent bookstores and keep Should I Read? online.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <a
+              href="${bookshopUrl}"
+              target="_blank"
+              rel="noopener sponsored"
+              class="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition"
+            >
+              Order on Bookshop.org ↗
+            </a>
+            <button
+              type="button"
+              onclick="openSupportModal()"
+              class="px-3 py-2 bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer"
+            >
+              Tip Index
+            </button>
+          </div>
+        </div>
+      `;
+
+      contentArea.innerHTML = categoryCardsHtml + bottomSponsorCard;
+    }
+
+    function toggleSpoiler(noteId) {
+      const el = document.getElementById(`note-text-${noteId}`);
+      if (!el) return;
+      const isBlurred = el.classList.contains('spoiler-blur');
+      el.classList.toggle('spoiler-blur', !isBlurred);
+      el.classList.toggle('spoiler-revealed', isBlurred);
+    }
+
+    function upvoteNote(catId, noteId) {
+      const book = BOOKS[currentBookId];
+      const note = book?.ratings?.[catId]?.notes?.find(n => n.id === noteId);
+      if (!note) return;
+      note.upvoted = !note.upvoted;
+      note.votes += note.upvoted ? 1 : -1;
+      renderBook();
+    }
+
+    // Optional User-Initiated AI Estimate (Analyzes real book synopsis & subject metadata)
+    async function triggerAiEstimate() {
+      const btn = document.getElementById('analyzeAiBtn');
+      const book = BOOKS[currentBookId];
+      if (!btn) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Analyzing synopsis & metadata...';
+
+      let extraSubjects = [];
+      if (book.workKey) {
+        try {
+          const res = await fetch(`https://openlibrary.org${book.workKey}.json`);
+          if (res.ok) {
+            const workData = await res.json();
+            const rawDesc = typeof workData.description === 'string'
+              ? workData.description
+              : workData.description?.value;
+            if (rawDesc) book.description = rawDesc;
+            if (Array.isArray(workData.subjects)) extraSubjects = workData.subjects;
+          }
+        } catch (e) {
+          // Continue with existing metadata
+        }
+      }
+
+      setTimeout(() => {
+        if (!book.aiEstimate) {
+          book.aiEstimate = buildContextualAiEstimate(book, extraSubjects);
+        }
+        book.status = 'ai-preview';
+        renderBook();
+        showToast('Preliminary AI estimate generated from book metadata');
+      }, 650);
+    }
+
+    function buildContextualAiEstimate(book, extraSubjects = []) {
+      const corpus = [
+        book.title,
+        book.genre,
+        book.audience,
+        book.description,
+        ...extraSubjects
+      ].join(' ').toLowerCase();
+
+      const hasAny = (words) => words.some(w => corpus.includes(w));
+
+      let violence = { level: 'None', note: `No depictions of violence or combat were surfaced in the synopsis or subject tags for "${book.title}".` };
+      if (hasAny(['torture', 'massacre', 'slaughter', 'gore', 'brutal', 'serial killer', 'grimdark', 'bloodshed'])) {
+        violence = { level: 'Severe', note: 'Synopsis and subject metadata point to brutal violence, bloodshed, or graphic physical peril.' };
+      } else if (hasAny(['war', 'battle', 'murder', 'assassin', 'sword', 'revenge', 'combat', 'weapon', 'crime', 'thriller', 'attack', 'dragon', 'magic'])) {
+        violence = { level: 'Moderate', note: 'Metadata indicates recurring conflict, physical danger, or fantasy/thriller combat.' };
+      } else if (hasAny(['danger', 'peril', 'duel', 'mystery', 'adventure'])) {
+        violence = { level: 'Mild', note: 'Brief peril or non-graphic action suggested by the book summary.' };
+      }
+
+      let sex = { level: 'None', note: 'No romantic or sexual content is indicated in the available synopsis or tags.' };
+      if (hasAny(['erotica', 'explicit', 'steamy', 'smut', 'seduct', 'brothel'])) {
+        sex = { level: 'Severe', note: 'Catalog tags and synopsis indicate explicit adult romantic or sexual themes.' };
+      } else if (hasAny(['passion', 'affair', 'lover', 'desire', 'sensual', 'romance', 'courtship', 'intimate'])) {
+        sex = { level: 'Moderate', note: 'Contains notable romantic subplots or sensual themes; explicitness awaiting reader verification.' };
+      } else if (hasAny(['love', 'kiss', 'marriage', 'heartbreak', 'crush'])) {
+        sex = { level: 'Mild', note: 'Includes romantic elements without indicators of explicit content.' };
+      }
+
+      let profanity = { level: 'None', note: 'No indicators of strong language surfaced in public metadata.' };
+      if (hasAny(['gritty', 'grimdark', 'street', 'crime', 'thriller', 'contemporary adult'])) {
+        profanity = { level: 'Moderate', note: 'Gritty adult tone suggests occasional to regular strong language; awaiting reader count.' };
+      } else if (book.audience !== 'YA' && hasAny(['adult', 'fiction', 'fantasy', 'novel'])) {
+        profanity = { level: 'Mild', note: 'Typical adult fiction dialogue; specific profanity frequency requires human reader verification.' };
+      }
+
+      let substances = { level: 'None', note: 'No prominent alcohol, drug, or smoking themes mentioned in the synopsis.' };
+      if (hasAny(['addiction', 'overdose', 'heroin', 'cocaine', 'opium', 'narcotic', 'substance abuse'])) {
+        substances = { level: 'Severe', note: 'Synopsis or subject tags reference addiction or heavy substance use.' };
+      } else if (hasAny(['tavern', 'inn', 'ale', 'wine', 'whiskey', 'pub', 'drinking', 'smoking', 'bar', 'drunk'])) {
+        substances = { level: 'Mild', note: 'Social drinking or tavern/cafe settings appear in the story context.' };
+      }
+
+      let intense = { level: 'Mild', note: 'Standard narrative tension; confirm specific triggers with verified readers.' };
+      if (hasAny(['horror', 'nightmare', 'haunted', 'trauma', 'abuse', 'grief', 'starvation', 'poverty', 'orphan', 'tragedy', 'dark'])) {
+        intense = { level: 'Moderate', note: 'Themes of tragedy, hardship, survival, or dark suspense are highlighted in the book overview.' };
+      }
+      if (hasAny(['psychological horror', 'terror', 'torture', 'suicide', 'self-harm'])) {
+        intense = { level: 'Severe', note: 'Subject metadata flags intense psychological distress or horror elements.' };
+      }
+
+      return { violence, sex, profanity, substances, intense };
+    }
+
+    // Hybrid Auth & Guest Quota Helpers
+    function updateGuestQuotaBanner() {
+      const el = document.getElementById('guestQuotaIndicator');
+      if (!el) return;
+
+      const supporterTag = isSupporterUser
+        ? ` <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100 text-amber-900 border border-amber-200">★ Supporter</span>`
+        : '';
+
+      if (isVerifiedUser) {
+        el.innerHTML = `<span class="text-emerald-800 font-medium">✓ Verified reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>${supporterTag}`;
+      } else {
+        const remaining = Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday);
+        el.innerHTML = `
+          <span>Guest IP check: <strong>${remaining}/${GUEST_DAILY_LIMIT}</strong> free left today</span>${supporterTag}
+          <button type="button" onclick="simulateHitGuestLimit()" class="ml-1.5 underline text-stone-600 hover:text-stone-900 cursor-pointer">(Test limit)</button>
+        `;
+      }
+    }
+
+    // Supporter Tip Jar Controls
+    function openSupportModal() {
+      selectSupportTier(selectedSupportAmount);
+      document.getElementById('supportModal').classList.remove('hidden');
+    }
+
+    function closeSupportModal() {
+      document.getElementById('supportModal').classList.add('hidden');
+    }
+
+    function selectSupportTier(amount) {
+      selectedSupportAmount = amount;
+      document.querySelectorAll('.support-tier-btn').forEach(btn => {
+        const isMatch = Number(btn.dataset.amount) === amount;
+        btn.classList.toggle('border-stone-900', isMatch);
+        btn.classList.toggle('bg-stone-900', isMatch);
+        btn.classList.toggle('text-white', isMatch);
+        btn.classList.toggle('border-stone-200', !isMatch);
+        btn.classList.toggle('bg-stone-50', !isMatch);
+        btn.classList.toggle('hover:bg-stone-100', !isMatch);
+        const sub = btn.querySelector('div:last-child');
+        if (sub) {
+          sub.classList.toggle('text-stone-300', isMatch);
+          sub.classList.toggle('text-stone-500', !isMatch);
+        }
+      });
+      const confirmBtn = document.getElementById('confirmSupportBtn');
+      if (confirmBtn) {
+        confirmBtn.textContent = `Contribute $${amount} & Unlock Supporter Badge`;
+      }
+    }
+
+    function completeSupportTip() {
+      isSupporterUser = true;
+      closeSupportModal();
+      updateGuestQuotaBanner();
+      if (currentView === 'contributions') renderContributionsPage();
+      showToast(`Thank you! $${selectedSupportAmount} tip recorded — Supporter badge unlocked.`);
+    }
+
+    function simulateHitGuestLimit() {
+      guestRatingsUsedToday = GUEST_DAILY_LIMIT;
+      updateGuestQuotaBanner();
+      showToast('Simulated reaching daily guest IP limit (2/2 used)');
+    }
+
+    function openAuthModal() {
+      document.getElementById('authModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('authEmailInput').focus(), 40);
+    }
+
+    function closeAuthModal() {
+      pendingSubmissionAfterAuth = false;
+      document.getElementById('authModal').classList.add('hidden');
+    }
+
+    function handleMagicLinkSubmit() {
+      const email = document.getElementById('authEmailInput').value.trim();
+      if (!email || !email.includes('@')) {
+        showToast('Enter a valid email address for the magic link');
+        return;
+      }
+      completeSignIn(email);
+    }
+
+    function completeSignIn(email) {
+      isVerifiedUser = true;
+      verifiedUserEmail = email;
+      document.getElementById('authModal').classList.add('hidden');
+      updateGuestQuotaBanner();
+      if (currentView === 'contributions') renderContributionsPage();
+
+      if (pendingSubmissionAfterAuth) {
+        pendingSubmissionAfterAuth = false;
+        showToast(`Verified as ${email} — posting your saved rating...`);
+        submitRating();
+      } else {
+        showToast(`Signed in as ${email}`);
+      }
+    }
+
+    // Rating Submission Modal
+    function openRateModal() {
+      const book = BOOKS[currentBookId];
+      const existing = userSubmittedRatings[currentBookId];
+      modalDraftVotes = existing ? { ...existing.votes } : {};
+      modalDraftNotes = {};
+      CATEGORIES.forEach(c => {
+        modalDraftNotes[c.id] = { open: false, text: '', spoiler: false };
+      });
+      document.getElementById('rateModalBookTitle').textContent = `${book.title} — ${book.author}`;
+      document.getElementById('rateModalInstructionText').innerHTML = existing
+        ? `You’ve already rated <strong>${escapeHtml(book.title)}</strong>. Adjust your selections below to update your existing vote without double-counting.`
+        : `Select a severity level for any category you recall. You can also expand <strong>+ Add note</strong> under any category to share objective context.`;
+      document.getElementById('submitRatingBtn').textContent = existing ? 'Update Rating' : 'Submit Rating';
+      document.getElementById('modalInlineScaleGuide').classList.add('hidden');
+      document.getElementById('inlineScaleChevron').textContent = '▾';
+      renderModalCategories();
+      updateGuestQuotaBanner();
+      document.getElementById('rateModal').classList.remove('hidden');
+    }
+
+    function toggleModalScaleGuide() {
+      const guide = document.getElementById('modalInlineScaleGuide');
+      const chevron = document.getElementById('inlineScaleChevron');
+      if (!guide) return;
+      const isHidden = guide.classList.contains('hidden');
+      guide.classList.toggle('hidden', !isHidden);
+      if (chevron) chevron.textContent = isHidden ? '▴' : '▾';
+    }
+
+    function closeRateModal() {
+      document.getElementById('rateModal').classList.add('hidden');
+    }
+
+    function toggleModalCategoryNote(catId) {
+      const current = modalDraftNotes[catId] || { open: false, text: '', spoiler: false };
+      modalDraftNotes[catId] = { ...current, open: !current.open };
+      renderModalCategories();
+      if (modalDraftNotes[catId].open) {
+        setTimeout(() => {
+          const input = document.getElementById(`modalNoteInput-${catId}`);
+          if (input) input.focus();
+        }, 20);
+      }
+    }
+
+    function updateModalCategoryNoteText(catId, value) {
+      if (!modalDraftNotes[catId]) {
+        modalDraftNotes[catId] = { open: true, text: '', spoiler: false };
+      }
+      modalDraftNotes[catId].text = value;
+    }
+
+    function toggleModalCategoryNoteSpoiler(catId, checked) {
+      if (!modalDraftNotes[catId]) {
+        modalDraftNotes[catId] = { open: true, text: '', spoiler: false };
+      }
+      modalDraftNotes[catId].spoiler = checked;
+    }
+
+    function renderModalCategories() {
+      const container = document.getElementById('modalCategoryPickers');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const selected = modalDraftVotes[cat.id];
+        const noteState = modalDraftNotes[cat.id] || { open: false, text: '', spoiler: false };
+        const hasNoteText = noteState.text.trim().length > 0;
+
+        const buttons = SEVERITY_ORDER.map(lvl => {
+          const isSelected = selected === lvl;
+          const activeClass = isSelected
+            ? 'bg-stone-900 text-white border-stone-900 font-semibold'
+            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100';
+          return `
+            <button
+              type="button"
+              onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')"
+              class="py-1.5 text-xs rounded-md border transition cursor-pointer ${activeClass}"
+            >
+              ${lvl}
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-stone-900">${escapeHtml(cat.title)}</span>
+              <div class="flex items-center gap-2.5">
+                <span class="text-xs font-medium text-stone-500">${selected ? selected : 'Skipped'}</span>
+                <button
+                  type="button"
+                  onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')"
+                  class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${
+                    noteState.open || hasNoteText
+                      ? 'border-stone-400 bg-stone-200/70 text-stone-900'
+                      : 'border-stone-200 bg-white text-stone-600 hover:text-stone-900 hover:border-stone-300'
+                  }"
+                >
+                  ${noteState.open ? '− Hide note' : hasNoteText ? '✎ Edit note' : '+ Add note'}
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5">
+              ${buttons}
+            </div>
+
+            ${noteState.open ? `
+              <div class="pt-1.5 space-y-1.5">
+                <input
+                  id="modalNoteInput-${escapeHtml(cat.id)}"
+                  type="text"
+                  maxlength="220"
+                  value="${escapeHtml(noteState.text)}"
+                  oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)"
+                  placeholder="Optional: brief context for ${escapeHtml(cat.title.toLowerCase())} (max 220 chars)..."
+                  class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-stone-400"
+                />
+                <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    ${noteState.spoiler ? 'checked' : ''}
+                    onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)"
+                    class="rounded border-stone-300 text-stone-900 focus:ring-stone-500"
+                  />
+                  <span>Contains spoiler (blur until clicked)</span>
+                </label>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectModalSeverity(catId, level) {
+      if (modalDraftVotes[catId] === level) {
+        delete modalDraftVotes[catId];
+      } else {
+        modalDraftVotes[catId] = level;
+      }
+      renderModalCategories();
+    }
+
+    function submitRating() {
+      const selectedCats = Object.keys(modalDraftVotes);
+      const enteredNotes = Object.entries(modalDraftNotes)
+        .filter(([, n]) => n && n.text && n.text.trim().length > 0);
+
+      if (selectedCats.length === 0 && enteredNotes.length === 0) {
+        showToast('Select at least one severity level or add a context note');
+        return;
+      }
+
+      const previousSubmission = userSubmittedRatings[currentBookId];
+      const isUpdate = Boolean(previousSubmission);
+
+      if (!isUpdate && !isVerifiedUser && guestRatingsUsedToday >= GUEST_DAILY_LIMIT) {
+        pendingSubmissionAfterAuth = true;
+        openAuthModal();
+        return;
+      }
+
+      const book = BOOKS[currentBookId];
+      if (book.status !== 'verified') {
+        book.status = 'verified';
+      }
+
+      // If updating an existing submission, roll back previous category votes first
+      if (previousSubmission && previousSubmission.votes) {
+        Object.entries(previousSubmission.votes).forEach(([catId, prevLevel]) => {
+          if (book.ratings[catId]?.votes[prevLevel] > 0) {
+            book.ratings[catId].votes[prevLevel] -= 1;
+          }
+        });
+      }
+
+      selectedCats.forEach(catId => {
+        const chosenLevel = modalDraftVotes[catId];
+        book.ratings[catId].votes[chosenLevel] = (book.ratings[catId].votes[chosenLevel] || 0) + 1;
+      });
+
+      enteredNotes.forEach(([catId, noteObj]) => {
+        book.ratings[catId].notes.unshift({
+          id: 'note-' + Date.now() + '-' + catId,
+          text: noteObj.text.trim(),
+          votes: 1,
+          spoiler: Boolean(noteObj.spoiler),
+          upvoted: true,
+          isUserNote: true
+        });
+      });
+
+      if (!isUpdate) {
+        book.contributorCount += 1;
+        if (!isVerifiedUser) {
+          guestRatingsUsedToday += 1;
+        }
+      }
+
+      userSubmittedRatings[currentBookId] = { votes: { ...modalDraftVotes } };
+      updateContributionsBadge();
+
+      // Sync with Supabase if configured
+      db.syncRating(book, modalDraftVotes, enteredNotes);
+
+      closeRateModal();
+      renderBook();
+      showToast(
+        isUpdate
+          ? `Updated your rating for ${book.title}`
+          : isVerifiedUser
+          ? `Rating added to ${book.title}`
+          : `Guest rating recorded (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} free left today)`
+      );
+    }
+
+    // Normalize Google Books API volume into Should I Read? book model
+    function normalizeGoogleVolume(item) {
+      const info = item.volumeInfo || {};
+      const identifiers = info.industryIdentifiers || [];
+      const isbnObj = identifiers.find(i => i.type === 'ISBN_13') || identifiers.find(i => i.type === 'ISBN_10');
+      const isbn = isbnObj ? isbnObj.identifier : item.id;
+      const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
+      const coverUrl = rawThumb
+        ? rawThumb.replace('http://', 'https://').replace('&edge=curl', '')
+        : (isbnObj ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
+
+      const categories = info.categories || ['General Fiction'];
+      const isYA = categories.some(c => /juvenile|young adult/i.test(c));
+
+      return {
+        id: 'gb-' + item.id,
+        title: info.title || 'Untitled Edition',
+        author: (info.authors && info.authors.join(', ')) || 'Unknown Author',
+        year: info.publishedDate ? info.publishedDate.slice(0, 4) : 'N/A',
+        isbn,
+        genre: categories[0],
+        audience: isYA ? 'YA' : 'Adult',
+        pages: info.pageCount || null,
+        coverUrl,
+        description: info.description || 'No publisher synopsis available for this edition.',
+        status: 'unrated',
+        contributorCount: 0,
+        ratings: {
+          violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          profanity: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          substances: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          intense: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] }
+        }
+      };
+    }
+
+    // Normalize Open Library Search doc into Should I Read? book model
+    function normalizeOpenLibraryDoc(doc) {
+      const isbn = Array.isArray(doc.isbn) && doc.isbn.length > 0
+        ? (doc.isbn.find(code => code.length === 13) || doc.isbn[0])
+        : (doc.key ? doc.key.replace('/works/', '') : 'N/A');
+
+      const coverUrl = doc.cover_i
+        ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`
+        : (isbn !== 'N/A'
+          ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`
+          : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
+
+      const subjects = Array.isArray(doc.subject) ? doc.subject.slice(0, 4) : [];
+      const isYA = subjects.some(s => /young adult|juvenile/i.test(s));
+      const cleanKey = (doc.key || isbn).replace(/[^a-zA-Z0-9_-]/g, '');
+
+      return {
+        id: 'ol-' + cleanKey,
+        workKey: doc.key || null,
+        title: doc.title || 'Untitled Edition',
+        author: Array.isArray(doc.author_name) ? doc.author_name.slice(0, 2).join(', ') : 'Unknown Author',
+        year: doc.first_publish_year ? String(doc.first_publish_year) : 'N/A',
+        isbn,
+        genre: subjects[0] || 'Fiction / General',
+        audience: isYA ? 'YA' : 'Adult',
+        pages: doc.number_of_pages_median || null,
+        coverUrl,
+        description: doc.first_sentence
+          ? (Array.isArray(doc.first_sentence) ? doc.first_sentence[0] : doc.first_sentence)
+          : '',
+        status: 'unrated',
+        contributorCount: 0,
+        ratings: {
+          violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          profanity: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          substances: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          intense: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] }
+        }
+      };
+    }
+
+    async function fetchCatalogResults(query, limit = 6) {
+      const trimmed = query.trim();
+      const digitsOnly = trimmed.replace(/[-\s]/g, '');
+      const isIsbn = /^(97(8|9))?\d{9}(\d|X)$/i.test(digitsOnly);
+
+      const olUrl = isIsbn
+        ? `https://openlibrary.org/search.json?isbn=${encodeURIComponent(digitsOnly)}&limit=${limit}`
+        : `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=${limit}`;
+
+      const gbQuery = isIsbn ? `isbn:${digitsOnly}` : trimmed;
+      const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(gbQuery)}&maxResults=${limit}`;
+
+      const [olRes, gbRes] = await Promise.allSettled([
+        fetch(olUrl).then(r => (r.ok ? r.json() : null)),
+        fetch(gbUrl).then(r => (r.ok ? r.json() : null))
+      ]);
+
+      const combined = [];
+      const seenKeys = new Set();
+
+      if (olRes.status === 'fulfilled' && olRes.value && Array.isArray(olRes.value.docs)) {
+        olRes.value.docs.forEach(doc => {
+          const book = normalizeOpenLibraryDoc(doc);
+          const dedupeKey = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
+          if (!seenKeys.has(dedupeKey)) {
+            seenKeys.add(dedupeKey);
+            combined.push(book);
+          }
+        });
+      }
+
+      if (gbRes.status === 'fulfilled' && gbRes.value && Array.isArray(gbRes.value.items)) {
+        gbRes.value.items.forEach(item => {
+          const book = normalizeGoogleVolume(item);
+          const dedupeKey = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
+          if (!seenKeys.has(dedupeKey)) {
+            seenKeys.add(dedupeKey);
+            combined.push(book);
+          }
+        });
+      }
+
+      return combined.slice(0, limit);
+    }
+
+    // Live Search (Local Index + Open Library & Google Books API)
+    function handleSearch(rawQuery, dropdownId = 'searchDropdown') {
+      const query = rawQuery.trim();
+      const dropdown = document.getElementById(dropdownId);
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (!dropdown) return;
+
+      if (dropdownId === 'searchDropdown' && clearBtn) {
+        clearBtn.classList.toggle('hidden', query.length === 0);
+      }
+
+      if (!query) {
+        dropdown.classList.add('hidden');
+        return;
+      }
+
+      const lower = query.toLowerCase();
+      const localMatches = Object.values(BOOKS).filter(b =>
+        b.title.toLowerCase().includes(lower) ||
+        b.author.toLowerCase().includes(lower) ||
+        b.isbn.includes(query.replace(/[-\s]/g, ''))
+      );
+
+      renderSearchDropdown(localMatches, [], query, true, dropdownId);
+
+      const timerRef = dropdownId === 'homeSearchDropdown' ? homeSearchDebounceTimer : searchDebounceTimer;
+      clearTimeout(timerRef);
+
+      const newTimer = setTimeout(async () => {
+        try {
+          const remoteBooks = await fetchCatalogResults(query, 6);
+          remoteBooks.forEach(b => {
+            liveSearchResultsCache[b.id] = b;
+          });
+          renderSearchDropdown(localMatches, remoteBooks, query, false, dropdownId);
+        } catch (err) {
+          renderSearchDropdown(localMatches, [], query, false, dropdownId);
+        }
+      }, 300);
+
+      if (dropdownId === 'homeSearchDropdown') {
+        homeSearchDebounceTimer = newTimer;
+      } else {
+        searchDebounceTimer = newTimer;
+      }
+    }
+
+    function renderSearchDropdown(localMatches, remoteMatches, query, isLoading, dropdownId) {
+      const dropdown = document.getElementById(dropdownId);
+      if (!dropdown) return;
+      dropdown.classList.remove('hidden');
+
+      let html = '';
+
+      if (localMatches.length > 0) {
+        html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">In Should I Read? Index</div>`;
+        html += localMatches.map(b => {
+          const tag = b.status === 'verified'
+            ? `<span class="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Verified (${b.contributorCount})</span>`
+            : `<span class="text-xs text-stone-500 bg-stone-100 px-2 py-0.5 rounded-full">Unrated</span>`;
+          return `
+            <button
+              type="button"
+              onclick="selectBook('${escapeHtml(b.id)}'); closeAllDropdowns();"
+              class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 transition cursor-pointer"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div>
+                  <div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)} · ${escapeHtml(b.year)}</div>
+                </div>
+              </div>
+              <div class="shrink-0">${tag}</div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      if (isLoading) {
+        html += `<div class="px-3.5 py-3 text-xs text-stone-400">Searching Open Library &amp; Google Books for "${escapeHtml(query)}"...</div>`;
+      } else if (remoteMatches.length > 0) {
+        html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">Book Catalog Results</div>`;
+        html += remoteMatches.map(b => `
+          <button
+            type="button"
+            onclick="selectGoogleBookResult('${escapeHtml(b.id)}', '${escapeHtml(dropdownId)}')"
+            class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 last:border-b-0 transition cursor-pointer"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div>
+                <div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)} · ${escapeHtml(b.year)} · ISBN ${escapeHtml(b.isbn)}</div>
+              </div>
+            </div>
+            <span class="text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-md shrink-0">Open →</span>
+          </button>
+        `).join('');
+      } else if (localMatches.length === 0) {
+        html += `<div class="px-3.5 py-4 text-xs text-stone-500">No books found for "${escapeHtml(query)}". Try another title or 13-digit ISBN.</div>`;
+      }
+
+      dropdown.innerHTML = html;
+    }
+
+    async function selectGoogleBookResult(bookId, dropdownId) {
+      const book = liveSearchResultsCache[bookId];
+      if (!book) return;
+      const existingMatch = Object.values(BOOKS).find(b => b.isbn === book.isbn && book.isbn !== 'N/A');
+      if (existingMatch) {
+        selectBook(existingMatch.id);
+      } else {
+        BOOKS[book.id] = book;
+        selectBook(book.id);
+
+        if (book.workKey && (!book.description || book.description.length < 120)) {
+          try {
+            const res = await fetch(`https://openlibrary.org${book.workKey}.json`);
+            if (res.ok) {
+              const workData = await res.json();
+              const rawDesc = typeof workData.description === 'string'
+                ? workData.description
+                : workData.description?.value;
+              if (rawDesc && currentBookId === book.id) {
+                BOOKS[book.id].description = rawDesc;
+                renderBook();
+              }
+            }
+          } catch (e) {
+            // Keep existing short summary if work fetch fails
+          }
+        }
+      }
+      closeAllDropdowns();
+    }
+
+    function closeAllDropdowns() {
+      const d1 = document.getElementById('searchDropdown');
+      const d2 = document.getElementById('homeSearchDropdown');
+      if (d1) d1.classList.add('hidden');
+      if (d2) d2.classList.add('hidden');
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      if (input) input.value = '';
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (clearBtn) clearBtn.classList.add('hidden');
+      closeAllDropdowns();
+    }
+
+    // Barcode Scanner & Direct ISBN Lookup
+    function openScannerModal() {
+      document.getElementById('scannerModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('manualIsbnInput').focus(), 50);
+    }
+
+    function closeScannerModal() {
+      document.getElementById('scannerModal').classList.add('hidden');
+    }
+
+    function simulateScan(bookId) {
+      closeScannerModal();
+      selectBook(bookId);
+      showToast(`Barcode matched: ${BOOKS[bookId].title}`);
+    }
+
+    async function lookupManualIsbn() {
+      const raw = document.getElementById('manualIsbnInput').value.trim();
+      const cleaned = raw.replace(/[-\s]/g, '');
+      if (!cleaned) {
+        showToast('Enter an ISBN barcode number first');
+        return;
+      }
+
+      const localMatch = Object.values(BOOKS).find(b => b.isbn === cleaned);
+      if (localMatch) {
+        closeScannerModal();
+        selectBook(localMatch.id);
+        showToast(`Matched in index: ${localMatch.title}`);
+        return;
+      }
+
+      const btn = document.getElementById('isbnLookupBtn');
+      btn.disabled = true;
+      btn.textContent = 'Searching...';
+
+      try {
+        const results = await fetchCatalogResults(cleaned, 1);
+        if (results && results.length > 0) {
+          const importedBook = results[0];
+          BOOKS[importedBook.id] = importedBook;
+          closeScannerModal();
+          selectBook(importedBook.id);
+          showToast(`Imported: ${importedBook.title}`);
+        } else {
+          showToast(`No book found for ISBN ${cleaned}`);
+        }
+      } catch (e) {
+        showToast('Catalog lookup failed — check connection');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Lookup';
+      }
+    }
+
+    // Close search dropdowns on outside click
+    document.addEventListener('click', (e) => {
+      const d1 = document.getElementById('searchDropdown');
+      const i1 = document.getElementById('searchInput');
+      if (d1 && i1 && !d1.contains(e.target) && e.target !== i1) {
+        d1.classList.add('hidden');
+      }
+
+      const d2 = document.getElementById('homeSearchDropdown');
+      const i2 = document.getElementById('homeSearchInput');
+      if (d2 && i2 && !d2.contains(e.target) && e.target !== i2) {
+        d2.classList.add('hidden');
+      }
+    });
+
+    // Initial boot into Homepage
+    goHome();
+  </script>
+</body>
+</html>

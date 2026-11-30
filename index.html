@@ -127,6 +127,9 @@
 
       <!-- 5 Category Cards or Unrated State -->
       <section id="bookContentArea" class="space-y-4"></section>
+
+      <!-- User-Suggested Book Alternatives Section -->
+      <section id="bookRecommendationsArea" class="hidden"></section>
     </div>
   </main>
 
@@ -236,7 +239,7 @@
     </div>
   </div>
 
-  <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes) -->
+  <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes & Similar Book Suggestion) -->
   <div id="rateModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-lg rounded-xl border border-stone-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
@@ -297,6 +300,40 @@
 
         <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
         <div id="modalCategoryPickers" class="space-y-3"></div>
+
+        <!-- Optional Reader Alternative / Similar Book Suggestion -->
+        <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-xs font-semibold text-stone-900 block">Suggest a Similar Read (Optional)</span>
+              <span class="text-[11px] text-stone-500">Know a book with a similar vibe or a cleaner/different content balance?</span>
+            </div>
+          </div>
+
+          <div id="modalSuggestedBookCard" class="hidden"></div>
+
+          <div id="modalSuggestSearchWrap" class="relative">
+            <input
+              id="suggestBookInput"
+              type="text"
+              placeholder="Search for a similar book to recommend..."
+              class="w-full text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+              oninput="handleSuggestBookSearch(this.value)"
+              onfocus="handleSuggestBookSearch(this.value)"
+            />
+            <div id="suggestBookDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden z-50 max-h-56 overflow-y-auto"></div>
+          </div>
+
+          <div id="modalSuggestReasonWrap" class="hidden pt-0.5">
+            <input
+              id="suggestBookReasonInput"
+              type="text"
+              maxlength="180"
+              placeholder="Why recommend this? (e.g., Similar epic scope, but fade-to-black romance)"
+              class="w-full text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+            />
+          </div>
+        </div>
       </div>
 
       <div class="px-5 py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -477,10 +514,11 @@
         try {
           await this.ensureSession();
 
-          const [booksRes, votesRes, notesRes] = await Promise.all([
+          const [booksRes, votesRes, notesRes, recsRes] = await Promise.all([
             supabaseClient.from('books').select('*'),
             supabaseClient.from('category_votes').select('*'),
-            supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false })
+            supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false }),
+            supabaseClient.from('book_recommendations').select('*').order('upvotes', { ascending: false })
           ]);
 
           if (booksRes.error) {
@@ -502,8 +540,10 @@
                 pages: row.pages || null,
                 coverUrl: row.cover_url || 'https://placehold.co/180x270/e7e5e4/57534e?text=Book',
                 description: row.description || '',
+                subjects: row.subjects || [],
                 status: row.status || 'unrated',
                 contributorCount: row.contributor_count || 0,
+                recommendations: [],
                 ratings: {
                   violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
                   sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
@@ -516,6 +556,9 @@
               BOOKS[row.id].status = row.status || BOOKS[row.id].status;
               if (typeof row.contributor_count === 'number' && row.contributor_count > 0) {
                 BOOKS[row.id].contributorCount = row.contributor_count;
+              }
+              if (!Array.isArray(BOOKS[row.id].recommendations)) {
+                BOOKS[row.id].recommendations = [];
               }
             }
           });
@@ -572,6 +615,29 @@
             });
           }
 
+          // Merge user-suggested book recommendations from Supabase (if table exists)
+          if (!recsRes.error && Array.isArray(recsRes.data)) {
+            recsRes.data.forEach(rec => {
+              const book = BOOKS[rec.book_id];
+              if (!book) return;
+              if (!Array.isArray(book.recommendations)) book.recommendations = [];
+              const exists = book.recommendations.some(existing => existing.id === rec.id);
+              if (!exists) {
+                book.recommendations.push({
+                  id: rec.id,
+                  recommendedBookId: rec.recommended_book_id || null,
+                  title: rec.recommended_title,
+                  author: rec.recommended_author || 'Unknown',
+                  coverUrl: rec.recommended_cover_url || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
+                  reason: rec.reason || '',
+                  votes: rec.upvotes || 1,
+                  upvoted: false,
+                  isUserRec: Boolean(currentSupabaseUserId && rec.user_id === currentSupabaseUserId)
+                });
+              }
+            });
+          }
+
           updateContributionsBadge();
           if (currentView === 'home') renderHome();
           else if (currentView === 'book') renderBook();
@@ -581,7 +647,7 @@
         }
       },
 
-      async syncRating(book, votesMap, notesEntries) {
+      async syncRating(book, votesMap, notesEntries, recommendationObj = null) {
         if (!supabaseClient) return { ok: false, reason: 'not-configured' };
         try {
           const user = await this.ensureSession();
@@ -657,6 +723,31 @@
             }
           }
 
+          if (recommendationObj && recommendationObj.title) {
+            try {
+              const { data: insertedRecs, error: recErr } = await supabaseClient
+                .from('book_recommendations')
+                .insert([{
+                  book_id: book.id,
+                  user_id: user.id,
+                  recommended_book_id: recommendationObj.recommendedBookId || null,
+                  recommended_title: recommendationObj.title,
+                  recommended_author: recommendationObj.author || 'Unknown',
+                  recommended_cover_url: recommendationObj.coverUrl || null,
+                  reason: recommendationObj.reason || '',
+                  upvotes: 1
+                }])
+                .select();
+
+              if (!recErr && Array.isArray(insertedRecs) && insertedRecs[0]) {
+                const match = (book.recommendations || []).find(r => r.id === recommendationObj.id);
+                if (match) match.id = insertedRecs[0].id;
+              }
+            } catch (recSyncErr) {
+              console.warn('book_recommendations table sync skipped:', recSyncErr);
+            }
+          }
+
           return { ok: true };
         } catch (err) {
           console.error('Supabase sync error:', err);
@@ -667,6 +758,13 @@
       async updateNoteUpvote(noteId, newVotes) {
         if (!supabaseClient || !String(noteId).includes('-')) return;
         await supabaseClient.from('context_notes').update({ upvotes: newVotes }).eq('id', noteId);
+      },
+
+      async updateRecommendationUpvote(recId, newVotes) {
+        if (!supabaseClient || !String(recId).includes('-')) return;
+        try {
+          await supabaseClient.from('book_recommendations').update({ upvotes: newVotes }).eq('id', recId);
+        } catch (e) {}
       },
 
       async editContextNote(noteId, text, spoiler) {
@@ -718,6 +816,8 @@
     let currentBookId = null;
     let modalDraftVotes = {};
     let modalDraftNotes = {};
+    let modalSuggestedBook = null;
+    let suggestSearchDebounceTimer = null;
     let synopsisExpanded = false;
     let searchDebounceTimer = null;
     let homeSearchDebounceTimer = null;
@@ -836,6 +936,11 @@
             }
           });
         });
+        (book.recommendations || []).forEach(rec => {
+          if (rec.isUserRec) {
+            totalUpvotes += rec.votes || 0;
+          }
+        });
       });
       return { ratedBookIds, userNotes, totalUpvotes };
     }
@@ -930,13 +1035,13 @@
         <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-10 shadow-2xs space-y-6">
           <div class="max-w-xl mx-auto text-center space-y-2.5">
             <div class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 bg-stone-100 px-3 py-1 rounded-full">
-              <span>Crowdsourced · Spoiler-Safe · Optional AI Previews</span>
+              <span>Crowdsourced · Spoiler-Safe · Comprehensive AI Previews</span>
             </div>
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
               Know what’s inside a book before you read.
             </h1>
             <p class="text-sm text-stone-600 leading-relaxed">
-              Clear, reader-verified breakdowns—plus instant AI content previews for unrated books—covering violence, romance, language, substances, and intense themes.
+              Clear, reader-verified breakdowns—plus broad AI content previews pulling from synopsis, genre subjects, and metadata—covering violence, romance, language, substances, and intense themes.
             </p>
           </div>
 
@@ -1043,7 +1148,7 @@
             <div class="bg-white border border-dashed border-stone-200 rounded-xl p-8 text-center space-y-2">
               <p class="text-sm font-semibold text-stone-800">No verified titles yet</p>
               <p class="text-xs text-stone-500 max-w-md mx-auto leading-relaxed">
-                Search for any book above or scan a 13-digit ISBN barcode to pull its catalog details, generate an instant AI content preview, or add the first reader rating.
+                Search for any book above or scan a 13-digit ISBN barcode to pull catalog metadata, generate a comprehensive AI preview, or add the first reader rating.
               </p>
             </div>
           `}
@@ -1100,21 +1205,21 @@
                 </p>
               </div>
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">Human-verified first, AI-assisted second</h2>
+                <h2 class="text-sm font-bold text-stone-900">Human-verified first, comprehensive AI second</h2>
                 <p class="text-xs text-stone-600 leading-relaxed">
-                  Every primary rating comes from real readers voting across five standardized categories. For unrated or newly released books, readers can generate an optional, clearly labeled preliminary AI preview until human votes arrive.
+                  Every primary rating comes from real readers voting across five standardized categories. For unrated books, readers can generate an optional AI preview synthesized from full summaries, subject tags, and genre metadata.
+                </p>
+              </div>
+              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
+                <h2 class="text-sm font-bold text-stone-900">Reader-curated "read-alike" alternatives</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  When submitting ratings, readers can recommend similar books that hit the same thematic notes with a different content balance—helping you find the exact right fit.
                 </p>
               </div>
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">Built for libraries &amp; bookstores</h2>
                 <p class="text-xs text-stone-600 leading-relaxed">
                   Use the built-in ISBN barcode scanner while browsing physical shelves to pull up content breakdowns in seconds.
-                </p>
-              </div>
-              <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">Independent &amp; ad-light</h2>
-                <p class="text-xs text-stone-600 leading-relaxed">
-                  Should I Read? is independently maintained with zero pop-up ads or paywalls, supported by reader tips and affiliate links to independent bookstores.
                 </p>
               </div>
             </div>
@@ -1206,9 +1311,9 @@
               </div>
 
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">2. Preliminary AI Previews vs. Reader Verification</h2>
+                <h2 class="text-sm font-bold text-stone-900">2. Comprehensive AI Previews vs. Reader Verification</h2>
                 <p class="text-xs text-stone-600 leading-relaxed">
-                  Unrated books allow readers to generate an optional AI content estimate based on publisher metadata, genre classification, and synopsis signals. AI previews are always clearly badged in amber as <strong>Preliminary AI Estimate · Unverified</strong> and are automatically superseded the moment a human reader submits a rating.
+                  Unrated books allow readers to generate an optional AI content estimate synthesized from full book descriptions, subject headings, and genre classifications. AI previews are always clearly badged in amber as <strong>Preliminary AI Estimate · Unverified</strong> and are automatically superseded the moment a human reader submits a rating.
                 </p>
               </div>
 
@@ -1243,14 +1348,14 @@
                   <strong>Browsing &amp; Search:</strong> You can search books, scan ISBN barcodes, generate optional AI content previews, and read all content ratings without creating an account. Recently viewed book IDs are stored locally in your browser's <code>localStorage</code> solely to power your "Maybe you're interested in?" shortcuts and never leave your device.
                 </p>
                 <p>
-                  <strong>Contributions &amp; Authentication:</strong> When you submit a severity rating or context note, we generate an anonymous session identifier via Supabase to prevent duplicate voting on the same title. If you choose to sign in with Google OAuth or an email magic link, we receive your email address and basic profile identifier strictly to link your contribution history across devices and prevent spam.
+                  <strong>Contributions &amp; Authentication:</strong> When you submit a severity rating, context note, or similar-book recommendation, we generate an anonymous session identifier via Supabase to prevent duplicate voting on the same title. If you choose to sign in with Google OAuth or an email magic link, we receive your email address and basic profile identifier strictly to link your contribution history across devices and prevent spam.
                 </p>
               </div>
 
               <div class="space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">2. How We Use &amp; Protect Your Data</h2>
                 <p>
-                  We never sell, rent, or trade your email address or reading history to advertisers or data brokers. Submitted severity votes and public context notes are displayed anonymously on book pages without exposing your email address or personal identity.
+                  We never sell, rent, or trade your email address or reading history to advertisers or data brokers. Submitted severity votes, public context notes, and book recommendations are displayed anonymously on book pages without exposing your email address or personal identity.
                 </p>
               </div>
 
@@ -1264,7 +1369,7 @@
               <div class="space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">4. Terms of Use &amp; Account Deletion</h2>
                 <p>
-                  Content ratings and optional AI previews reflect crowdsourced reader opinions and automated metadata summaries, provided for informational guidance only. By submitting notes, you grant Should I Read? a non-exclusive license to display your contributions on the index. You may edit or delete your context notes anytime under <strong>My Contributions</strong>, or request full account deletion by contacting the site administrator.
+                  Content ratings and optional AI previews reflect crowdsourced reader opinions and automated metadata summaries, provided for informational guidance only. By submitting notes or recommendations, you grant Should I Read? a non-exclusive license to display your contributions on the index. You may edit or delete your context notes anytime under <strong>My Contributions</strong>, or request full account deletion by contacting the site administrator.
                 </p>
               </div>
             </div>
@@ -1422,58 +1527,180 @@
       `;
     }
 
-    // Optional AI Content Preview Generator (for unrated titles)
+    // Comprehensive AI Content Preview Generator (Synthesizing Summary + Subjects + Genre Metadata)
     function generateAiPreview(bookId) {
       const book = BOOKS[bookId];
       if (!book) return;
 
-      const textBlob = `${book.title} ${book.genre} ${book.description || ''}`.toLowerCase();
+      const subjectsStr = Array.isArray(book.subjects) ? book.subjects.join(' ') : '';
+      const textBlob = `${book.title} ${book.genre} ${book.description || ''} ${subjectsStr}`.toLowerCase();
 
-      const hasGrimdark = /(murder|blood|war|assassin|killer|thriller|horror|gore|brutal|slasher|dark fantasy|grimdark|corpse|serial)/.test(textBlob);
-      const hasAction = /(battle|sword|magic|dragon|quest|crime|detective|mystery|fight|survival|dystopia)/.test(textBlob);
-      const hasRomance = /(romance|passion|desire|lover|affair|seduction|erotic|steamy|intimate)/.test(textBlob);
+      const hasGrimdark = /(murder|blood|war|assassin|killer|thriller|horror|gore|brutal|slasher|dark fantasy|grimdark|corpse|serial|combat|weapon)/.test(textBlob);
+      const hasAction = /(battle|sword|magic|dragon|quest|crime|detective|mystery|fight|survival|dystopia|action)/.test(textBlob);
+      const hasRomance = /(romance|passion|desire|lover|affair|seduction|erotic|steamy|intimate|love story)/.test(textBlob);
       const hasKissing = /(love|heart|wedding|courtship|relationship|kiss)/.test(textBlob);
-      const hasSubstances = /(alcohol|drunk|tavern|whiskey|drug|addict|cocaine|heroin|opium|smoke|bar|pub)/.test(textBlob);
-      const hasIntense = /(trauma|grief|abuse|haunted|terror|nightmare|psychological|kidnap|death|loss)/.test(textBlob);
-      const isKids = /(juvenile|children|picture book|middle grade|elementary)/.test(textBlob);
+      const hasSubstances = /(alcohol|drunk|tavern|whiskey|drug|addict|cocaine|heroin|opium|smoke|bar|pub|substance)/.test(textBlob);
+      const hasIntense = /(trauma|grief|abuse|haunted|terror|nightmare|psychological|kidnap|death|loss|suspense|tragedy)/.test(textBlob);
+      const isKids = /(juvenile|children|picture book|middle grade|elementary|fairy tale)/.test(textBlob);
 
-      let violence = { level: 'Mild', note: 'Likely contains brief peril or non-graphic conflict typical of general fiction.' };
-      let sex = { level: 'None', note: 'No explicit romantic or sexual themes indicated in publisher metadata.' };
-      let profanity = { level: 'Mild', note: 'Occasional mild language may appear depending on character dialogue.' };
-      let substances = { level: 'None', note: 'No prominent alcohol, tobacco, or substance themes highlighted in the synopsis.' };
+      let violence = { level: 'Mild', note: 'Synthesized metadata indicates brief peril or non-graphic conflict.' };
+      let sex = { level: 'None', note: 'No explicit romantic or sexual indicators found in catalog description and subject tags.' };
+      let profanity = { level: 'Mild', note: 'Standard conversational language expected based on genre classification.' };
+      let substances = { level: 'None', note: 'No prominent alcohol, tobacco, or substance themes highlighted in metadata.' };
       let intense = { level: 'Mild', note: 'Contains standard dramatic tension and emotional stakes.' };
 
       if (isKids) {
-        violence = { level: 'None', note: 'Written for younger readers; any conflict is mild and non-graphic.' };
-        profanity = { level: 'None', note: 'Age-appropriate language expected for juvenile literature.' };
-        intense = { level: 'None', note: 'Gentle themes suitable for young audiences.' };
+        violence = { level: 'None', note: 'Juvenile classification; conflict is mild and non-graphic.' };
+        profanity = { level: 'None', note: 'Age-appropriate language expected for young readers.' };
+        intense = { level: 'None', note: 'Gentle themes suitable for juvenile audiences.' };
       } else {
         if (hasGrimdark) {
-          violence = { level: 'Moderate', note: 'Synopsis and genre signals suggest recurring peril, injuries, or violent conflict.' };
-          profanity = { level: 'Moderate', note: 'Adult thriller/dark fiction tropes often include regular strong language.' };
+          violence = { level: 'Moderate', note: 'Catalog synopsis and subject headings suggest recurring peril, injuries, or violent conflict.' };
+          profanity = { level: 'Moderate', note: 'Thriller/dark fiction classification typically features regular strong language.' };
         } else if (hasAction) {
-          violence = { level: 'Mild', note: 'Contains action, adventure, or combat elements without extreme graphic indicators.' };
+          violence = { level: 'Mild', note: 'Action and adventure metadata points to standard conflict without graphic gore.' };
         }
 
         if (hasRomance) {
-          sex = { level: 'Moderate', note: 'Romantic themes are central; may include sensual or closed-door intimacy.' };
+          sex = { level: 'Moderate', note: 'Romance metadata indicates central relationship arcs with potential sensual or closed-door intimacy.' };
         } else if (hasKissing) {
-          sex = { level: 'Mild', note: 'Includes romantic subplots with light affection.' };
+          sex = { level: 'Mild', note: 'Includes light romantic subplots.' };
         }
 
         if (hasSubstances) {
-          substances = { level: 'Mild', note: 'References to social drinking, taverns, or substance themes appear in book metadata.' };
+          substances = { level: 'Mild', note: 'Subject tags or synopsis text reference social drinking or substance contexts.' };
         }
 
         if (hasIntense || hasGrimdark) {
-          intense = { level: 'Moderate', note: 'Features weighty emotional themes, suspense, or sustained peril.' };
+          intense = { level: 'Moderate', note: 'Metadata points to heavy emotional themes, suspense, or sustained psychological tension.' };
         }
       }
 
       book.aiEstimate = { violence, sex, profanity, substances, intense };
       book.status = 'ai-preview';
       renderBook();
-      showToast('Preliminary AI content preview generated');
+      showToast('Comprehensive AI content preview generated');
+    }
+
+    function openRecommendedBook(rec) {
+      if (rec.recommendedBookId && BOOKS[rec.recommendedBookId]) {
+        selectBook(rec.recommendedBookId);
+        return;
+      }
+      const existingMatch = Object.values(BOOKS).find(
+        b => b.title.toLowerCase() === rec.title.toLowerCase() && b.author.toLowerCase() === rec.author.toLowerCase()
+      );
+      if (existingMatch) {
+        selectBook(existingMatch.id);
+        return;
+      }
+      const newId = rec.recommendedBookId || ('rec-book-' + rec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+      BOOKS[newId] = {
+        id: newId,
+        title: rec.title,
+        author: rec.author || 'Unknown',
+        year: 'N/A',
+        isbn: 'N/A',
+        genre: 'Recommended Read',
+        audience: 'Adult',
+        coverUrl: rec.coverUrl || 'https://placehold.co/180x270/e7e5e4/57534e?text=Book',
+        description: '',
+        subjects: [],
+        status: 'unrated',
+        contributorCount: 0,
+        recommendations: [],
+        ratings: {
+          violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          profanity: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          substances: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
+          intense: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] }
+        }
+      };
+      selectBook(newId);
+    }
+
+    function upvoteRecommendation(recId) {
+      const book = BOOKS[currentBookId];
+      const rec = book?.recommendations?.find(r => r.id === recId);
+      if (!rec) return;
+      rec.upvoted = !rec.upvoted;
+      rec.votes = (rec.votes || 1) + (rec.upvoted ? 1 : -1);
+      db.updateRecommendationUpvote(recId, rec.votes);
+      renderRecommendationsSection(book);
+    }
+
+    function renderRecommendationsSection(book) {
+      const recArea = document.getElementById('bookRecommendationsArea');
+      if (!recArea) return;
+
+      const recs = Array.isArray(book.recommendations) ? [...book.recommendations].sort((a, b) => (b.votes || 1) - (a.votes || 1)) : [];
+
+      if (recs.length === 0 && book.status === 'unrated') {
+        recArea.classList.add('hidden');
+        recArea.innerHTML = '';
+        return;
+      }
+
+      recArea.classList.remove('hidden');
+
+      const cardsHtml = recs.length > 0
+        ? `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            ${recs.map((rec, idx) => `
+              <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 hover:border-stone-300 transition flex items-start justify-between gap-3">
+                <div
+                  onclick="openRecommendedBook(BOOKS['${escapeHtml(book.id)}'].recommendations.find(r => r.id === '${escapeHtml(rec.id)}'))"
+                  class="flex items-start gap-3 min-w-0 flex-1 cursor-pointer group"
+                >
+                  <img
+                    src="${escapeHtml(rec.coverUrl)}"
+                    alt="${escapeHtml(rec.title)} cover"
+                    class="w-12 h-18 object-cover rounded-md border border-stone-200 bg-stone-100 shrink-0"
+                    onerror="this.src='https://placehold.co/96x144/e7e5e4/57534e?text=Book'"
+                  />
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-xs sm:text-sm font-bold text-stone-900 group-hover:underline truncate">${escapeHtml(rec.title)}</div>
+                    <div class="text-xs text-stone-500 truncate">by ${escapeHtml(rec.author)}</div>
+                    ${rec.reason ? `<p class="text-xs text-stone-700 leading-relaxed pt-0.5">“${escapeHtml(rec.reason)}”</p>` : ''}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="upvoteRecommendation('${escapeHtml(rec.id)}')"
+                  class="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-medium transition shrink-0 cursor-pointer ${rec.upvoted ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'}"
+                  title="Upvote similar recommendation"
+                >
+                  <span>▲</span>
+                  <span class="tabular-nums">${rec.votes || 1}</span>
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `
+        : `
+          <div class="p-4 rounded-xl border border-dashed border-stone-200 bg-stone-50/50 text-xs text-stone-500 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span>No reader-suggested alternatives yet. Know a book with a similar vibe or a different content balance?</span>
+            <button type="button" onclick="openRateModal(true)" class="text-stone-900 font-semibold hover:underline shrink-0 text-left sm:text-right cursor-pointer">+ Suggest a Similar Book</button>
+          </div>
+        `;
+
+      recArea.innerHTML = `
+        <div class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+            <div>
+              <h2 class="text-base font-bold text-stone-900">Interested, but want something a little different? Try these out!</h2>
+              <p class="text-xs text-stone-500 mt-0.5">Reader-suggested alternatives with similar themes or adjusted content levels.</p>
+            </div>
+            ${recs.length > 0 ? `
+              <button type="button" onclick="openRateModal(true)" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer">
+                + Suggest a Book
+              </button>
+            ` : ''}
+          </div>
+          ${cardsHtml}
+        </div>
+      `;
     }
 
     function renderBook() {
@@ -1550,7 +1777,7 @@
             <div class="max-w-md mx-auto space-y-2">
               <h2 class="text-base font-bold text-stone-900">No Reader Content Ratings Yet</h2>
               <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                Have you read <em>${escapeHtml(book.title)}</em>? Add the first reader-verified breakdown, or generate a quick preliminary AI estimate from book metadata.
+                Have you read <em>${escapeHtml(book.title)}</em>? Add the first reader-verified breakdown, or generate a comprehensive AI preview synthesizing catalog descriptions, subject tags, and genre metadata.
               </p>
             </div>
             <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
@@ -1558,11 +1785,12 @@
                 + Add First Reader Rating
               </button>
               <button type="button" onclick="generateAiPreview('${escapeHtml(book.id)}')" class="w-full sm:w-auto px-5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 text-xs font-semibold rounded-lg transition cursor-pointer">
-                ✦ Generate Optional AI Preview
+                ✦ Generate Comprehensive AI Preview
               </button>
             </div>
           </div>
         `;
+        renderRecommendationsSection(book);
         return;
       }
 
@@ -1590,8 +1818,8 @@
         contentArea.innerHTML = `
           <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div class="space-y-0.5 text-amber-950">
-              <div class="font-bold">Preliminary AI Content Estimate (Unverified)</div>
-              <p class="text-amber-900/90 leading-relaxed">Generated automatically from publisher synopsis and genre metadata. Read this book? Replace this estimate with verified reader votes.</p>
+              <div class="font-bold">Comprehensive AI Content Estimate (Unverified)</div>
+              <p class="text-amber-900/90 leading-relaxed">Synthesized from catalog descriptions, subject tags, and genre classifications. Read this book? Replace this estimate with verified reader votes.</p>
             </div>
             <button type="button" onclick="openRateModal()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer">
               + Verify with Reader Rating
@@ -1599,6 +1827,7 @@
           </div>
           ${aiCardsHtml}
         `;
+        renderRecommendationsSection(book);
         return;
       }
 
@@ -1648,6 +1877,7 @@
       }).join('');
 
       contentArea.innerHTML = categoryCardsHtml;
+      renderRecommendationsSection(book);
     }
 
     function toggleSpoiler(noteId) {
@@ -1745,18 +1975,143 @@
       showToast('Signed out');
     }
 
-    function openRateModal() {
+    function clearModalSuggestedBook() {
+      modalSuggestedBook = null;
+      const cardEl = document.getElementById('modalSuggestedBookCard');
+      const searchWrap = document.getElementById('modalSuggestSearchWrap');
+      const reasonWrap = document.getElementById('modalSuggestReasonWrap');
+      const searchInput = document.getElementById('suggestBookInput');
+      const reasonInput = document.getElementById('suggestBookReasonInput');
+      const dropdown = document.getElementById('suggestBookDropdown');
+      if (cardEl) { cardEl.classList.add('hidden'); cardEl.innerHTML = ''; }
+      if (searchWrap) searchWrap.classList.remove('hidden');
+      if (reasonWrap) reasonWrap.classList.add('hidden');
+      if (searchInput) searchInput.value = '';
+      if (reasonInput) reasonInput.value = '';
+      if (dropdown) dropdown.classList.add('hidden');
+    }
+
+    function selectModalSuggestedBook(bookId) {
+      const candidate = BOOKS[bookId] || liveSearchResultsCache[bookId];
+      if (!candidate) return;
+      if (candidate.id === currentBookId) {
+        showToast('Choose a different book to recommend');
+        return;
+      }
+      modalSuggestedBook = {
+        id: candidate.id,
+        title: candidate.title,
+        author: candidate.author,
+        coverUrl: candidate.coverUrl
+      };
+      const cardEl = document.getElementById('modalSuggestedBookCard');
+      const searchWrap = document.getElementById('modalSuggestSearchWrap');
+      const reasonWrap = document.getElementById('modalSuggestReasonWrap');
+      const dropdown = document.getElementById('suggestBookDropdown');
+
+      if (dropdown) dropdown.classList.add('hidden');
+      if (searchWrap) searchWrap.classList.add('hidden');
+      if (reasonWrap) reasonWrap.classList.remove('hidden');
+      if (cardEl) {
+        cardEl.classList.remove('hidden');
+        cardEl.innerHTML = `
+          <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-lg bg-white border border-stone-200">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <img src="${escapeHtml(candidate.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-stone-900 truncate">${escapeHtml(candidate.title)}</div>
+                <div class="text-[11px] text-stone-500 truncate">${escapeHtml(candidate.author)}</div>
+              </div>
+            </div>
+            <button type="button" onclick="clearModalSuggestedBook()" class="text-xs text-stone-400 hover:text-stone-800 px-1.5 py-1 cursor-pointer" title="Remove">✕</button>
+          </div>
+        `;
+      }
+      document.getElementById('suggestBookReasonInput')?.focus();
+    }
+
+    function handleSuggestBookSearch(rawQuery) {
+      const query = rawQuery.trim();
+      const dropdown = document.getElementById('suggestBookDropdown');
+      if (!dropdown) return;
+      if (!query) {
+        dropdown.classList.add('hidden');
+        return;
+      }
+      const lower = query.toLowerCase();
+      const localMatches = Object.values(BOOKS).filter(
+        b => b.id !== currentBookId && (b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower))
+      );
+      renderSuggestDropdown(localMatches, [], true);
+
+      clearTimeout(suggestSearchDebounceTimer);
+      suggestSearchDebounceTimer = setTimeout(async () => {
+        try {
+          const remoteBooks = await fetchCatalogResults(query, 5);
+          remoteBooks.forEach(b => { liveSearchResultsCache[b.id] = b; });
+          const filteredRemote = remoteBooks.filter(b => b.id !== currentBookId);
+          renderSuggestDropdown(localMatches, filteredRemote, false);
+        } catch (e) {
+          renderSuggestDropdown(localMatches, [], false);
+        }
+      }, 300);
+    }
+
+    function renderSuggestDropdown(localMatches, remoteMatches, isLoading) {
+      const dropdown = document.getElementById('suggestBookDropdown');
+      if (!dropdown) return;
+      dropdown.classList.remove('hidden');
+
+      const seen = new Set();
+      const combined = [];
+      [...localMatches, ...remoteMatches].forEach(b => {
+        const key = `${b.title.toLowerCase()}|${b.author.toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          combined.push(b);
+        }
+      });
+
+      if (combined.length === 0 && isLoading) {
+        dropdown.innerHTML = `<div class="px-3 py-2.5 text-xs text-stone-400">Searching books...</div>`;
+        return;
+      }
+      if (combined.length === 0) {
+        dropdown.innerHTML = `<div class="px-3 py-2.5 text-xs text-stone-500">No matching books found.</div>`;
+        return;
+      }
+
+      dropdown.innerHTML = combined.slice(0, 6).map(b => `
+        <button type="button" onclick="selectModalSuggestedBook('${escapeHtml(b.id)}')" class="w-full px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2.5 border-b border-stone-100 last:border-b-0 cursor-pointer">
+          <img src="${escapeHtml(b.coverUrl)}" alt="" class="w-7 h-10 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div>
+            <div class="text-[11px] text-stone-500 truncate">${escapeHtml(b.author)}</div>
+          </div>
+          <span class="text-[11px] font-medium text-stone-600 bg-stone-100 px-2 py-0.5 rounded">Select</span>
+        </button>
+      `).join('');
+    }
+
+    function openRateModal(focusRecommend = false) {
       const book = BOOKS[currentBookId];
       const existing = userSubmittedRatings[currentBookId];
       modalDraftVotes = existing ? { ...existing.votes } : {};
       modalDraftNotes = {};
       CATEGORIES.forEach(c => { modalDraftNotes[c.id] = { open: false, text: '', spoiler: false }; });
+      clearModalSuggestedBook();
       document.getElementById('rateModalBookTitle').textContent = `${book.title} — ${book.author}`;
       document.getElementById('submitRatingBtn').textContent = existing ? 'Update Rating' : 'Submit Rating';
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
       renderModalCategories();
       updateGuestQuotaBanner();
       document.getElementById('rateModal').classList.remove('hidden');
+
+      if (focusRecommend) {
+        setTimeout(() => {
+          document.getElementById('suggestBookInput')?.focus();
+        }, 60);
+      }
     }
 
     function toggleModalScaleGuide() {
@@ -1823,42 +2178,77 @@
     async function submitRating() {
       const selectedCats = Object.keys(modalDraftVotes);
       const enteredNotes = Object.entries(modalDraftNotes).filter(([, n]) => n && n.text && n.text.trim().length > 0);
-      if (selectedCats.length === 0 && enteredNotes.length === 0) {
-        showToast('Select at least one severity level or add a note');
+      const hasSuggestion = Boolean(modalSuggestedBook && modalSuggestedBook.title);
+
+      if (selectedCats.length === 0 && enteredNotes.length === 0 && !hasSuggestion) {
+        showToast('Select a severity level, add a note, or suggest a similar book');
         return;
       }
+
+      const book = BOOKS[currentBookId];
       const previousSubmission = userSubmittedRatings[currentBookId];
       const isUpdate = Boolean(previousSubmission);
 
-      const book = BOOKS[currentBookId];
-      if (book.status !== 'verified') book.status = 'verified';
+      if (selectedCats.length > 0 || enteredNotes.length > 0) {
+        if (book.status !== 'verified') book.status = 'verified';
 
-      if (previousSubmission && previousSubmission.votes) {
-        Object.entries(previousSubmission.votes).forEach(([catId, prevLevel]) => {
-          if (book.ratings[catId]?.votes[prevLevel] > 0) book.ratings[catId].votes[prevLevel] -= 1;
+        if (previousSubmission && previousSubmission.votes) {
+          Object.entries(previousSubmission.votes).forEach(([catId, prevLevel]) => {
+            if (book.ratings[catId]?.votes[prevLevel] > 0) book.ratings[catId].votes[prevLevel] -= 1;
+          });
+        }
+
+        selectedCats.forEach(catId => {
+          const chosenLevel = modalDraftVotes[catId];
+          book.ratings[catId].votes[chosenLevel] = (book.ratings[catId].votes[chosenLevel] || 0) + 1;
         });
+
+        enteredNotes.forEach(([catId, noteObj]) => {
+          book.ratings[catId].notes.unshift({ id: 'note-' + Date.now() + '-' + catId, text: noteObj.text.trim(), votes: 1, spoiler: Boolean(noteObj.spoiler), upvoted: true, isUserNote: true });
+        });
+
+        if (!isUpdate) {
+          book.contributorCount += 1;
+          if (!isVerifiedUser) guestRatingsUsedToday += 1;
+        }
+
+        userSubmittedRatings[currentBookId] = { votes: { ...modalDraftVotes } };
       }
 
-      selectedCats.forEach(catId => {
-        const chosenLevel = modalDraftVotes[catId];
-        book.ratings[catId].votes[chosenLevel] = (book.ratings[catId].votes[chosenLevel] || 0) + 1;
-      });
-
-      enteredNotes.forEach(([catId, noteObj]) => {
-        book.ratings[catId].notes.unshift({ id: 'note-' + Date.now() + '-' + catId, text: noteObj.text.trim(), votes: 1, spoiler: Boolean(noteObj.spoiler), upvoted: true, isUserNote: true });
-      });
-
-      if (!isUpdate) {
-        book.contributorCount += 1;
-        if (!isVerifiedUser) guestRatingsUsedToday += 1;
+      let createdRecObj = null;
+      if (hasSuggestion) {
+        if (!Array.isArray(book.recommendations)) book.recommendations = [];
+        const reasonText = (document.getElementById('suggestBookReasonInput')?.value || '').trim();
+        const existingRec = book.recommendations.find(
+          r => r.title.toLowerCase() === modalSuggestedBook.title.toLowerCase() && r.author.toLowerCase() === modalSuggestedBook.author.toLowerCase()
+        );
+        if (existingRec) {
+          existingRec.votes = (existingRec.votes || 1) + 1;
+          existingRec.upvoted = true;
+          if (reasonText && !existingRec.reason) existingRec.reason = reasonText;
+        } else {
+          createdRecObj = {
+            id: 'rec-' + Date.now(),
+            recommendedBookId: modalSuggestedBook.id,
+            title: modalSuggestedBook.title,
+            author: modalSuggestedBook.author,
+            coverUrl: modalSuggestedBook.coverUrl,
+            reason: reasonText,
+            votes: 1,
+            upvoted: true,
+            isUserRec: true
+          };
+          book.recommendations.unshift(createdRecObj);
+        }
       }
 
-      userSubmittedRatings[currentBookId] = { votes: { ...modalDraftVotes } };
       updateContributionsBadge();
-      await db.syncRating(book, modalDraftVotes, enteredNotes);
+      if (selectedCats.length > 0 || enteredNotes.length > 0) {
+        await db.syncRating(book, modalDraftVotes, enteredNotes, createdRecObj);
+      }
       closeRateModal();
       renderBook();
-      showToast('Rating saved successfully');
+      showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');
     }
 
     function normalizeGoogleVolume(item) {
@@ -1868,18 +2258,21 @@
       const isbn = isbnObj ? isbnObj.identifier : item.id;
       const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
       const coverUrl = rawThumb ? rawThumb.replace('http://', 'https://').replace('&edge=curl', '') : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
+      const subjects = info.categories || [];
       return {
         id: 'gb-' + item.id,
         title: info.title || 'Untitled Edition',
         author: (info.authors && info.authors.join(', ')) || 'Unknown',
         year: info.publishedDate ? info.publishedDate.slice(0, 4) : 'N/A',
         isbn,
-        genre: info.categories?.[0] || 'General',
+        genre: subjects[0] || 'General',
         audience: 'Adult',
         coverUrl,
         description: info.description || '',
+        subjects,
         status: 'unrated',
         contributorCount: 0,
+        recommendations: [],
         ratings: {
           violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
           sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
@@ -1893,6 +2286,7 @@
     function normalizeOpenLibraryDoc(doc) {
       const isbn = Array.isArray(doc.isbn) && doc.isbn.length > 0 ? (doc.isbn.find(c => c.length === 13) || doc.isbn[0]) : (doc.key ? doc.key.replace('/works/', '') : 'N/A');
       const coverUrl = doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
+      const subjects = Array.isArray(doc.subject) ? doc.subject.slice(0, 8) : [];
       return {
         id: 'ol-' + (doc.key || isbn).replace(/[^a-zA-Z0-9_-]/g, ''),
         workKey: doc.key || null,
@@ -1900,12 +2294,14 @@
         author: Array.isArray(doc.author_name) ? doc.author_name.slice(0, 2).join(', ') : 'Unknown',
         year: doc.first_publish_year ? String(doc.first_publish_year) : 'N/A',
         isbn,
-        genre: doc.subject?.[0] || 'Fiction',
+        genre: subjects[0] || 'Fiction',
         audience: 'Adult',
         coverUrl,
         description: '',
+        subjects,
         status: 'unrated',
         contributorCount: 0,
+        recommendations: [],
         ratings: {
           violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
           sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
@@ -2113,6 +2509,9 @@
       }
       if (!document.getElementById('homeSearchDropdown')?.contains(e.target) && e.target !== document.getElementById('homeSearchInput')) {
         document.getElementById('homeSearchDropdown')?.classList.add('hidden');
+      }
+      if (!document.getElementById('suggestBookDropdown')?.contains(e.target) && e.target !== document.getElementById('suggestBookInput')) {
+        document.getElementById('suggestBookDropdown')?.classList.add('hidden');
       }
     });
 

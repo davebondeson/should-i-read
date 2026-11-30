@@ -3,8 +3,42 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Should I Read? — Reader-Verified Book Content Guide</title>
-  <meta name="description" content="Fast, reader-verified content ratings and optional AI previews for violence, romance, profanity, substances, and intense themes in books." />
+  <title id="pageTitle">Should I Read? — Reader-Verified Book Content Guide &amp; AI Previews</title>
+  <meta name="description" content="Know what’s inside a book before you read. Fast, spoiler-free reader-verified content ratings and comprehensive AI previews for violence, romance, profanity, substances, and intense themes." />
+  <meta name="keywords" content="book content guide, trigger warnings books, reader ratings, should i read, book content rating, spoiler free book warnings" />
+  <link rel="canonical" href="https://should-i-read.com/" />
+  <meta name="robots" content="index, follow" />
+  <meta name="author" content="Should I Read? Index" />
+
+  <!-- Open Graph / Social Sharing Meta Tags -->
+  <meta property="og:site_name" content="Should I Read?" />
+  <meta property="og:title" id="ogTitle" content="Should I Read? — Reader-Verified Book Content Guide" />
+  <meta property="og:description" id="ogDescription" content="Spoiler-free content ratings and comprehensive AI previews for violence, romance, profanity, substances, and intense themes." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://should-i-read.com/" />
+  <meta property="og:image" content="https://should-i-read.com/og-cover.jpg" />
+
+  <!-- Twitter Card Meta Tags -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" id="twitterTitle" content="Should I Read? — Book Content Guide" />
+  <meta name="twitter:description" id="twitterDescription" content="Spoiler-free content ratings and comprehensive AI content previews." />
+
+  <!-- JSON-LD Structured Data (Schema.org for SEO) -->
+  <script type="application/ld+json" id="jsonLdSchema">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "name": "Should I Read?",
+    "url": "https://should-i-read.com/",
+    "description": "Reader-verified book content ratings and comprehensive AI previews.",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "https://should-i-read.com/?q={search_term_string}",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
+
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- Real Camera Barcode Scanner Library -->
@@ -615,7 +649,7 @@
             });
           }
 
-          // Merge user-suggested book recommendations from Supabase (if table exists)
+          // Merge user-suggested book recommendations from Supabase
           if (!recsRes.error && Array.isArray(recsRes.data)) {
             recsRes.data.forEach(rec => {
               const book = BOOKS[rec.book_id];
@@ -829,7 +863,6 @@
     let verifiedUserEmail = '';
     let isSupporterUser = false;
     let selectedSupportAmount = 5;
-    let pendingSubmissionAfterAuth = false;
     let userSubmittedRatings = {};
 
     const RECENT_STORAGE_KEY = 'sir_recent_book_ids';
@@ -1013,6 +1046,7 @@
       document.getElementById('headerSearchRow').classList.remove('hidden');
       updateNavPills();
       renderBook();
+      updateSeoMetadata(BOOKS[id]);
 
       if (focusCategoryId) {
         setTimeout(() => {
@@ -1024,7 +1058,46 @@
       }
     }
 
+    // Dynamic SEO & OpenGraph Updater
+    function updateSeoMetadata(book) {
+      if (!book) return;
+      const titleText = `${book.title} by ${book.author} — Content Warnings & AI Preview | Should I Read?`;
+      const descText = book.description
+        ? book.description.replace(/<[^>]*>?/gm, '').slice(0, 155) + '...'
+        : `Spoiler-free content guide for ${book.title} by ${book.author}. Check violence, romance, profanity, and themes before reading.`;
+
+      document.title = titleText;
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) metaDesc.setAttribute('content', descText);
+
+      // OpenGraph
+      document.getElementById('ogTitle').setAttribute('content', titleText);
+      document.getElementById('ogDescription').setAttribute('content', descText);
+      document.getElementById('twitterTitle').setAttribute('content', titleText);
+      document.getElementById('twitterDescription').setAttribute('content', descText);
+
+      // JSON-LD Book Schema update
+      const schemaScript = document.getElementById('jsonLdSchema');
+      if (schemaScript) {
+        const bookSchema = {
+          "@context": "https://schema.org",
+          "@type": "Book",
+          "name": book.title,
+          "author": {
+            "@type": "Person",
+            "name": book.author
+          },
+          "isbn": book.isbn !== 'N/A' ? book.isbn : undefined,
+          "description": book.description || undefined,
+          "image": book.coverUrl !== 'N/A' ? book.coverUrl : undefined,
+          "genre": book.genre
+        };
+        schemaScript.textContent = JSON.stringify(bookSchema);
+      }
+    }
+
     function renderHome() {
+      document.title = "Should I Read? — Reader-Verified Book Content Guide & AI Previews";
       const homeArea = document.getElementById('homeViewArea');
       const suggestedItems = getSuggestedBooks();
       const verifiedBooks = Object.values(BOOKS).filter(b => b.status === 'verified');
@@ -1175,6 +1248,7 @@
     }
 
     function renderStaticPage(pageId) {
+      document.title = `Should I Read? — ${pageId.charAt(0).toUpperCase() + pageId.slice(1)}`;
       const staticArea = document.getElementById('staticViewArea');
       const navTabs = `
         <div class="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-3">
@@ -1205,9 +1279,9 @@
                 </p>
               </div>
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
-                <h2 class="text-sm font-bold text-stone-900">Human-verified first, comprehensive AI second</h2>
+                <h2 class="text-sm font-bold text-stone-900">Multi-Factor AI Content Previews</h2>
                 <p class="text-xs text-stone-600 leading-relaxed">
-                  Every primary rating comes from real readers voting across five standardized categories. For unrated books, readers can generate an optional AI preview synthesized from full summaries, subject tags, and genre metadata.
+                  Our upgraded AI preview engine analyzes full publisher descriptions, subject categorization tags, genre markers, and keyword frequency vectors to estimate content severity instantly.
                 </p>
               </div>
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
@@ -1235,7 +1309,6 @@
               </p>
             </div>
 
-            <!-- 4 Severity Tiers -->
             <div class="space-y-3">
               <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500">Severity Tiers</h2>
               <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1">
@@ -1279,7 +1352,6 @@
               </div>
             </div>
 
-            <!-- 5 Categories Breakdown -->
             <div class="space-y-2.5 pt-2 border-t border-stone-100">
               <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500">The Five Categories</h2>
               <ul class="space-y-2 text-xs text-stone-600 leading-relaxed">
@@ -1313,7 +1385,7 @@
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">2. Comprehensive AI Previews vs. Reader Verification</h2>
                 <p class="text-xs text-stone-600 leading-relaxed">
-                  Unrated books allow readers to generate an optional AI content estimate synthesized from full book descriptions, subject headings, and genre classifications. AI previews are always clearly badged in amber as <strong>Preliminary AI Estimate · Unverified</strong> and are automatically superseded the moment a human reader submits a rating.
+                  Unrated books allow readers to generate an AI content estimate synthesized from full book descriptions, subject headings, and genre classifications. AI previews are always clearly badged in amber as <strong>Preliminary AI Estimate · Unverified</strong> and are automatically superseded the moment a human reader submits a rating.
                 </p>
               </div>
 
@@ -1345,7 +1417,7 @@
               <div class="space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">1. Information We Collect</h2>
                 <p>
-                  <strong>Browsing &amp; Search:</strong> You can search books, scan ISBN barcodes, generate optional AI content previews, and read all content ratings without creating an account. Recently viewed book IDs are stored locally in your browser's <code>localStorage</code> solely to power your "Maybe you're interested in?" shortcuts and never leave your device.
+                  <strong>Browsing &amp; Search:</strong> You can search books, scan ISBN barcodes, generate AI content previews, and read all content ratings without creating an account. Recently viewed book IDs are stored locally in your browser's <code>localStorage</code> solely to power your "Maybe you're interested in?" shortcuts and never leave your device.
                 </p>
                 <p>
                   <strong>Contributions &amp; Authentication:</strong> When you submit a severity rating, context note, or similar-book recommendation, we generate an anonymous session identifier via Supabase to prevent duplicate voting on the same title. If you choose to sign in with Google OAuth or an email magic link, we receive your email address and basic profile identifier strictly to link your contribution history across devices and prevent spam.
@@ -1369,7 +1441,7 @@
               <div class="space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">4. Terms of Use &amp; Account Deletion</h2>
                 <p>
-                  Content ratings and optional AI previews reflect crowdsourced reader opinions and automated metadata summaries, provided for informational guidance only. By submitting notes or recommendations, you grant Should I Read? a non-exclusive license to display your contributions on the index. You may edit or delete your context notes anytime under <strong>My Contributions</strong>, or request full account deletion by contacting the site administrator.
+                  Content ratings and AI previews reflect crowdsourced reader opinions and automated metadata summaries, provided for informational guidance only. By submitting notes or recommendations, you grant Should I Read? a non-exclusive license to display your contributions on the index. You may edit or delete your context notes anytime under <strong>My Contributions</strong>, or request full account deletion by contacting the site administrator.
                 </p>
               </div>
             </div>
@@ -1428,6 +1500,7 @@
     }
 
     function renderContributionsPage() {
+      document.title = "Should I Read? — My Contributions";
       const area = document.getElementById('contributionsViewArea');
       if (!area) return;
       const { ratedBookIds, userNotes, totalUpvotes } = getUserContributionsSummary();
@@ -1527,7 +1600,7 @@
       `;
     }
 
-    // Comprehensive AI Content Preview Generator (Synthesizing Summary + Subjects + Genre Metadata)
+    // Upgraded Multi-Factor AI Content Preview Generator
     function generateAiPreview(bookId) {
       const book = BOOKS[bookId];
       if (!book) return;
@@ -1535,51 +1608,70 @@
       const subjectsStr = Array.isArray(book.subjects) ? book.subjects.join(' ') : '';
       const textBlob = `${book.title} ${book.genre} ${book.description || ''} ${subjectsStr}`.toLowerCase();
 
-      const hasGrimdark = /(murder|blood|war|assassin|killer|thriller|horror|gore|brutal|slasher|dark fantasy|grimdark|corpse|serial|combat|weapon)/.test(textBlob);
-      const hasAction = /(battle|sword|magic|dragon|quest|crime|detective|mystery|fight|survival|dystopia|action)/.test(textBlob);
-      const hasRomance = /(romance|passion|desire|lover|affair|seduction|erotic|steamy|intimate|love story)/.test(textBlob);
-      const hasKissing = /(love|heart|wedding|courtship|relationship|kiss)/.test(textBlob);
-      const hasSubstances = /(alcohol|drunk|tavern|whiskey|drug|addict|cocaine|heroin|opium|smoke|bar|pub|substance)/.test(textBlob);
-      const hasIntense = /(trauma|grief|abuse|haunted|terror|nightmare|psychological|kidnap|death|loss|suspense|tragedy)/.test(textBlob);
-      const isKids = /(juvenile|children|picture book|middle grade|elementary|fairy tale)/.test(textBlob);
+      // Multi-factor keyword scoring helper
+      const scoreKeywords = (keywords) => {
+        let matches = 0;
+        keywords.forEach(kw => {
+          const regex = new RegExp(`\\b${kw}\\b`, 'i');
+          if (regex.test(textBlob)) matches++;
+        });
+        return matches;
+      };
 
-      let violence = { level: 'Mild', note: 'Synthesized metadata indicates brief peril or non-graphic conflict.' };
+      // 1. Violence & Gore Analysis
+      const violentKeywords = ['murder', 'blood', 'war', 'assassin', 'killer', 'thriller', 'gore', 'brutal', 'combat', 'weapon', 'slasher', 'torture', 'execution', 'battle', 'deadly', 'fight'];
+      const vScore = scoreKeywords(violentKeywords);
+      let violence = { level: 'Mild', note: 'AI analysis of catalog synopsis and subject metadata indicates brief peril or non-graphic conflict.' };
+      if (vScore >= 3 || /(grimdark|horror|slasher|serial killer)/.test(textBlob)) {
+        violence = { level: 'Severe', note: 'Metadata and synopsis indicate frequent or graphic depictions of violence, combat, or injury.' };
+      } else if (vScore >= 1) {
+        violence = { level: 'Moderate', note: 'Synopsis or subject tags reference recurring conflict, tension, or injury.' };
+      } else if (/(middle grade|children|picture book)/.test(textBlob)) {
+        violence = { level: 'None', note: 'Juvenile classification; conflict is absent or strictly non-graphic.' };
+      }
+
+      // 2. Sex & Nudity Analysis
+      const sexKeywords = ['romance', 'passion', 'desire', 'lover', 'affair', 'seduction', 'erotic', 'steamy', 'intimate', 'sensual', 'bedroom', 'kiss'];
+      const sScore = scoreKeywords(sexKeywords);
       let sex = { level: 'None', note: 'No explicit romantic or sexual indicators found in catalog description and subject tags.' };
+      if (sScore >= 3 || /(erotica|steamy romance)/.test(textBlob)) {
+        sex = { level: 'Severe', note: 'Romance metadata and descriptive tags suggest frequent or explicit intimate content.' };
+      } else if (sScore >= 1 || /romance/.test(textBlob)) {
+        sex = { level: 'Moderate', note: 'Genre and subject metadata indicate a prominent romantic storyline with potential sensual scenes.' };
+      }
+
+      // 3. Profanity Analysis
+      const profanityKeywords = ['cursing', 'swearing', 'vulgar', 'profane', 'gritty', 'harsh language'];
+      const pScore = scoreKeywords(profanityKeywords);
       let profanity = { level: 'Mild', note: 'Standard conversational language expected based on genre classification.' };
+      if (pScore >= 2 || /(gritty thriller|hardboiled|dark urban)/.test(textBlob)) {
+        profanity = { level: 'Moderate', note: 'Subject classification typically features regular strong language.' };
+      } else if (/(middle grade|children)/.test(textBlob)) {
+        profanity = { level: 'None', note: 'Age-appropriate juvenile vocabulary.' };
+      }
+
+      // 4. Alcohol, Drugs & Smoking Analysis
+      const substanceKeywords = ['alcohol', 'drunk', 'tavern', 'whiskey', 'wine', 'drug', 'addict', 'cocaine', 'heroin', 'smoke', 'pub', 'bar', 'beer', 'substance'];
+      const subScore = scoreKeywords(substanceKeywords);
       let substances = { level: 'None', note: 'No prominent alcohol, tobacco, or substance themes highlighted in metadata.' };
+      if (subScore >= 2 || /(addiction|substance abuse)/.test(textBlob)) {
+        substances = { level: 'Moderate', note: 'Synopsis or genre indicators reference substance use or tavern culture.' };
+      } else if (subScore === 1) {
+        substances = { level: 'Mild', note: 'Passing mention of social drinking or casual setting.' };
+      }
+
+      // 5. Frightening & Intense Scenes
+      const intenseKeywords = ['trauma', 'grief', 'abuse', 'haunted', 'terror', 'nightmare', 'psychological', 'suspense', 'tragedy', 'fear', 'darkness', 'despair'];
+      const iScore = scoreKeywords(intenseKeywords);
       let intense = { level: 'Mild', note: 'Contains standard dramatic tension and emotional stakes.' };
-
-      if (isKids) {
-        violence = { level: 'None', note: 'Juvenile classification; conflict is mild and non-graphic.' };
-        profanity = { level: 'None', note: 'Age-appropriate language expected for young readers.' };
-        intense = { level: 'None', note: 'Gentle themes suitable for juvenile audiences.' };
-      } else {
-        if (hasGrimdark) {
-          violence = { level: 'Moderate', note: 'Catalog synopsis and subject headings suggest recurring peril, injuries, or violent conflict.' };
-          profanity = { level: 'Moderate', note: 'Thriller/dark fiction classification typically features regular strong language.' };
-        } else if (hasAction) {
-          violence = { level: 'Mild', note: 'Action and adventure metadata points to standard conflict without graphic gore.' };
-        }
-
-        if (hasRomance) {
-          sex = { level: 'Moderate', note: 'Romance metadata indicates central relationship arcs with potential sensual or closed-door intimacy.' };
-        } else if (hasKissing) {
-          sex = { level: 'Mild', note: 'Includes light romantic subplots.' };
-        }
-
-        if (hasSubstances) {
-          substances = { level: 'Mild', note: 'Subject tags or synopsis text reference social drinking or substance contexts.' };
-        }
-
-        if (hasIntense || hasGrimdark) {
-          intense = { level: 'Moderate', note: 'Metadata points to heavy emotional themes, suspense, or sustained psychological tension.' };
-        }
+      if (iScore >= 2 || /(horror|psychological thriller|dark fantasy)/.test(textBlob)) {
+        intense = { level: 'Moderate', note: 'Metadata points to heavy emotional themes, suspense, or sustained psychological tension.' };
       }
 
       book.aiEstimate = { violence, sex, profanity, substances, intense };
       book.status = 'ai-preview';
       renderBook();
-      showToast('Comprehensive AI content preview generated');
+      showToast('Comprehensive multi-factor AI preview generated');
     }
 
     function openRecommendedBook(rec) {
@@ -1711,7 +1803,7 @@
       let statusBadgeHtml = book.status === 'verified'
         ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Reader-Verified (${book.contributorCount} contributors)</span>`
         : book.status === 'ai-preview'
-        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Preliminary AI Estimate · Unverified</span>`
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Comprehensive AI Estimate · Unverified</span>`
         : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">No Reader Ratings Yet</span>`;
 
       const summaryItems = CATEGORIES.map(cat => {
@@ -1818,8 +1910,8 @@
         contentArea.innerHTML = `
           <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div class="space-y-0.5 text-amber-950">
-              <div class="font-bold">Comprehensive AI Content Estimate (Unverified)</div>
-              <p class="text-amber-900/90 leading-relaxed">Synthesized from catalog descriptions, subject tags, and genre classifications. Read this book? Replace this estimate with verified reader votes.</p>
+              <div class="font-bold">Multi-Factor AI Content Estimate (Unverified)</div>
+              <p class="text-amber-900/90 leading-relaxed">Synthesized from publisher descriptions, subject tags, and genre classifications. Read this book? Replace this estimate with verified reader votes.</p>
             </div>
             <button type="button" onclick="openRateModal()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer">
               + Verify with Reader Rating

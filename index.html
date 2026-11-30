@@ -996,8 +996,59 @@
       renderBook();
     }
 
-    function openContributionsPage() {
+    // Generate SEO-friendly URL path for any book
+    function getBookSlugPath(book) {
+      const cleanTitle = (book.title || 'book')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '')
+        .slice(0, 50);
+      const identifier = (book.isbn && book.isbn !== 'N/A') ? book.isbn : book.id;
+      return `/book/${encodeURIComponent(identifier)}-${cleanTitle}`;
+    }
+
+    // Native mobile share sheet + desktop clipboard fallback
+    async function shareCurrentBook() {
+      const book = BOOKS[currentBookId];
+      if (!book) return;
+
+      const shareUrl = `${window.location.origin}${getBookSlugPath(book)}`;
+      let summaryLine = `Check out the spoiler-free content ratings for "${book.title}" by ${book.author} on Should I Read?`;
+
+      if (book.status === 'verified') {
+        const highlights = CATEGORIES.map(cat => {
+          const stats = getCategoryStats(book.ratings[cat.id].votes);
+          return `${cat.title.split(' ')[0]}: ${stats.consensus}`;
+        }).join(' · ');
+        summaryLine = `${book.title} (${book.author}) Content Guide — ${highlights}`;
+      }
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: `${book.title} — Content Guide | Should I Read?`,
+            text: summaryLine,
+            url: shareUrl
+          });
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+        }
+      }
+
+      try {
+        await navigator.clipboard.writeText(`${summaryLine}\n${shareUrl}`);
+        showToast('Content guide link copied to clipboard!');
+      } catch (e) {
+        showToast(`Share URL: ${shareUrl}`);
+      }
+    }
+
+    function openContributionsPage(skipPushState = false) {
       currentView = 'contributions';
+      if (!skipPushState && window.location.pathname !== '/contributions') {
+        window.history.pushState({ view: 'contributions' }, '', '/contributions');
+      }
       document.getElementById('homeViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
@@ -1008,9 +1059,12 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function openStaticPage(pageId) {
+    function openStaticPage(pageId, skipPushState = false) {
       currentView = 'static';
       currentStaticPage = pageId;
+      if (!skipPushState && window.location.pathname !== `/${pageId}`) {
+        window.history.pushState({ view: 'static', pageId }, '', `/${pageId}`);
+      }
       document.getElementById('homeViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
@@ -1021,8 +1075,15 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function goHome() {
+    function goHome(skipPushState = false) {
       currentView = 'home';
+      if (!skipPushState && window.location.pathname !== '/') {
+        window.history.pushState({ view: 'home' }, '', '/');
+      }
+      const canonical = document.querySelector('link[rel="canonical"]');
+      if (canonical) canonical.setAttribute('href', 'https://should-i-read.com/');
+      document.querySelector('meta[property="og:url"]')?.setAttribute('content', 'https://should-i-read.com/');
+
       document.getElementById('homeViewArea').classList.remove('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
@@ -1033,12 +1094,20 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function selectBook(id, focusCategoryId = null) {
+    function selectBook(id, focusCategoryId = null, skipPushState = false) {
       if (!BOOKS[id]) return;
       currentView = 'book';
       currentBookId = id;
       synopsisExpanded = false;
       recordBookVisit(id);
+
+      if (!skipPushState) {
+        const newPath = getBookSlugPath(BOOKS[id]);
+        if (window.location.pathname !== newPath) {
+          window.history.pushState({ view: 'book', bookId: id }, '', newPath);
+        }
+      }
+
       document.getElementById('homeViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
@@ -1065,10 +1134,15 @@
       const descText = book.description
         ? book.description.replace(/<[^>]*>?/gm, '').slice(0, 155) + '...'
         : `Spoiler-free content guide for ${book.title} by ${book.author}. Check violence, romance, profanity, and themes before reading.`;
+      const fullBookUrl = `https://should-i-read.com${getBookSlugPath(book)}`;
 
       document.title = titleText;
       const metaDesc = document.querySelector('meta[name="description"]');
       if (metaDesc) metaDesc.setAttribute('content', descText);
+
+      const canonical = document.querySelector('link[rel="canonical"]');
+      if (canonical) canonical.setAttribute('href', fullBookUrl);
+      document.querySelector('meta[property="og:url"]')?.setAttribute('content', fullBookUrl);
 
       // OpenGraph
       document.getElementById('ogTitle').setAttribute('content', titleText);
@@ -1083,6 +1157,7 @@
           "@context": "https://schema.org",
           "@type": "Book",
           "name": book.title,
+          "url": fullBookUrl,
           "author": {
             "@type": "Person",
             "name": book.author
@@ -1600,7 +1675,7 @@
       `;
     }
 
-    // Upgraded Multi-Factor AI Content Preview Generator
+    // Multi-Factor AI Content Preview Generator
     function generateAiPreview(bookId) {
       const book = BOOKS[bookId];
       if (!book) return;
@@ -1608,7 +1683,6 @@
       const subjectsStr = Array.isArray(book.subjects) ? book.subjects.join(' ') : '';
       const textBlob = `${book.title} ${book.genre} ${book.description || ''} ${subjectsStr}`.toLowerCase();
 
-      // Multi-factor keyword scoring helper
       const scoreKeywords = (keywords) => {
         let matches = 0;
         keywords.forEach(kw => {
@@ -1618,7 +1692,6 @@
         return matches;
       };
 
-      // 1. Violence & Gore Analysis
       const violentKeywords = ['murder', 'blood', 'war', 'assassin', 'killer', 'thriller', 'gore', 'brutal', 'combat', 'weapon', 'slasher', 'torture', 'execution', 'battle', 'deadly', 'fight'];
       const vScore = scoreKeywords(violentKeywords);
       let violence = { level: 'Mild', note: 'AI analysis of catalog synopsis and subject metadata indicates brief peril or non-graphic conflict.' };
@@ -1630,7 +1703,6 @@
         violence = { level: 'None', note: 'Juvenile classification; conflict is absent or strictly non-graphic.' };
       }
 
-      // 2. Sex & Nudity Analysis
       const sexKeywords = ['romance', 'passion', 'desire', 'lover', 'affair', 'seduction', 'erotic', 'steamy', 'intimate', 'sensual', 'bedroom', 'kiss'];
       const sScore = scoreKeywords(sexKeywords);
       let sex = { level: 'None', note: 'No explicit romantic or sexual indicators found in catalog description and subject tags.' };
@@ -1640,7 +1712,6 @@
         sex = { level: 'Moderate', note: 'Genre and subject metadata indicate a prominent romantic storyline with potential sensual scenes.' };
       }
 
-      // 3. Profanity Analysis
       const profanityKeywords = ['cursing', 'swearing', 'vulgar', 'profane', 'gritty', 'harsh language'];
       const pScore = scoreKeywords(profanityKeywords);
       let profanity = { level: 'Mild', note: 'Standard conversational language expected based on genre classification.' };
@@ -1650,7 +1721,6 @@
         profanity = { level: 'None', note: 'Age-appropriate juvenile vocabulary.' };
       }
 
-      // 4. Alcohol, Drugs & Smoking Analysis
       const substanceKeywords = ['alcohol', 'drunk', 'tavern', 'whiskey', 'wine', 'drug', 'addict', 'cocaine', 'heroin', 'smoke', 'pub', 'bar', 'beer', 'substance'];
       const subScore = scoreKeywords(substanceKeywords);
       let substances = { level: 'None', note: 'No prominent alcohol, tobacco, or substance themes highlighted in metadata.' };
@@ -1660,7 +1730,6 @@
         substances = { level: 'Mild', note: 'Passing mention of social drinking or casual setting.' };
       }
 
-      // 5. Frightening & Intense Scenes
       const intenseKeywords = ['trauma', 'grief', 'abuse', 'haunted', 'terror', 'nightmare', 'psychological', 'suspense', 'tragedy', 'fear', 'darkness', 'despair'];
       const iScore = scoreKeywords(intenseKeywords);
       let intense = { level: 'Mild', note: 'Contains standard dramatic tension and emotional stakes.' };
@@ -1739,7 +1808,7 @@
       const cardsHtml = recs.length > 0
         ? `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            ${recs.map((rec, idx) => `
+            ${recs.map(rec => `
               <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 hover:border-stone-300 transition flex items-start justify-between gap-3">
                 <div
                   onclick="openRecommendedBook(BOOKS['${escapeHtml(book.id)}'].recommendations.find(r => r.id === '${escapeHtml(rec.id)}'))"
@@ -1846,7 +1915,22 @@
                 <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">${escapeHtml(book.title)}</h1>
                 <p class="text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span><span class="text-stone-400 mx-1">·</span><span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)}</span></p>
               </div>
-              <button type="button" onclick="openRateModal()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer"><span>${userSubmittedRatings[book.id] ? '✎ Update Your Rating' : '+ Rate Content'}</span></button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onclick="shareCurrentBook()"
+                  class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
+                  title="Share this book's content guide"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                  </svg>
+                  <span>Share</span>
+                </button>
+                <button type="button" onclick="openRateModal()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+                  <span>${userSubmittedRatings[book.id] ? '✎ Update Your Rating' : '+ Rate Content'}</span>
+                </button>
+              </div>
             </div>
             <div class="pt-2.5 border-t border-stone-100">
               <p class="text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">${escapeHtml(descriptionText)}</p>
@@ -2607,13 +2691,66 @@
       }
     });
 
-    const initialHash = window.location.hash.replace('#', '');
-    if (['about', 'guidelines', 'moderation', 'privacy'].includes(initialHash)) {
-      openStaticPage(initialHash);
-    } else {
-      goHome();
+    async function handleInitialRoute() {
+      const path = window.location.pathname;
+      const hash = window.location.hash.replace('#', '');
+      const cleanPath = path.replace(/^\/+|\/+$/g, '');
+
+      if (path.startsWith('/book/')) {
+        const slug = decodeURIComponent(path.replace('/book/', ''));
+        const identifier = slug.startsWith('gb-') || slug.startsWith('ol-')
+          ? slug.split('-').slice(0, 2).join('-')
+          : slug.split('-')[0];
+
+        const existing = BOOKS[identifier] || Object.values(BOOKS).find(
+          b => b.id === identifier || b.isbn === identifier
+        );
+        if (existing) {
+          selectBook(existing.id, null, true);
+          return;
+        }
+
+        const results = await fetchCatalogResults(identifier, 1);
+        if (results && results.length > 0) {
+          const imported = results[0];
+          BOOKS[imported.id] = imported;
+          selectBook(imported.id, null, true);
+          return;
+        }
+      }
+
+      if (cleanPath === 'contributions') {
+        openContributionsPage(true);
+        return;
+      }
+
+      if (['about', 'guidelines', 'moderation', 'privacy'].includes(cleanPath)) {
+        openStaticPage(cleanPath, true);
+        return;
+      }
+
+      if (['about', 'guidelines', 'moderation', 'privacy'].includes(hash)) {
+        openStaticPage(hash, true);
+      } else {
+        goHome(true);
+      }
     }
-    db.hydrateFromSupabase();
+
+    window.addEventListener('popstate', (event) => {
+      if (event.state?.view === 'book' && event.state.bookId) {
+        selectBook(event.state.bookId, null, true);
+      } else if (event.state?.view === 'static' && event.state.pageId) {
+        openStaticPage(event.state.pageId, true);
+      } else if (event.state?.view === 'contributions') {
+        openContributionsPage(true);
+      } else {
+        handleInitialRoute();
+      }
+    });
+
+    db.hydrateFromSupabase().then(() => {
+      handleInitialRoute();
+    });
   </script>
 </body>
 </html>

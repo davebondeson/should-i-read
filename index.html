@@ -1458,7 +1458,7 @@
       document.title = "Should I Read? — Reader-Verified Book Content Guide & AI Previews";
       const homeArea = document.getElementById('homeViewArea');
       const suggestedItems = getSuggestedBooks();
-      const verifiedBooks = Object.values(BOOKS).filter(b => b.status === 'verified');
+      const verifiedBooks = Object.values(BOOKS).filter(b => b.status === 'verified').reverse();
       const totalVotesLogged = Object.values(BOOKS).reduce((sum, b) => sum + (b.contributorCount || 0), 0);
 
       homeArea.innerHTML = `
@@ -2870,7 +2870,20 @@
       modalDraftNotes[catId].spoiler = checked;
     }
 
+    function flushOpenModalCategoryNotesFromDom() {
+      CATEGORIES.forEach(cat => {
+        const ed = document.getElementById(`trix-note-editor-${cat.id}`);
+        const inp = document.getElementById(`trix-note-input-${cat.id}`);
+        const liveVal = ed ? ed.value : (inp ? inp.value : null);
+        if (liveVal !== null) {
+          if (!modalDraftNotes[cat.id]) modalDraftNotes[cat.id] = { open: true, text: '', spoiler: false };
+          modalDraftNotes[cat.id].text = sanitizeRichHtml(liveVal);
+        }
+      });
+    }
+
     function renderModalCategories() {
+      flushOpenModalCategoryNotesFromDom();
       const container = document.getElementById('modalCategoryPickers');
       container.innerHTML = CATEGORIES.map(cat => {
         const selected = modalDraftVotes[cat.id];
@@ -2896,7 +2909,6 @@
                   input="trix-note-input-${escapeHtml(cat.id)}"
                   data-cat-id="${escapeHtml(cat.id)}"
                   placeholder="Optional context (bold, italics, lists supported)..."
-                  ontrix-change="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)"
                 ></trix-editor>
                 <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
               </div>
@@ -2905,13 +2917,22 @@
         `;
       }).join('');
 
-      // Hydrate any open Trix editors with existing draft HTML
+      // Bind trix-change listeners and hydrate open Trix editors once initialized
       CATEGORIES.forEach(cat => {
         const noteState = modalDraftNotes[cat.id];
+        const ed = document.getElementById(`trix-note-editor-${cat.id}`);
+        if (!ed) return;
+        ed.addEventListener('trix-change', () => {
+          updateModalCategoryNoteText(cat.id, ed.value);
+        });
         if (noteState && noteState.open && noteState.text) {
-          const ed = document.getElementById(`trix-note-editor-${cat.id}`);
-          if (ed && ed.editor) {
-            ed.editor.loadHTML(sanitizeRichHtml(noteState.text));
+          const sanitized = sanitizeRichHtml(noteState.text);
+          if (ed.editor) {
+            ed.editor.loadHTML(sanitized);
+          } else {
+            ed.addEventListener('trix-initialize', () => {
+              if (ed.editor) ed.editor.loadHTML(sanitized);
+            }, { once: true });
           }
         }
       });
@@ -3203,6 +3224,7 @@
     }
 
     async function submitRating() {
+      flushOpenModalCategoryNotesFromDom();
       const selectedCats = Object.keys(modalDraftVotes);
       const enteredNotes = Object.entries(modalDraftNotes).filter(([, n]) => n && n.text && stripHtmlTags(n.text).length > 0);
       const hasSuggestion = Boolean(modalSuggestedBook && modalSuggestedBook.title);
@@ -3235,6 +3257,9 @@
 
       if (selectedCats.length > 0 || enteredNotes.length > 0) {
         if (book.status !== 'verified') book.status = 'verified';
+        // Move newly reviewed/updated book to the end of BOOKS so .reverse() places it at the top of Recently Verified Titles
+        delete BOOKS[book.id];
+        BOOKS[book.id] = book;
 
         if (previousSubmission && previousSubmission.votes) {
           Object.entries(previousSubmission.votes).forEach(([catId, prevLevel]) => {

@@ -3009,12 +3009,12 @@
 
         let priorityScore = 100;
         let statusTag = 'Unrated';
-        let statusClass: 'bg-stone-100 text-stone-700 border-stone-200';
+        let statusClass = 'bg-stone-100 text-stone-700 border-stone-200';
 
         if (b.status === 'unrated') {
           priorityScore = 10;
           statusTag = 'Unrated';
-          statusClass: 'bg-stone-100 text-stone-700 border-stone-200';
+          statusClass = 'bg-stone-100 text-stone-700 border-stone-200';
         } else if (b.status === 'ai-preview') {
           priorityScore = 20;
           statusTag = 'AI preview only';

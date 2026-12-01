@@ -532,6 +532,11 @@
   </div>
 
   <script>
+    // === AFFILIATE & PAYMENT CONFIGURATION (Update these placeholders before deploying) ===
+    const AMAZON_TAG = 'YOUR_AMAZON_TAG-20';
+    const BOOKSHOP_AFFILIATE_ID = 'YOUR_BOOKSHOP_ID';
+    const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/your_live_payment_link';
+
     // Standardized 5 Content Categories
     const CATEGORIES = [
       { id: 'violence', title: 'Violence & Gore' },
@@ -1332,7 +1337,15 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function goHome(skipPushState = false) {
+    function focusHomeSearch() {
+      const input = document.getElementById('homeSearchInput');
+      if (input) {
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => input.focus(), 180);
+      }
+    }
+
+    function goHome(skipPushState = false, focusSearch = false) {
       currentView = 'home';
       if (!skipPushState && window.location.pathname !== '/') {
         window.history.pushState({ view: 'home' }, '', '/');
@@ -1348,7 +1361,11 @@
       document.getElementById('headerSearchRow').classList.add('hidden');
       updateNavPills();
       renderHome();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (focusSearch) {
+        setTimeout(() => focusHomeSearch(), 50);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
 
     function selectBook(id, focusCategoryId = null, skipPushState = false) {
@@ -1524,7 +1541,7 @@
             </p>
             <button
               type="button"
-              onclick="document.getElementById('homeSearchInput')?.focus()"
+              onclick="focusHomeSearch()"
               class="px-3 py-1.5 bg-amber-900 hover:bg-amber-800 text-white font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center"
             >
               Rate a Book
@@ -1599,7 +1616,7 @@
             </span>
           </div>
           <a
-            href="https://bookshop.org"
+            href="https://bookshop.org/shop/${BOOKSHOP_AFFILIATE_ID}"
             target="_blank"
             rel="noopener sponsored"
             class="text-stone-900 font-semibold hover:underline shrink-0"
@@ -1894,7 +1911,7 @@
                 Every rating, context note, and recommendation you submit is tied to your profile—unlocking unlimited daily ratings, cross-device editing, and weighted community consensus.
               </p>
             </div>
-            <button type="button" onclick="navigateTo('home')" class="px-3.5 py-2 bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center">
+            <button type="button" onclick="goHome(false, true)" class="px-3.5 py-2 bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center">
               Rate Another Book
             </button>
           </div>
@@ -1960,7 +1977,7 @@
           <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-2.5">
             <p class="text-xs font-medium text-stone-700">You haven’t submitted any book ratings yet.</p>
             <p class="text-xs text-stone-500 max-w-md mx-auto leading-relaxed">Search for a book you’ve already read and log its content levels—every rating helps build a dependable guide for fellow readers.</p>
-            <button type="button" onclick="navigateTo('home')" class="inline-flex items-center px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Find a Book to Rate</button>
+            <button type="button" onclick="goHome(false, true)" class="inline-flex items-center px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Find a Book to Rate</button>
           </div>
         `;
 
@@ -2330,8 +2347,12 @@
       const plainDescriptionLength = stripHtmlTags(descriptionText).length;
       const showReadMore = plainDescriptionLength > 210;
       const searchQueryEncoded = encodeURIComponent(isValidIsbn(book.isbn) ? book.isbn : `${book.title} ${book.author}`);
-      const bookshopUrl = `https://bookshop.org/books?keywords=${searchQueryEncoded}`;
-      const amazonUrl = `https://www.amazon.com/s?k=${searchQueryEncoded}&i=stripbooks`;
+      const bookshopUrl = isValidIsbn(book.isbn)
+        ? `https://bookshop.org/a/${BOOKSHOP_AFFILIATE_ID}/${book.isbn}`
+        : `https://bookshop.org/a/${BOOKSHOP_AFFILIATE_ID}?keywords=${searchQueryEncoded}`;
+      const amazonUrl = isValidIsbn(book.isbn)
+        ? `https://www.amazon.com/dp/${book.isbn}?tag=${AMAZON_TAG}`
+        : `https://www.amazon.com/s?k=${searchQueryEncoded}&i=stripbooks&tag=${AMAZON_TAG}`;
       const libraryUrl = `https://search.worldcat.org/search?q=${searchQueryEncoded}`;
 
       headerCard.innerHTML = `
@@ -2544,12 +2565,20 @@
         btn.classList.toggle('border-stone-900', isMatch);
         btn.classList.toggle('bg-stone-900', isMatch);
         btn.classList.toggle('text-white', isMatch);
+        btn.classList.toggle('border-stone-200', !isMatch);
+        btn.classList.toggle('bg-stone-50', !isMatch);
       });
+      const confirmBtn = document.getElementById('confirmSupportBtn');
+      if (confirmBtn) {
+        confirmBtn.textContent = `Contribute $${amount} & Unlock Supporter Badge`;
+      }
     }
     function completeSupportTip() {
       isSupporterUser = true;
       closeSupportModal();
-      showToast(`Thank you! $${selectedSupportAmount} tip recorded.`);
+      const checkoutUrl = `${STRIPE_PAYMENT_LINK}?prefilled_amount=${selectedSupportAmount * 100}`;
+      window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+      showToast(`Thank you! Opening secure Stripe checkout ($${selectedSupportAmount})...`);
     }
 
     function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }

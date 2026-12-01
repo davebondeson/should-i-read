@@ -716,6 +716,13 @@
             });
           }
 
+          if (!isVerifiedUser) {
+            const dbRatedCount = Object.keys(userSubmittedRatings).length;
+            if (dbRatedCount > guestRatingsUsedToday) {
+              guestRatingsUsedToday = dbRatedCount;
+              saveGuestQuotaToday(guestRatingsUsedToday);
+            }
+          }
           updateContributionsBadge();
           if (currentView === 'home') renderHome();
           else if (currentView === 'book') renderBook();
@@ -2358,7 +2365,7 @@
       updateGuestQuotaBanner();
       const captchaBox = document.getElementById('rateModalCaptchaContainer');
       if (captchaBox) {
-        if (!currentSupabaseUserId && !isVerifiedUser) {
+        if (!isVerifiedUser) {
           captchaBox.classList.remove('hidden');
         } else {
           captchaBox.classList.add('hidden');
@@ -2455,6 +2462,11 @@
         return;
       }
 
+      if (!isVerifiedUser && !activeCaptchaToken) {
+        showToast('Please complete the hCaptcha verification below to submit');
+        return;
+      }
+
       if (selectedCats.length > 0 || enteredNotes.length > 0) {
         if (book.status !== 'verified') book.status = 'verified';
 
@@ -2519,6 +2531,9 @@
         }
       }
 
+      if (!isVerifiedUser) {
+        resetCaptchaWidgets();
+      }
       closeRateModal();
       renderBook();
       showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');

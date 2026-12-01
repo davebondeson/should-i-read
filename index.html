@@ -1441,13 +1441,13 @@
         <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-10 shadow-2xs space-y-6">
           <div class="max-w-xl mx-auto text-center space-y-2.5">
             <div class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 bg-stone-100 px-3 py-1 rounded-full">
-              <span>Crowdsourced · Spoiler-Safe · Comprehensive AI Previews</span>
+              <span>Crowdsourced · Spoiler-Safe · AI Content Previews</span>
             </div>
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
               Know what’s inside a book before you read.
             </h1>
             <p class="text-sm text-stone-600 leading-relaxed">
-              Clear, reader-verified breakdowns—plus broad AI content previews pulling from synopsis, genre subjects, and metadata—covering violence, romance, language, substances, and intense themes.
+              Should I Read? is a spoiler-safe content guide for readers, parents, and book clubs. Look up any book to see reader-verified ratings across five core areas—<strong>Violence, Romance, Language, Substances, and Intense Themes</strong>—plus instant AI content previews when a title hasn’t been rated yet.
             </p>
           </div>
 
@@ -1499,6 +1499,36 @@
                 `).join('')}
               </div>
             ` : ''}
+          </div>
+
+          <!-- Compact 3-Step How It Works Strip -->
+          <div class="max-w-3xl mx-auto pt-4 border-t border-stone-100 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+            <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
+              <div class="text-xs font-bold text-stone-900">1. Search or Scan</div>
+              <p class="text-xs text-stone-600 leading-relaxed">Look up any title by name, author, or ISBN—or scan a physical book’s barcode in a store or library.</p>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
+              <div class="text-xs font-bold text-stone-900">2. Check Content Levels</div>
+              <p class="text-xs text-stone-600 leading-relaxed">Review spoiler-safe severity ratings (None to Explicit), optional context notes, and automated AI previews.</p>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
+              <div class="text-xs font-bold text-stone-900">3. Rate Books You’ve Read</div>
+              <p class="text-xs text-stone-600 leading-relaxed">Log your own ratings in seconds to replace AI estimates with real reader consensus.</p>
+            </div>
+          </div>
+
+          <!-- Crowdsourced Database Callout -->
+          <div class="max-w-3xl mx-auto px-4 py-3 rounded-xl bg-amber-50/80 border border-amber-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <p class="text-amber-950 leading-relaxed">
+              <strong class="font-semibold">We’re actively building this database together:</strong> Crowdsourced is the name of the game. If you’ve read a book—even one with zero ratings yet—search it above and add your rating to help the next reader!
+            </p>
+            <button
+              type="button"
+              onclick="document.getElementById('homeSearchInput')?.focus()"
+              class="px-3 py-1.5 bg-amber-900 hover:bg-amber-800 text-white font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center"
+            >
+              Rate a Book
+            </button>
           </div>
         </div>
 
@@ -1848,12 +1878,56 @@
       const { ratedBookIds, userNotes, totalUpvotes } = getUserContributionsSummary();
 
       const cloudStatusBadge = db.isLive()
-        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Supabase Connected</span>`
-        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Local Mode</span>`;
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Database Connected</span>`
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Local Preview Mode</span>`;
 
       const accountStatusBadge = isVerifiedUser
-        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-800 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Verified Reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`
-        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Guest Session (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} left today)</span>`;
+        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-800 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Signed In (${escapeHtml(verifiedUserEmail || 'Google')})</span>`
+        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Guest Session (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} guest ratings left today)</span>`;
+
+      const accountExplainerHtml = isVerifiedUser
+        ? `
+          <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="text-xs font-bold text-emerald-950">Your Reader Account is Active</div>
+              <p class="text-xs text-emerald-900/90 leading-relaxed">
+                Every rating, context note, and recommendation you submit is tied to your profile—unlocking unlimited daily ratings, cross-device editing, and weighted community consensus.
+              </p>
+            </div>
+            <button type="button" onclick="navigateTo('home')" class="px-3.5 py-2 bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center">
+              Rate Another Book
+            </button>
+          </div>
+        `
+        : `
+          <div class="p-4 sm:p-5 rounded-xl bg-stone-50 border border-stone-200 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="text-sm font-bold text-stone-900">Why create a free reader account?</div>
+                <p class="text-xs text-stone-600 leading-relaxed">
+                  You can browse everything and submit up to ${GUEST_DAILY_LIMIT} guest ratings per day without signing in, but guest activity is only stored in this browser. Creating an account keeps the database trustworthy and gives you full control over your contributions:
+                </p>
+              </div>
+              <button type="button" onclick="openAuthModal()" class="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center">
+                Create Account / Sign In
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
+              <div class="p-3 rounded-lg bg-white border border-stone-200/80 space-y-1">
+                <div class="font-semibold text-stone-900">Unlimited Ratings</div>
+                <p class="text-stone-600 leading-relaxed">Remove the ${GUEST_DAILY_LIMIT}-per-day guest limit so you can rate your entire bookshelf at once.</p>
+              </div>
+              <div class="p-3 rounded-lg bg-white border border-stone-200/80 space-y-1">
+                <div class="font-semibold text-stone-900">Sync &amp; Edit Anywhere</div>
+                <p class="text-stone-600 leading-relaxed">Keep your rated books and context notes saved across devices so you can update them anytime.</p>
+              </div>
+              <div class="p-3 rounded-lg bg-white border border-stone-200/80 space-y-1">
+                <div class="font-semibold text-stone-900">Spam-Resistant Consensus</div>
+                <p class="text-stone-600 leading-relaxed">Verified reader accounts prevent automated bot brigading and keep community scores reliable.</p>
+              </div>
+            </div>
+          </div>
+        `;
 
       const ratedBooksHtml = ratedBookIds.length > 0
         ? ratedBookIds.map(bookId => {
@@ -1882,7 +1956,13 @@
               </div>
             `;
           }).join('')
-        : `<div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-2"><p class="text-xs text-stone-600">You haven’t submitted any book ratings yet.</p></div>`;
+        : `
+          <div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-2.5">
+            <p class="text-xs font-medium text-stone-700">You haven’t submitted any book ratings yet.</p>
+            <p class="text-xs text-stone-500 max-w-md mx-auto leading-relaxed">Search for a book you’ve already read and log its content levels—every rating helps build a dependable guide for fellow readers.</p>
+            <button type="button" onclick="navigateTo('home')" class="inline-flex items-center px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Find a Book to Rate</button>
+          </div>
+        `;
 
       const userNotesHtml = userNotes.length > 0
         ? userNotes.map(({ bookId, bookTitle, catId, catTitle, note }) => {
@@ -1921,7 +2001,7 @@
               </div>
             `;
           }).join('')
-        : `<div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center"><p class="text-xs text-stone-600">No context notes added yet.</p></div>`;
+        : `<div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-1"><p class="text-xs font-medium text-stone-700">No context notes added yet.</p><p class="text-xs text-stone-500">When rating a book, add brief, spoiler-tagged notes to explain why a category received its score.</p></div>`;
 
       area.innerHTML = `
         <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">
@@ -1929,9 +2009,15 @@
             <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">${cloudStatusBadge}${accountStatusBadge}</div>
               <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">My Contributions</h1>
+              <p class="text-xs text-stone-600 max-w-2xl leading-relaxed">
+                Track every book you’ve rated and manage your reader context notes. Community ratings replace initial AI estimates once readers weigh in.
+              </p>
             </div>
-            ${!isVerifiedUser ? `<button type="button" onclick="openAuthModal()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Sign In to Save History</button>` : `<button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer">Sign Out</button>`}
+            ${!isVerifiedUser ? `<button type="button" onclick="openAuthModal()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer">Sign In / Create Account</button>` : `<button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer">Sign Out</button>`}
           </div>
+
+          ${accountExplainerHtml}
+
           <div class="grid grid-cols-3 gap-3">
             <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Books Rated</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${ratedBookIds.length}</div></div>
             <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Context Notes</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${userNotes.length}</div></div>

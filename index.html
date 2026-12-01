@@ -1043,7 +1043,7 @@
         try {
           await supabaseClient.from('series_notes').update({ upvotes: newVotes }).eq('id', noteId);
         } catch (e) {}
-      }
+      },
 
       async updateRecommendationUpvote(recId, newVotes) {
         if (!supabaseClient || !String(recId).includes('-')) return;

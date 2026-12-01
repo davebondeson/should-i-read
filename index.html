@@ -430,7 +430,7 @@
 
         <!-- hCaptcha Verification -->
         <div class="flex justify-center">
-          <div class="h-captcha" data-sitekey="YOUR_HCAPTCHA_SITE_KEY" data-callback="onCaptchaSuccess" data-expired-callback="onCaptchaExpired"></div>
+          <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onCaptchaSuccess" data-expired-callback="onCaptchaExpired"></div>
         </div>
 
         <!-- Passwordless Email Magic Link -->
@@ -902,7 +902,26 @@
     let liveSearchResultsCache = {};
 
     const GUEST_DAILY_LIMIT = 2;
-    let guestRatingsUsedToday = 0;
+    const GUEST_QUOTA_KEY = 'sir_guest_quota_v1';
+
+    function loadGuestQuotaToday() {
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const raw = JSON.parse(localStorage.getItem(GUEST_QUOTA_KEY) || '{}');
+        return raw.date === today ? (Number(raw.count) || 0) : 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function saveGuestQuotaToday(count) {
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        localStorage.setItem(GUEST_QUOTA_KEY, JSON.stringify({ date: today, count }));
+      } catch (e) {}
+    }
+
+    let guestRatingsUsedToday = loadGuestQuotaToday();
     let isVerifiedUser = false;
     let verifiedUserEmail = '';
     let isSupporterUser = false;
@@ -2272,6 +2291,10 @@
       renderSuggestDropdown(localMatches, [], true);
 
       clearTimeout(suggestSearchDebounceTimer);
+      if (query.length < 3) {
+        renderSuggestDropdown(localMatches, [], false);
+        return;
+      }
       suggestSearchDebounceTimer = setTimeout(async () => {
         try {
           const remoteBooks = await fetchCatalogResults(query, 5);
@@ -2281,7 +2304,7 @@
         } catch (e) {
           renderSuggestDropdown(localMatches, [], false);
         }
-      }, 300);
+      }, 450);
     }
 
     function renderSuggestDropdown(localMatches, remoteMatches, isLoading) {
@@ -2322,6 +2345,7 @@
 
     function openRateModal(focusRecommend = false) {
       const book = BOOKS[currentBookId];
+      if (!book) return;
       const existing = userSubmittedRatings[currentBookId];
       modalDraftVotes = existing ? { ...existing.votes } : {};
       modalDraftNotes = {};
@@ -2424,6 +2448,13 @@
       const previousSubmission = userSubmittedRatings[currentBookId];
       const isUpdate = Boolean(previousSubmission);
 
+      if (!isVerifiedUser && !isUpdate && guestRatingsUsedToday >= GUEST_DAILY_LIMIT) {
+        closeRateModal();
+        openAuthModal();
+        showToast('Daily guest rating limit reached — sign in to continue');
+        return;
+      }
+
       if (selectedCats.length > 0 || enteredNotes.length > 0) {
         if (book.status !== 'verified') book.status = 'verified';
 
@@ -2444,7 +2475,7 @@
 
         if (!isUpdate) {
           book.contributorCount += 1;
-          if (!isVerifiedUser) guestRatingsUsedToday += 1;
+          if (!isVerifiedUser) { guestRatingsUsedToday += 1; saveGuestQuotaToday(guestRatingsUsedToday); }
         }
 
         userSubmittedRatings[currentBookId] = { votes: { ...modalDraftVotes } };
@@ -2586,6 +2617,8 @@
       return combined.slice(0, limit);
     }
 
+    let latestSearchSeq = 0;
+
     function handleSearch(rawQuery, dropdownId = 'searchDropdown') {
       const query = rawQuery.trim();
       const dropdown = document.getElementById(dropdownId);
@@ -2596,24 +2629,34 @@
 
       const lower = query.toLowerCase();
       const localMatches = Object.values(BOOKS).filter(b => b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower) || b.isbn.includes(query.replace(/[-\s]/g, '')));
-      renderSearchDropdown(localMatches, [], query, true, dropdownId);
 
       const timerRef = dropdownId === 'homeSearchDropdown' ? homeSearchDebounceTimer : searchDebounceTimer;
       clearTimeout(timerRef);
+
+      if (query.length < 3) {
+        renderSearchDropdown(localMatches, [], query, false, dropdownId, true);
+        return;
+      }
+
+      renderSearchDropdown(localMatches, [], query, true, dropdownId, false);
+      const seq = ++latestSearchSeq;
+
       const newTimer = setTimeout(async () => {
         try {
           const remoteBooks = await fetchCatalogResults(query, 6);
+          if (seq !== latestSearchSeq) return;
           remoteBooks.forEach(b => { liveSearchResultsCache[b.id] = b; });
-          renderSearchDropdown(localMatches, remoteBooks, query, false, dropdownId);
+          renderSearchDropdown(localMatches, remoteBooks, query, false, dropdownId, false);
         } catch (e) {
-          renderSearchDropdown(localMatches, [], query, false, dropdownId);
+          if (seq !== latestSearchSeq) return;
+          renderSearchDropdown(localMatches, [], query, false, dropdownId, false);
         }
-      }, 300);
+      }, 450);
       if (dropdownId === 'homeSearchDropdown') homeSearchDebounceTimer = newTimer;
       else searchDebounceTimer = newTimer;
     }
 
-    function renderSearchDropdown(localMatches, remoteMatches, query, isLoading, dropdownId) {
+    function renderSearchDropdown(localMatches, remoteMatches, query, isLoading, dropdownId, tooShort = false) {
       const dropdown = document.getElementById(dropdownId);
       if (!dropdown) return;
       dropdown.classList.remove('hidden');
@@ -2641,10 +2684,30 @@
             <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md">Open →</span>
           </button>
         `).join('');
+      } else if (tooShort && localMatches.length === 0) {
+        html += `<div class="px-3.5 py-3 text-xs text-stone-400">Type at least 3 characters to search catalog...</div>`;
       } else if (localMatches.length === 0) {
         html += `<div class="px-3.5 py-4 text-xs text-stone-500">No books found for "${escapeHtml(query)}".</div>`;
       }
       dropdown.innerHTML = html;
+    }
+
+    async function enrichBookMetadata(book) {
+      if (!book || book.description || !book.workKey) return;
+      try {
+        const res = await fetch(`https://openlibrary.org${book.workKey}.json`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const desc = typeof data.description === 'string'
+          ? data.description
+          : (data.description && typeof data.description.value === 'string' ? data.description.value : '');
+        if (desc) {
+          book.description = desc;
+          if (currentView === 'book' && currentBookId === book.id) {
+            renderBook();
+          }
+        }
+      } catch (e) {}
     }
 
     async function selectGoogleBookResult(bookId) {
@@ -2653,6 +2716,7 @@
       BOOKS[book.id] = book;
       selectBook(book.id);
       closeAllDropdowns();
+      enrichBookMetadata(book);
     }
 
     function closeAllDropdowns() {
@@ -2689,17 +2753,15 @@
       }, 100);
     }
 
-    function closeScannerModal() {
+    async function closeScannerModal() {
       if (html5QrCode && html5QrCode.isScanning) {
-        html5QrCode.stop().then(() => {
-          document.getElementById('scannerModal').classList.add('hidden');
-        }).catch(err => {
+        try {
+          await html5QrCode.stop();
+        } catch (err) {
           console.error("Failed to stop scanner", err);
-          document.getElementById('scannerModal').classList.add('hidden');
-        });
-      } else {
-        document.getElementById('scannerModal').classList.add('hidden');
+        }
       }
+      document.getElementById('scannerModal').classList.add('hidden');
     }
 
     async function onScanSuccess(decodedText, decodedResult) {
@@ -2745,6 +2807,16 @@
       }
     }
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeRateModal();
+        closeAuthModal();
+        closeSupportModal();
+        closeScannerModal();
+        closeAllDropdowns();
+      }
+    });
+
     document.addEventListener('click', (e) => {
       if (!document.getElementById('searchDropdown')?.contains(e.target) && e.target !== document.getElementById('searchInput')) {
         document.getElementById('searchDropdown')?.classList.add('hidden');
@@ -2761,6 +2833,8 @@
       const path = window.location.pathname;
       const hash = window.location.hash.replace('#', '');
       const cleanPath = path.replace(/^\/+|\/+$/g, '');
+      const urlParams = new URLSearchParams(window.location.search);
+      const queryParam = urlParams.get('q');
 
       if (path.startsWith('/book/')) {
         const slug = decodeURIComponent(path.replace('/book/', ''));
@@ -2799,6 +2873,13 @@
         openStaticPage(hash, true);
       } else {
         goHome(true);
+        if (queryParam) {
+          const homeInput = document.getElementById('homeSearchInput');
+          if (homeInput) {
+            homeInput.value = queryParam;
+            handleSearch(queryParam, 'homeSearchDropdown');
+          }
+        }
       }
     }
 

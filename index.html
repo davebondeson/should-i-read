@@ -143,6 +143,9 @@
 
         <!-- Right-Aligned Navigation -->
         <nav class="flex items-center gap-1.5 ml-auto">
+          <button id="pill-browse" type="button" onclick="openBrowsePage()" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
+            Browse
+          </button>
           <button id="pill-about" type="button" onclick="openStaticPage('about')" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
             About
           </button>
@@ -198,6 +201,9 @@
   <main class="max-w-4xl w-full mx-auto px-4 py-7 flex-1 space-y-6">
     <!-- Homepage View Container -->
     <section id="homeViewArea" class="space-y-6"></section>
+
+    <!-- Browse Books Index Container -->
+    <section id="browseViewArea" class="hidden space-y-5"></section>
 
     <!-- Static Info Pages Container (About, Rating Guidelines, Privacy & Terms) -->
     <section id="staticViewArea" class="hidden space-y-6"></section>
@@ -855,6 +861,7 @@
           }
           updateContributionsBadge();
           if (currentView === 'home') renderHome();
+          else if (currentView === 'browse') renderBrowsePage();
           else if (currentView === 'book') renderBook();
           else if (currentView === 'contributions') renderContributionsPage();
         } catch (err) {
@@ -1051,6 +1058,23 @@
     let currentView = 'home';
     let currentStaticPage = 'about';
     let currentBookId = null;
+
+    // Browse Index State
+    let browseState = {
+      query: '',
+      statusFilter: 'all', // 'all' | 'verified' | 'ai-preview' | 'unrated'
+      genreFilter: 'all',
+      maxSeverity: {
+        violence: 'any',
+        sex: 'any',
+        profanity: 'any',
+        substances: 'any',
+        intense: 'any'
+      },
+      sortBy: 'recent', // 'recent' | 'title-asc' | 'title-desc' | 'author-asc' | 'year-desc' | 'year-asc' | 'contributors-desc' | 'violence-asc' | 'sex-asc' | 'profanity-asc' | 'substances-asc' | 'intense-asc'
+      page: 1,
+      pageSize: 15
+    };
     let modalDraftVotes = {};
     let modalDraftNotes = {};
     let modalSuggestedBook = null;
@@ -1161,6 +1185,14 @@
     }
 
     function updateNavPills() {
+      const browsePill = document.getElementById('pill-browse');
+      if (browsePill) {
+        const isBrowseActive = currentView === 'browse';
+        browsePill.className = isBrowseActive
+          ? 'header-nav-pill text-xs font-semibold px-3 py-1.5 rounded-md border border-stone-900 bg-stone-900 text-white transition cursor-pointer'
+          : 'header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition cursor-pointer';
+      }
+
       const headerNavPills = {
         about: document.getElementById('pill-about'),
         guidelines: document.getElementById('pill-guidelines')
@@ -1317,6 +1349,7 @@
         window.history.pushState({ view: 'contributions' }, '', '/contributions');
       }
       document.getElementById('homeViewArea').classList.add('hidden');
+      document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.remove('hidden');
@@ -1333,6 +1366,7 @@
         window.history.pushState({ view: 'static', pageId }, '', `/${pageId}`);
       }
       document.getElementById('homeViewArea').classList.add('hidden');
+      document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.remove('hidden');
@@ -1360,6 +1394,7 @@
       document.querySelector('meta[property="og:url"]')?.setAttribute('content', 'https://should-i-read.com/');
 
       document.getElementById('homeViewArea').classList.remove('hidden');
+      document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
@@ -1392,6 +1427,7 @@
       }
 
       document.getElementById('homeViewArea').classList.add('hidden');
+      document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.remove('hidden');
@@ -1454,6 +1490,507 @@
       }
     }
 
+
+    function getBookEffectiveCategoryRating(book, catId) {
+      if (!book) return { level: 'Unrated', rank: 99, subtext: '—' };
+      if (book.status === 'verified' && book.ratings?.[catId]) {
+        const stats = getCategoryStats(book.ratings[catId].votes);
+        if (stats.total > 0) {
+          return {
+            level: stats.consensus,
+            rank: SEVERITY_ORDER.indexOf(stats.consensus),
+            subtext: `${stats.ratio}%`
+          };
+        }
+      }
+      if (book.status === 'ai-preview' && book.aiEstimate?.[catId]) {
+        const lvl = book.aiEstimate[catId].level;
+        return {
+          level: lvl,
+          rank: SEVERITY_ORDER.indexOf(lvl),
+          subtext: 'AI'
+        };
+      }
+      return { level: 'Unrated', rank: 99, subtext: '—' };
+    }
+
+    function openBrowsePage(skipPushState = false) {
+      currentView = 'browse';
+      if (!skipPushState && window.location.pathname !== '/browse') {
+        window.history.pushState({ view: 'browse' }, '', '/browse');
+      }
+      document.getElementById('homeViewArea').classList.add('hidden');
+      document.getElementById('bookViewArea').classList.add('hidden');
+      document.getElementById('staticViewArea').classList.add('hidden');
+      document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('browseViewArea').classList.remove('hidden');
+      document.getElementById('headerSearchRow').classList.remove('hidden');
+      updateNavPills();
+      renderBrowsePage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateBrowseFilter(key, value) {
+      browseState[key] = value;
+      browseState.page = 1;
+      renderBrowsePage();
+    }
+
+    function updateBrowseCategoryMax(catId, maxLevel) {
+      browseState.maxSeverity[catId] = maxLevel;
+      browseState.page = 1;
+      renderBrowsePage();
+    }
+
+    function resetBrowseFilters() {
+      browseState = {
+        query: '',
+        statusFilter: 'all',
+        genreFilter: 'all',
+        maxSeverity: {
+          violence: 'any',
+          sex: 'any',
+          profanity: 'any',
+          substances: 'any',
+          intense: 'any'
+        },
+        sortBy: 'recent',
+        page: 1,
+        pageSize: browseState.pageSize || 15
+      };
+      renderBrowsePage();
+    }
+
+    function setBrowsePage(newPage) {
+      browseState.page = Math.max(1, newPage);
+      renderBrowsePage();
+      document.getElementById('browseViewArea')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function toggleBrowseSortColumn(colKey) {
+      const togglePairs = {
+        title: ['title-asc', 'title-desc'],
+        author: ['author-asc', 'author-desc'],
+        year: ['year-desc', 'year-asc'],
+        genre: ['genre-asc', 'genre-desc'],
+        violence: ['violence-asc', 'violence-desc'],
+        sex: ['sex-asc', 'sex-desc'],
+        profanity: ['profanity-asc', 'profanity-desc'],
+        substances: ['substances-asc', 'substances-desc'],
+        intense: ['intense-asc', 'intense-desc']
+      };
+      const pair = togglePairs[colKey];
+      if (!pair) return;
+      browseState.sortBy = browseState.sortBy === pair[0] ? pair[1] : pair[0];
+      browseState.page = 1;
+      renderBrowsePage();
+    }
+
+    function renderBrowsePage() {
+      document.title = 'Browse Indexed Books — Should I Read?';
+      const area = document.getElementById('browseViewArea');
+      if (!area) return;
+
+      const allBooks = Object.values(BOOKS);
+
+      // Build distinct normalized genres
+      const genreCounts = {};
+      allBooks.forEach(b => {
+        const g = (b.genre || 'General').trim();
+        genreCounts[g] = (genreCounts[g] || 0) + 1;
+      });
+      const distinctGenres = Object.keys(genreCounts).sort((a, b) => a.localeCompare(b));
+
+      // Apply filters
+      const q = browseState.query.trim().toLowerCase();
+      const filteredBooks = allBooks.filter(book => {
+        if (q) {
+          const matchTitle = (book.title || '').toLowerCase().includes(q);
+          const matchAuthor = (book.author || '').toLowerCase().includes(q);
+          const matchGenre = (book.genre || '').toLowerCase().includes(q);
+          const matchIsbn = (book.isbn || '').toLowerCase().includes(q.replace(/[-\s]/g, ''));
+          if (!matchTitle && !matchAuthor && !matchGenre && !matchIsbn) return false;
+        }
+
+        if (browseState.statusFilter !== 'all' && book.status !== browseState.statusFilter) {
+          return false;
+        }
+
+        if (browseState.genreFilter !== 'all' && (book.genre || 'General').trim() !== browseState.genreFilter) {
+          return false;
+        }
+
+        for (const cat of CATEGORIES) {
+          const maxAllowed = browseState.maxSeverity[cat.id];
+          if (maxAllowed && maxAllowed !== 'any') {
+            const maxRank = SEVERITY_ORDER.indexOf(maxAllowed);
+            const effective = getBookEffectiveCategoryRating(book, cat.id);
+            // Exclude unrated or books exceeding the chosen ceiling
+            if (effective.rank === 99 || effective.rank > maxRank) {
+              return false;
+            }
+          }
+        }
+
+        return true;
+      });
+
+      // Apply sorting
+      const recentOrderMap = new Map(allBooks.map((b, i) => [b.id, i]));
+      const sortedBooks = [...filteredBooks].sort((a, b) => {
+        const s = browseState.sortBy;
+        if (s === 'recent') {
+          return (recentOrderMap.get(b.id) ?? 0) - (recentOrderMap.get(a.id) ?? 0);
+        }
+        if (s === 'title-asc') return (a.title || '').localeCompare(b.title || '');
+        if (s === 'title-desc') return (b.title || '').localeCompare(a.title || '');
+        if (s === 'author-asc') return getAuthorPrimaryName(a.author).localeCompare(getAuthorPrimaryName(b.author));
+        if (s === 'author-desc') return getAuthorPrimaryName(b.author).localeCompare(getAuthorPrimaryName(a.author));
+        if (s === 'genre-asc') return (a.genre || 'General').localeCompare(b.genre || 'General');
+        if (s === 'genre-desc') return (b.genre || 'General').localeCompare(a.genre || 'General');
+        if (s === 'year-desc') {
+          const ya = parseInt(a.year, 10) || -9999;
+          const yb = parseInt(b.year, 10) || -9999;
+          return yb - ya;
+        }
+        if (s === 'year-asc') {
+          const ya = parseInt(a.year, 10) || 9999;
+          const yb = parseInt(b.year, 10) || 9999;
+          return ya - yb;
+        }
+        if (s === 'contributors-desc') {
+          return (b.contributorCount || 0) - (a.contributorCount || 0);
+        }
+
+        // Category severity sorting (pushes Unrated to the bottom in both directions)
+        const catMatch = s.match(/^(violence|sex|profanity|substances|intense)-(asc|desc)$/);
+        if (catMatch) {
+          const [, catId, dir] = catMatch;
+          const ra = getBookEffectiveCategoryRating(a, catId).rank;
+          const rb = getBookEffectiveCategoryRating(b, catId).rank;
+          if (ra === 99 && rb === 99) return (a.title || '').localeCompare(b.title || '');
+          if (ra === 99) return 1;
+          if (rb === 99) return -1;
+          return dir === 'asc' ? ra - rb : rb - ra;
+        }
+        return 0;
+      });
+
+      // Pagination math
+      const totalMatching = sortedBooks.length;
+      const pageSize = Number(browseState.pageSize) || 15;
+      const totalPages = Math.max(1, Math.ceil(totalMatching / pageSize));
+      if (browseState.page > totalPages) browseState.page = totalPages;
+      const startIdx = (browseState.page - 1) * pageSize;
+      const endIdx = Math.min(startIdx + pageSize, totalMatching);
+      const pageSlice = sortedBooks.slice(startIdx, endIdx);
+
+      const hasActiveFilters = Boolean(
+        browseState.query.trim() ||
+        browseState.statusFilter !== 'all' ||
+        browseState.genreFilter !== 'all' ||
+        Object.values(browseState.maxSeverity).some(v => v !== 'any')
+      );
+
+      const sortArrow = (colKey) => {
+        if (browseState.sortBy === `${colKey}-asc`) return ' ↑';
+        if (browseState.sortBy === `${colKey}-desc`) return ' ↓';
+        return '';
+      };
+
+      const shortCatLabels = {
+        violence: 'Violence',
+        sex: 'Sex & Nudity',
+        profanity: 'Profanity',
+        substances: 'Substances',
+        intense: 'Intense'
+      };
+
+      const rowsHtml = pageSlice.length > 0
+        ? pageSlice.map(book => {
+            const statusDot = book.status === 'verified'
+              ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full" title="${book.contributorCount} reader rating(s)"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Verified (${book.contributorCount || 1})</span>`
+              : book.status === 'ai-preview'
+              ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>AI Est.</span>`
+              : `<span class="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 bg-stone-100 border border-stone-200 px-2 py-0.5 rounded-full">Unrated</span>`;
+
+            const catCellsDesktop = CATEGORIES.map(cat => {
+              const eff = getBookEffectiveCategoryRating(book, cat.id);
+              const style = SEVERITY_LEVELS[eff.level] || { badgeBg: 'bg-stone-50 text-stone-400 border-stone-200', dot: 'bg-stone-300' };
+              return `
+                <td class="px-2.5 py-3 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md border ${style.badgeBg}">
+                    <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                    <span>${eff.level}</span>
+                  </span>
+                </td>
+              `;
+            }).join('');
+
+            const catPillsMobile = CATEGORIES.map(cat => {
+              const eff = getBookEffectiveCategoryRating(book, cat.id);
+              const style = SEVERITY_LEVELS[eff.level] || { badgeBg: 'bg-stone-50 text-stone-400 border-stone-200', dot: 'bg-stone-300' };
+              return `
+                <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${style.badgeBg}">
+                  <span class="opacity-75">${shortCatLabels[cat.id]}:</span>
+                  <strong>${eff.level}</strong>
+                </span>
+              `;
+            }).join('');
+
+            return `
+              <tr
+                onclick="selectBook('${escapeHtml(book.id)}')"
+                class="hidden md:table-row hover:bg-stone-50/90 transition cursor-pointer border-b border-stone-100 last:border-b-0 group"
+              >
+                <td class="px-3.5 py-3">
+                  <div class="flex items-center gap-3 min-w-[200px] max-w-[260px]">
+                    <img
+                      src="${escapeHtml(book.coverUrl)}"
+                      alt=""
+                      class="w-8 h-12 object-cover rounded border border-stone-200 bg-stone-100 shrink-0"
+                      onerror="this.src='https://placehold.co/64x96/e7e5e4/57534e?text=Book'"
+                    />
+                    <div class="min-w-0 space-y-1">
+                      <div class="text-xs font-bold text-stone-900 group-hover:underline truncate">${escapeHtml(book.title)}</div>
+                      <div>${statusDot}</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="px-3 py-3 text-xs text-stone-700 font-medium max-w-[150px] truncate">${escapeHtml(book.author)}</td>
+                <td class="px-2.5 py-3 text-xs text-stone-500 tabular-nums whitespace-nowrap">${escapeHtml(book.year || 'N/A')}</td>
+                <td class="px-2.5 py-3 text-xs text-stone-600 max-w-[120px] truncate">
+                  <span class="inline-block px-2 py-0.5 rounded bg-stone-100 text-stone-700 text-[11px] truncate max-w-full">${escapeHtml(book.genre || 'General')}</span>
+                </td>
+                ${catCellsDesktop}
+              </tr>
+
+              <!-- Mobile Responsive Card Row -->
+              <tr
+                onclick="selectBook('${escapeHtml(book.id)}')"
+                class="md:hidden hover:bg-stone-50 transition cursor-pointer border-b border-stone-200/80 last:border-b-0"
+              >
+                <td colspan="9" class="p-3.5">
+                  <div class="flex items-start gap-3">
+                    <img
+                      src="${escapeHtml(book.coverUrl)}"
+                      alt=""
+                      class="w-12 h-18 object-cover rounded-md border border-stone-200 bg-stone-100 shrink-0"
+                      onerror="this.src='https://placehold.co/96x144/e7e5e4/57534e?text=Book'"
+                    />
+                    <div class="flex-1 min-w-0 space-y-2">
+                      <div>
+                        <div class="flex items-start justify-between gap-2">
+                          <div class="text-sm font-bold text-stone-900 leading-snug">${escapeHtml(book.title)}</div>
+                          <div class="shrink-0">${statusDot}</div>
+                        </div>
+                        <div class="text-xs text-stone-500 mt-0.5">${escapeHtml(book.author)} · ${escapeHtml(book.year || 'N/A')} · ${escapeHtml(book.genre || 'General')}</div>
+                      </div>
+                      <div class="flex flex-wrap gap-1.5">${catPillsMobile}</div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('')
+        : `
+          <tr>
+            <td colspan="9" class="px-4 py-12 text-center space-y-2">
+              <p class="text-sm font-semibold text-stone-800">No books match your current filters</p>
+              <p class="text-xs text-stone-500 max-w-md mx-auto">Try loosening one of your category severity limits, switching verification status, or clearing your filter query.</p>
+              ${hasActiveFilters ? `<div class="pt-1"><button type="button" onclick="resetBrowseFilters()" class="px-3.5 py-1.5 bg-stone-900 text-white text-xs font-semibold rounded-lg cursor-pointer">Reset All Filters</button></div>` : ''}
+            </td>
+          </tr>
+        `;
+
+      area.innerHTML = `
+        <div class="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+          <!-- Page Header -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-200">
+            <div class="space-y-1">
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Browse Book Content Index</h1>
+              <p class="text-xs text-stone-600">
+                Filter and sort across all indexed books by publication year, genre, verification status, and maximum content severity in each category.
+              </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-xs font-medium text-stone-600 bg-stone-100 border border-stone-200 px-3 py-1.5 rounded-lg tabular-nums">
+                ${totalMatching} of ${allBooks.length} books
+              </span>
+            </div>
+          </div>
+
+          <!-- Filter & Sort Controls Panel -->
+          <div class="bg-stone-50/90 border border-stone-200/90 rounded-xl p-4 space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+              <!-- Filter within index -->
+              <div class="lg:col-span-4">
+                <label class="block text-[11px] font-semibold text-stone-500 mb-1">Filter Indexed Books</label>
+                <input
+                  type="text"
+                  value="${escapeHtml(browseState.query)}"
+                  placeholder="Title, author, genre, or ISBN..."
+                  oninput="updateBrowseFilter('query', this.value)"
+                  class="w-full text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+                />
+              </div>
+
+              <!-- Verification Status -->
+              <div class="lg:col-span-3">
+                <label class="block text-[11px] font-semibold text-stone-500 mb-1">Verification Status</label>
+                <select
+                  onchange="updateBrowseFilter('statusFilter', this.value)"
+                  class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400 cursor-pointer"
+                >
+                  <option value="all" ${browseState.statusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
+                  <option value="verified" ${browseState.statusFilter === 'verified' ? 'selected' : ''}>Reader-Verified Only</option>
+                  <option value="ai-preview" ${browseState.statusFilter === 'ai-preview' ? 'selected' : ''}>AI Preview Only</option>
+                  <option value="unrated" ${browseState.statusFilter === 'unrated' ? 'selected' : ''}>Unrated Only</option>
+                </select>
+              </div>
+
+              <!-- Genre Filter -->
+              <div class="lg:col-span-2">
+                <label class="block text-[11px] font-semibold text-stone-500 mb-1">Genre</label>
+                <select
+                  onchange="updateBrowseFilter('genreFilter', this.value)"
+                  class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400 cursor-pointer"
+                >
+                  <option value="all" ${browseState.genreFilter === 'all' ? 'selected' : ''}>All Genres</option>
+                  ${distinctGenres.map(g => `<option value="${escapeHtml(g)}" ${browseState.genreFilter === g ? 'selected' : ''}>${escapeHtml(g)} (${genreCounts[g]})</option>`).join('')}
+                </select>
+              </div>
+
+              <!-- Sort By Dropdown -->
+              <div class="lg:col-span-3">
+                <label class="block text-[11px] font-semibold text-stone-500 mb-1">Sort By</label>
+                <select
+                  onchange="updateBrowseFilter('sortBy', this.value)"
+                  class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400 cursor-pointer"
+                >
+                  <option value="recent" ${browseState.sortBy === 'recent' ? 'selected' : ''}>Recently Added / Updated</option>
+                  <option value="contributors-desc" ${browseState.sortBy === 'contributors-desc' ? 'selected' : ''}>Most Reader Ratings</option>
+                  <option value="title-asc" ${browseState.sortBy === 'title-asc' ? 'selected' : ''}>Title (A → Z)</option>
+                  <option value="title-desc" ${browseState.sortBy === 'title-desc' ? 'selected' : ''}>Title (Z → A)</option>
+                  <option value="author-asc" ${browseState.sortBy === 'author-asc' ? 'selected' : ''}>Author (A → Z)</option>
+                  <option value="year-desc" ${browseState.sortBy === 'year-desc' ? 'selected' : ''}>Publication Date (Newest)</option>
+                  <option value="year-asc" ${browseState.sortBy === 'year-asc' ? 'selected' : ''}>Publication Date (Oldest)</option>
+                  <option value="genre-asc" ${browseState.sortBy === 'genre-asc' ? 'selected' : ''}>Genre (A → Z)</option>
+                  <option value="violence-asc" ${browseState.sortBy === 'violence-asc' ? 'selected' : ''}>Violence (Lowest → Highest)</option>
+                  <option value="violence-desc" ${browseState.sortBy === 'violence-desc' ? 'selected' : ''}>Violence (Highest → Lowest)</option>
+                  <option value="sex-asc" ${browseState.sortBy === 'sex-asc' ? 'selected' : ''}>Sex &amp; Nudity (Lowest → Highest)</option>
+                  <option value="sex-desc" ${browseState.sortBy === 'sex-desc' ? 'selected' : ''}>Sex &amp; Nudity (Highest → Lowest)</option>
+                  <option value="profanity-asc" ${browseState.sortBy === 'profanity-asc' ? 'selected' : ''}>Profanity (Lowest → Highest)</option>
+                  <option value="profanity-desc" ${browseState.sortBy === 'profanity-desc' ? 'selected' : ''}>Profanity (Highest → Lowest)</option>
+                  <option value="substances-asc" ${browseState.sortBy === 'substances-asc' ? 'selected' : ''}>Substances (Lowest → Highest)</option>
+                  <option value="substances-desc" ${browseState.sortBy === 'substances-desc' ? 'selected' : ''}>Substances (Highest → Lowest)</option>
+                  <option value="intense-asc" ${browseState.sortBy === 'intense-asc' ? 'selected' : ''}>Intense Scenes (Lowest → Highest)</option>
+                  <option value="intense-desc" ${browseState.sortBy === 'intense-desc' ? 'selected' : ''}>Intense Scenes (Highest → Lowest)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 5 Category Ceiling Filters -->
+            <div class="pt-2.5 border-t border-stone-200/80 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold text-stone-600">Maximum Content Severity Allowed (per category):</span>
+                ${hasActiveFilters ? `
+                  <button type="button" onclick="resetBrowseFilters()" class="text-[11px] font-semibold text-rose-700 hover:text-rose-900 underline cursor-pointer">
+                    Reset filters
+                  </button>
+                ` : ''}
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                ${CATEGORIES.map(cat => {
+                  const curVal = browseState.maxSeverity[cat.id] || 'any';
+                  return `
+                    <div class="bg-white border ${curVal !== 'any' ? 'border-stone-900' : 'border-stone-200'} rounded-lg px-2.5 py-1.5">
+                      <label class="block text-[10px] font-semibold text-stone-500 truncate">${escapeHtml(shortCatLabels[cat.id])}</label>
+                      <select
+                        onchange="updateBrowseCategoryMax('${escapeHtml(cat.id)}', this.value)"
+                        class="w-full text-xs font-medium text-stone-900 bg-transparent focus:outline-none cursor-pointer mt-0.5"
+                      >
+                        <option value="any" ${curVal === 'any' ? 'selected' : ''}>Any level</option>
+                        <option value="None" ${curVal === 'None' ? 'selected' : ''}>None only</option>
+                        <option value="Mild" ${curVal === 'Mild' ? 'selected' : ''}>Up to Mild</option>
+                        <option value="Moderate" ${curVal === 'Moderate' ? 'selected' : ''}>Up to Moderate</option>
+                        <option value="Severe" ${curVal === 'Severe' ? 'selected' : ''}>Up to Severe</option>
+                      </select>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Sortable Table -->
+          <div class="border border-stone-200 rounded-xl overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="hidden md:table-header-group bg-stone-50 border-b border-stone-200 text-[11px] font-semibold text-stone-600 select-none">
+                <tr>
+                  <th onclick="toggleBrowseSortColumn('title')" class="px-3.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Title${sortArrow('title')}</th>
+                  <th onclick="toggleBrowseSortColumn('author')" class="px-3 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Author${sortArrow('author')}</th>
+                  <th onclick="toggleBrowseSortColumn('year')" class="px-2.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Date${sortArrow('year')}</th>
+                  <th onclick="toggleBrowseSortColumn('genre')" class="px-2.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Genre${sortArrow('genre')}</th>
+                  <th onclick="toggleBrowseSortColumn('violence')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Violence${sortArrow('violence')}</th>
+                  <th onclick="toggleBrowseSortColumn('sex')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Sex &amp; Nudity${sortArrow('sex')}</th>
+                  <th onclick="toggleBrowseSortColumn('profanity')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Profanity${sortArrow('profanity')}</th>
+                  <th onclick="toggleBrowseSortColumn('substances')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Substances${sortArrow('substances')}</th>
+                  <th onclick="toggleBrowseSortColumn('intense')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Intense${sortArrow('intense')}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100 bg-white">
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination Footer Bar -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 text-xs text-stone-600">
+            <div class="flex items-center gap-3">
+              <span>
+                Showing <strong>${totalMatching === 0 ? 0 : startIdx + 1}–${endIdx}</strong> of <strong>${totalMatching}</strong>
+              </span>
+              <label class="inline-flex items-center gap-1.5 text-stone-500">
+                <span>Per page:</span>
+                <select
+                  onchange="updateBrowseFilter('pageSize', Number(this.value))"
+                  class="bg-white border border-stone-200 rounded-md px-2 py-1 text-xs text-stone-800 cursor-pointer"
+                >
+                  <option value="10" ${pageSize === 10 ? 'selected' : ''}>10</option>
+                  <option value="15" ${pageSize === 15 ? 'selected' : ''}>15</option>
+                  <option value="25" ${pageSize === 25 ? 'selected' : ''}>25</option>
+                  <option value="50" ${pageSize === 50 ? 'selected' : ''}>50</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                onclick="setBrowsePage(${browseState.page - 1})"
+                ${browseState.page <= 1 ? 'disabled' : ''}
+                class="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none font-medium text-stone-800 cursor-pointer"
+              >
+                ← Prev
+              </button>
+              <span class="px-2.5 py-1 font-medium text-stone-700 tabular-nums">
+                Page ${browseState.page} of ${totalPages}
+              </span>
+              <button
+                type="button"
+                onclick="setBrowsePage(${browseState.page + 1})"
+                ${browseState.page >= totalPages ? 'disabled' : ''}
+                class="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none font-medium text-stone-800 cursor-pointer"
+              >
+                Next →
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderHome() {
       document.title = "Should I Read? — Reader-Verified Book Content Guide & AI Previews";
       const homeArea = document.getElementById('homeViewArea');
@@ -1496,16 +2033,29 @@
                 <div id="homeSearchDropdown" class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden z-40 max-h-96 overflow-y-auto text-left"></div>
               </div>
 
-              <button
-                type="button"
-                onclick="openScannerModal()"
-                class="inline-flex items-center justify-center gap-2 px-5 py-3 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-xl transition shrink-0 cursor-pointer"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8m3-8v8m4-8v8m3-8v8" />
-                </svg>
-                <span>Scan Barcode</span>
-              </button>
+              <div class="flex items-stretch gap-2 shrink-0">
+                <button
+                  type="button"
+                  onclick="openScannerModal()"
+                  class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-3 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-xl transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 8v8m3-8v8m4-8v8m3-8v8" />
+                  </svg>
+                  <span>Scan Barcode</span>
+                </button>
+                <button
+                  type="button"
+                  onclick="openBrowsePage()"
+                  class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-white hover:bg-stone-100 text-stone-900 border border-stone-200 text-xs font-semibold rounded-xl transition cursor-pointer"
+                  title="Browse, sort, and filter all indexed books"
+                >
+                  <svg class="w-4 h-4 text-stone-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+                  </svg>
+                  <span>Browse Index</span>
+                </button>
+              </div>
             </div>
 
             <!-- Adaptive Reading Suggestions -->
@@ -1561,7 +2111,12 @@
         <div class="space-y-3">
           <div class="flex items-center justify-between px-0.5">
             <h2 class="text-xs font-semibold text-stone-500">Recently Verified Titles</h2>
-            <span class="text-xs text-stone-400">${totalVotesLogged} reader ${totalVotesLogged === 1 ? 'contribution' : 'contributions'} logged</span>
+            <div class="flex items-center gap-3 text-xs">
+              <span class="text-stone-400 hidden sm:inline">${totalVotesLogged} reader ${totalVotesLogged === 1 ? 'contribution' : 'contributions'} logged</span>
+              <button type="button" onclick="openBrowsePage()" class="font-semibold text-stone-700 hover:text-stone-900 hover:underline cursor-pointer">
+                Browse all (${Object.keys(BOOKS).length}) →
+              </button>
+            </div>
           </div>
 
           ${verifiedBooks.length > 0 ? `
@@ -3852,6 +4407,11 @@
         }
       }
 
+      if (cleanPath === 'browse') {
+        openBrowsePage(true);
+        return;
+      }
+
       if (cleanPath === 'contributions') {
         openContributionsPage(true);
         return;
@@ -3881,6 +4441,8 @@
         selectBook(event.state.bookId, null, true);
       } else if (event.state?.view === 'static' && event.state.pageId) {
         openStaticPage(event.state.pageId, true);
+      } else if (event.state?.view === 'browse') {
+        openBrowsePage(true);
       } else if (event.state?.view === 'contributions') {
         openContributionsPage(true);
       } else {

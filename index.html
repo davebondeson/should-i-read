@@ -747,7 +747,7 @@
                 title: row.title,
                 author: row.author,
                 year: row.year || 'N/A',
-                isbn: row.isbn || row.id,
+                isbn: normalizeIsbn(row.isbn) || 'N/A',
                 genre: row.genre || 'General',
                 audience: row.audience || 'Adult',
                 pages: row.pages || null,
@@ -1260,7 +1260,7 @@
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '')
         .slice(0, 50);
-      const identifier = (book.isbn && book.isbn !== 'N/A') ? book.isbn : book.id;
+      const identifier = isValidIsbn(book.isbn) ? book.isbn : book.id;
       return `/book/${encodeURIComponent(identifier)}-${cleanTitle}`;
     }
 
@@ -1420,7 +1420,7 @@
             "@type": "Person",
             "name": book.author
           },
-          "isbn": book.isbn !== 'N/A' ? book.isbn : undefined,
+          "isbn": isValidIsbn(book.isbn) ? book.isbn : undefined,
           "description": book.description || undefined,
           "image": book.coverUrl !== 'N/A' ? book.coverUrl : undefined,
           "genre": book.genre
@@ -2329,7 +2329,7 @@
       const descriptionText = book.description || 'No publisher synopsis available for this edition.';
       const plainDescriptionLength = stripHtmlTags(descriptionText).length;
       const showReadMore = plainDescriptionLength > 210;
-      const searchQueryEncoded = encodeURIComponent(book.isbn || `${book.title} ${book.author}`);
+      const searchQueryEncoded = encodeURIComponent(isValidIsbn(book.isbn) ? book.isbn : `${book.title} ${book.author}`);
       const bookshopUrl = `https://bookshop.org/books?keywords=${searchQueryEncoded}`;
       const amazonUrl = `https://www.amazon.com/s?k=${searchQueryEncoded}&i=stripbooks`;
       const libraryUrl = `https://search.worldcat.org/search?q=${searchQueryEncoded}`;
@@ -2340,7 +2340,7 @@
           <div class="flex-1 min-w-0 space-y-3 w-full">
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">${statusBadgeHtml}<span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span></div>
+                <div class="flex flex-wrap items-center gap-2">${statusBadgeHtml}${isValidIsbn(book.isbn) ? `<span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>` : ''}</div>
                 <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">${escapeHtml(book.title)}</h1>
                 <p class="text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span><span class="text-stone-400 mx-1">·</span><span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)}</span></p>
               </div>
@@ -3003,13 +3003,34 @@
       showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');
     }
 
+    function isValidIsbn(val) {
+      if (!val || typeof val !== 'string') return false;
+      const clean = val.replace(/[-\s]/g, '').toUpperCase();
+      return /^(97(8|9))?\d{9}[\dX]$/.test(clean);
+    }
+
+    function normalizeIsbn(val) {
+      if (!val || typeof val !== 'string') return null;
+      const clean = val.replace(/[-\s]/g, '').toUpperCase();
+      return /^(97(8|9))?\d{9}[\dX]$/.test(clean) ? clean : null;
+    }
+
+    function extractValidIsbnFromList(candidates) {
+      if (!Array.isArray(candidates)) return null;
+      const valid = candidates.map(normalizeIsbn).filter(Boolean);
+      if (valid.length === 0) return null;
+      return valid.find(c => c.length === 13) || valid[0];
+    }
+
     function normalizeGoogleVolume(item) {
       const info = item.volumeInfo || {};
       const identifiers = info.industryIdentifiers || [];
       const isbnObj = identifiers.find(i => i.type === 'ISBN_13') || identifiers.find(i => i.type === 'ISBN_10');
-      const isbn = isbnObj ? isbnObj.identifier : item.id;
+      const isbn = normalizeIsbn(isbnObj?.identifier) || 'N/A';
       const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
-      const coverUrl = rawThumb ? rawThumb.replace('http://', 'https://').replace('&edge=curl', '') : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
+      const coverUrl = rawThumb
+        ? rawThumb.replace('http://', 'https://').replace('&edge=curl', '')
+        : (isbn !== 'N/A' ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
       const subjects = info.categories || [];
       return {
         id: 'gb-' + item.id,
@@ -3035,13 +3056,17 @@
       };
     }
 
-    function normalizeOpenLibraryDoc(doc) {
-      const isbn = Array.isArray(doc.isbn) && doc.isbn.length > 0 ? (doc.isbn.find(c => c.length === 13) || doc.isbn[0]) : (doc.key ? doc.key.replace('/works/', '') : 'N/A');
-      const coverUrl = doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`;
+    function normalizeOpenLibraryDoc(doc, queriedIsbn = null) {
+      const isbn = normalizeIsbn(queriedIsbn) || extractValidIsbnFromList(doc.isbn) || 'N/A';
+      const editionKey = doc.cover_edition_key || (Array.isArray(doc.edition_key) && doc.edition_key[0]) || null;
+      const coverUrl = doc.cover_i
+        ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`
+        : (isbn !== 'N/A' ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
       const subjects = Array.isArray(doc.subject) ? doc.subject.slice(0, 8) : [];
       return {
-        id: 'ol-' + (doc.key || isbn).replace(/[^a-zA-Z0-9_-]/g, ''),
+        id: 'ol-' + (doc.key || isbn || Math.random().toString(36).slice(2, 9)).replace(/[^a-zA-Z0-9_-]/g, ''),
         workKey: doc.key || null,
+        editionKey,
         title: doc.title || 'Untitled',
         author: Array.isArray(doc.author_name) ? doc.author_name.slice(0, 2).join(', ') : 'Unknown',
         year: doc.first_publish_year ? String(doc.first_publish_year) : 'N/A',
@@ -3068,7 +3093,10 @@
       const trimmed = query.trim();
       const digitsOnly = trimmed.replace(/[-\s]/g, '');
       const isIsbn = /^(97(8|9))?\d{9}(\d|X)$/i.test(digitsOnly);
-      const olUrl = isIsbn ? `https://openlibrary.org/search.json?isbn=${encodeURIComponent(digitsOnly)}&limit=${limit}` : `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=${limit}`;
+      const olFields = 'key,title,author_name,first_publish_year,isbn,cover_i,cover_edition_key,edition_key,subject';
+      const olUrl = isIsbn
+        ? `https://openlibrary.org/search.json?isbn=${encodeURIComponent(digitsOnly)}&fields=${olFields}&limit=${limit}`
+        : `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&fields=${olFields}&limit=${limit}`;
       const gbQuery = isIsbn ? `isbn:${digitsOnly}` : trimmed;
       const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(gbQuery)}&maxResults=${limit}`;
 
@@ -3078,19 +3106,33 @@
       ]);
 
       const combined = [];
-      const seenKeys = new Set();
+      const byTitleAuthor = new Map();
       if (olRes.status === 'fulfilled' && olRes.value?.docs) {
         olRes.value.docs.forEach(doc => {
-          const book = normalizeOpenLibraryDoc(doc);
+          const book = normalizeOpenLibraryDoc(doc, isIsbn ? digitsOnly : null);
           const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
-          if (!seenKeys.has(key)) { seenKeys.add(key); combined.push(book); }
+          if (!byTitleAuthor.has(key)) {
+            byTitleAuthor.set(key, book);
+            combined.push(book);
+          }
         });
       }
       if (gbRes.status === 'fulfilled' && gbRes.value?.items) {
         gbRes.value.items.forEach(item => {
           const book = normalizeGoogleVolume(item);
           const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
-          if (!seenKeys.has(key)) { seenKeys.add(key); combined.push(book); }
+          const existing = byTitleAuthor.get(key);
+          if (existing) {
+            if (!isValidIsbn(existing.isbn) && isValidIsbn(book.isbn)) {
+              existing.isbn = book.isbn;
+            }
+            if (!existing.description && book.description) {
+              existing.description = book.description;
+            }
+          } else {
+            byTitleAuthor.set(key, book);
+            combined.push(book);
+          }
         });
       }
       return combined.slice(0, limit);
@@ -3159,7 +3201,7 @@
         html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">Catalog Results</div>`;
         html += remoteMatches.map(b => `
           <button type="button" onclick="selectGoogleBookResult('${escapeHtml(b.id)}', '${escapeHtml(dropdownId)}')" class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 last:border-b-0 cursor-pointer">
-            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)} · ISBN ${escapeHtml(b.isbn)}</div></div></div>
+            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)}${isValidIsbn(b.isbn) ? ` · ISBN ${escapeHtml(b.isbn)}` : ''}</div></div></div>
             <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md">Open →</span>
           </button>
         `).join('');
@@ -3172,21 +3214,62 @@
     }
 
     async function enrichBookMetadata(book) {
-      if (!book || book.description || !book.workKey) return;
-      try {
-        const res = await fetch(`https://openlibrary.org${book.workKey}.json`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const desc = typeof data.description === 'string'
-          ? data.description
-          : (data.description && typeof data.description.value === 'string' ? data.description.value : '');
-        if (desc) {
-          book.description = desc;
-          if (currentView === 'book' && currentBookId === book.id) {
-            renderBook();
+      if (!book) return;
+      let changed = false;
+
+      if (book.workKey && !book.description) {
+        try {
+          const res = await fetch(`https://openlibrary.org${book.workKey}.json`);
+          if (res.ok) {
+            const data = await res.json();
+            const desc = typeof data.description === 'string'
+              ? data.description
+              : (data.description && typeof data.description.value === 'string' ? data.description.value : '');
+            if (desc) {
+              book.description = desc;
+              changed = true;
+            }
           }
+        } catch (e) {}
+      }
+
+      if (!isValidIsbn(book.isbn) && book.workKey) {
+        try {
+          if (book.editionKey) {
+            const edRes = await fetch(`https://openlibrary.org/books/${encodeURIComponent(book.editionKey)}.json`);
+            if (edRes.ok) {
+              const edData = await edRes.json();
+              const foundIsbn = extractValidIsbnFromList([...(edData.isbn_13 || []), ...(edData.isbn_10 || [])]);
+              if (foundIsbn) {
+                book.isbn = foundIsbn;
+                changed = true;
+              }
+            }
+          }
+          if (!isValidIsbn(book.isbn)) {
+            const edsRes = await fetch(`https://openlibrary.org${book.workKey}/editions.json?limit=15`);
+            if (edsRes.ok) {
+              const edsData = await edsRes.json();
+              const entries = Array.isArray(edsData.entries) ? edsData.entries : [];
+              const candidates = entries.flatMap(e => [...(e.isbn_13 || []), ...(e.isbn_10 || [])]);
+              const foundIsbn = extractValidIsbnFromList(candidates);
+              if (foundIsbn) {
+                book.isbn = foundIsbn;
+                changed = true;
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (changed && currentView === 'book' && currentBookId === book.id) {
+        renderBook();
+        updateSeoMetadata(book);
+        const newPath = getBookSlugPath(book);
+        if (window.location.pathname !== newPath) {
+          window.history.replaceState({ view: 'book', bookId: book.id }, '', newPath);
         }
-      } catch (e) {}
+      }
     }
 
     async function selectGoogleBookResult(bookId) {

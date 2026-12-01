@@ -2149,7 +2149,7 @@
         return;
       }
       const newId = rec.recommendedBookId || ('rec-book-' + rec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-      BOOKS[newId] = {
+      const candidate = {
         id: newId,
         title: rec.title,
         author: rec.author || 'Unknown',
@@ -2171,7 +2171,8 @@
           intense: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] }
         }
       };
-      selectBook(newId);
+      const book = findOrCreateBook(candidate);
+      selectBook(book.id);
     }
 
     function upvoteRecommendation(recId) {
@@ -3008,6 +3009,42 @@
       return authorStr.split(',')[0].trim();
     }
 
+    function findOrCreateBook(candidateBook) {
+      const normCandidateIsbn = normalizeIsbn(candidateBook.isbn);
+      const candTitleKey = normalizeTitleKey(candidateBook.title);
+      const candAuthorNorm = getAuthorPrimaryName(candidateBook.author).toLowerCase();
+
+      for (const existingBook of Object.values(BOOKS)) {
+        // Match by valid ISBN
+        if (normCandidateIsbn && normalizeIsbn(existingBook.isbn) === normCandidateIsbn) {
+          if ((!existingBook.description || existingBook.description === '') && candidateBook.description) {
+            existingBook.description = candidateBook.description;
+          }
+          if ((!existingBook.isbn || existingBook.isbn === 'N/A') && normCandidateIsbn) {
+            existingBook.isbn = normCandidateIsbn;
+          }
+          return existingBook;
+        }
+
+        // Match by Title + Author
+        const existTitleKey = normalizeTitleKey(existingBook.title);
+        const existAuthorNorm = getAuthorPrimaryName(existingBook.author).toLowerCase();
+        if (candTitleKey && existTitleKey === candTitleKey && candAuthorNorm && existAuthorNorm && (existAuthorNorm.includes(candAuthorNorm) || candAuthorNorm.includes(existAuthorNorm))) {
+          if ((!existingBook.description || existingBook.description === '') && candidateBook.description) {
+            existingBook.description = candidateBook.description;
+          }
+          if ((!existingBook.isbn || existingBook.isbn === 'N/A') && normCandidateIsbn) {
+            existingBook.isbn = normCandidateIsbn;
+          }
+          return existingBook;
+        }
+      }
+
+      BOOKS[candidateBook.id] = candidateBook;
+      return candidateBook;
+    }
+
+
     async function fetchAuthorCatalogWorks(authorName, limit = 8) {
       const cleanAuthor = getAuthorPrimaryName(authorName);
       if (!cleanAuthor) return [];
@@ -3667,9 +3704,9 @@
     }
 
     async function selectGoogleBookResult(bookId) {
-      const book = liveSearchResultsCache[bookId];
-      if (!book) return;
-      BOOKS[book.id] = book;
+      const candidate = liveSearchResultsCache[bookId];
+      if (!candidate) return;
+      const book = findOrCreateBook(candidate);
       selectBook(book.id);
       closeAllDropdowns();
       enrichBookMetadata(book);
@@ -3750,11 +3787,11 @@
       try {
         const results = await fetchCatalogResults(cleaned, 1);
         if (results && results.length > 0) {
-          const importedBook = results[0];
-          BOOKS[importedBook.id] = importedBook;
+          const candidate = results[0];
+          const book = findOrCreateBook(candidate);
           closeScannerModal();
-          selectBook(importedBook.id);
-          showToast(`Imported: ${importedBook.title}`);
+          selectBook(book.id);
+          showToast(`Imported: ${book.title}`);
         } else {
           showToast(`No book found for ISBN ${cleaned}`);
         }

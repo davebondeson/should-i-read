@@ -21,7 +21,7 @@
   <!-- Twitter Card Meta Tags -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" id="twitterTitle" content="Should I Read? — Book Content Guide" />
-  <meta name="twitter:description" content="Spoiler-free content ratings and comprehensive AI content previews." />
+  <meta name="twitter:description" id="twitterDescription" content="Spoiler-free content ratings and comprehensive AI content previews." />
 
   <!-- JSON-LD Structured Data (Schema.org for SEO) -->
   <script type="application/ld+json" id="jsonLdSchema">
@@ -974,12 +974,16 @@
                 }])
                 .select();
 
-              if (!recErr && Array.isArray(insertedRecs) && insertedRecs[0]) {
+              if (recErr) {
+                console.error('Supabase recommendation insert failed:', recErr);
+                showToast(`DB Error (recommendations): ${recErr.message}`);
+              } else if (Array.isArray(insertedRecs) && insertedRecs[0]) {
                 const match = (book.recommendations || []).find(r => r.id === recommendationObj.id);
                 if (match) match.id = insertedRecs[0].id;
               }
             } catch (recSyncErr) {
-              console.warn('book_recommendations table sync skipped:', recSyncErr);
+              console.error('book_recommendations table sync error:', recSyncErr);
+              showToast(`DB Error (recommendations): ${recSyncErr.message}`);
             }
           }
 
@@ -2099,7 +2103,6 @@
     function renderSeriesNotesSection(book) {
       let seriesArea = document.getElementById('bookSeriesNotesArea');
       if (!seriesArea) {
-        // Create it dynamically if not present
         const recArea = document.getElementById('bookRecommendationsArea');
         if (!recArea) return;
         seriesArea = document.createElement('div');
@@ -2129,7 +2132,7 @@
             ${notes.map(note => `
               <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
-                  ${note.spoiler ? `<span class="text-[10px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Series Spoiler</span>` : `<span></span>`}
+                  ${note.spoiler ? `<div class="flex items-center gap-2"><span class="text-[11px] font-semibold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded">Series Spoiler</span><button type="button" onclick="toggleSeriesSpoiler('${escapeHtml(note.id)}')" class="text-xs text-stone-600 underline cursor-pointer">Reveal</button></div>` : `<span></span>`}
                   <button
                     type="button"
                     onclick="upvoteSeriesNote('${escapeHtml(note.id)}')"
@@ -2139,12 +2142,20 @@
                     <span class="tabular-nums">${note.votes || 1}</span>
                   </button>
                 </div>
-                <div class="rich-text-render text-xs sm:text-sm text-stone-700 leading-relaxed">${sanitizeRichHtml(note.text)}</div>
+                <div id="series-note-text-${escapeHtml(note.id)}" class="rich-text-render text-xs sm:text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">${sanitizeRichHtml(note.text)}</div>
               </div>
             `).join('')}
           </div>
         </div>
       `;
+    }
+
+    function toggleSeriesSpoiler(noteId) {
+      const el = document.getElementById(`series-note-text-${noteId}`);
+      if (!el) return;
+      const isBlurred = el.classList.contains('spoiler-blur');
+      el.classList.toggle('spoiler-blur', !isBlurred);
+      el.classList.toggle('spoiler-revealed', isBlurred);
     }
 
     function renderRecommendationsSection(book) {

@@ -2855,14 +2855,16 @@
     function closeRateModal() { document.getElementById('rateModal').classList.add('hidden'); }
 
     function toggleModalCategoryNote(catId) {
+      flushOpenModalCategoryNotesFromDom();
       const current = modalDraftNotes[catId] || { open: false, text: '', spoiler: false };
       modalDraftNotes[catId] = { ...current, open: !current.open };
-      renderModalCategories();
+      updateModalCategoryUI(catId);
     }
 
     function updateModalCategoryNoteText(catId, value) {
       if (!modalDraftNotes[catId]) modalDraftNotes[catId] = { open: true, text: '', spoiler: false };
       modalDraftNotes[catId].text = sanitizeRichHtml(value);
+      updateModalNoteButtonState(catId);
     }
 
     function toggleModalCategoryNoteSpoiler(catId, checked) {
@@ -2874,7 +2876,14 @@
       CATEGORIES.forEach(cat => {
         const ed = document.getElementById(`trix-note-editor-${cat.id}`);
         const inp = document.getElementById(`trix-note-input-${cat.id}`);
-        const liveVal = ed ? ed.value : (inp ? inp.value : null);
+        let liveVal = null;
+        if (ed && ed.editor) {
+          liveVal = ed.value || ed.innerHTML || '';
+        } else if (ed && typeof ed.value === 'string') {
+          liveVal = ed.value;
+        } else if (inp && typeof inp.value === 'string') {
+          liveVal = inp.value;
+        }
         if (liveVal !== null) {
           if (!modalDraftNotes[cat.id]) modalDraftNotes[cat.id] = { open: true, text: '', spoiler: false };
           modalDraftNotes[cat.id].text = sanitizeRichHtml(liveVal);
@@ -2882,8 +2891,53 @@
       });
     }
 
+    function updateModalNoteButtonState(catId) {
+      const btn = document.getElementById(`modal-note-toggle-${catId}`);
+      if (!btn) return;
+      const noteState = modalDraftNotes[catId] || { open: false, text: '', spoiler: false };
+      const hasNoteContent = stripHtmlTags(noteState.text).length > 0;
+      btn.textContent = noteState.open ? '− Hide note' : (hasNoteContent ? '✎ Edit note' : '+ Add note');
+      btn.className = `text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${
+        noteState.open || hasNoteContent
+          ? 'border-stone-400 bg-stone-200 text-stone-900'
+          : 'border-stone-200 bg-white text-stone-600'
+      }`;
+    }
+
+    function updateModalCategoryUI(catId) {
+      const selected = modalDraftVotes[catId];
+      SEVERITY_ORDER.forEach(lvl => {
+        const btn = document.getElementById(`modal-sev-btn-${catId}-${lvl}`);
+        if (!btn) return;
+        const isSelected = selected === lvl;
+        btn.className = `py-1.5 text-xs rounded-md border transition cursor-pointer ${
+          isSelected
+            ? 'bg-stone-900 text-white border-stone-900 font-semibold'
+            : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+        }`;
+      });
+
+      const noteState = modalDraftNotes[catId] || { open: false, text: '', spoiler: false };
+      const noteWrap = document.getElementById(`modal-note-wrap-${catId}`);
+      if (noteWrap) {
+        noteWrap.classList.toggle('hidden', !noteState.open);
+        if (noteState.open) {
+          const ed = document.getElementById(`trix-note-editor-${catId}`);
+          const inp = document.getElementById(`trix-note-input-${catId}`);
+          const sanitized = sanitizeRichHtml(noteState.text || '');
+          if (inp) inp.value = sanitized;
+          if (ed && ed.editor) {
+            const currentEdHtml = sanitizeRichHtml(ed.value || '');
+            if (currentEdHtml !== sanitized) {
+              ed.editor.loadHTML(sanitized);
+            }
+          }
+        }
+      }
+      updateModalNoteButtonState(catId);
+    }
+
     function renderModalCategories() {
-      flushOpenModalCategoryNotesFromDom();
       const container = document.getElementById('modalCategoryPickers');
       container.innerHTML = CATEGORIES.map(cat => {
         const selected = modalDraftVotes[cat.id];
@@ -2891,33 +2945,30 @@
         const hasNoteContent = stripHtmlTags(noteState.text).length > 0;
         const buttons = SEVERITY_ORDER.map(lvl => {
           const isSelected = selected === lvl;
-          return `<button type="button" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="py-1.5 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
+          return `<button id="modal-sev-btn-${escapeHtml(cat.id)}-${lvl}" type="button" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="py-1.5 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
         }).join('');
 
         return `
           <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold text-stone-900">${escapeHtml(cat.title)}</span>
-              <button type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${noteState.open || hasNoteContent ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide note' : '+ Add note'}</button>
+              <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${noteState.open || hasNoteContent ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide note' : (hasNoteContent ? '✎ Edit note' : '+ Add note')}</button>
             </div>
             <div class="grid grid-cols-4 gap-1.5">${buttons}</div>
-            ${noteState.open ? `
-              <div class="pt-1.5 space-y-2">
-                <input id="trix-note-input-${escapeHtml(cat.id)}" type="hidden" value="${escapeHtml(noteState.text)}">
-                <trix-editor
-                  id="trix-note-editor-${escapeHtml(cat.id)}"
-                  input="trix-note-input-${escapeHtml(cat.id)}"
-                  data-cat-id="${escapeHtml(cat.id)}"
-                  placeholder="Optional context (bold, italics, lists supported)..."
-                ></trix-editor>
-                <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
-              </div>
-            ` : ''}
+            <div id="modal-note-wrap-${escapeHtml(cat.id)}" class="${noteState.open ? '' : 'hidden'} pt-1.5 space-y-2">
+              <input id="trix-note-input-${escapeHtml(cat.id)}" type="hidden" value="${escapeHtml(noteState.text)}">
+              <trix-editor
+                id="trix-note-editor-${escapeHtml(cat.id)}"
+                input="trix-note-input-${escapeHtml(cat.id)}"
+                data-cat-id="${escapeHtml(cat.id)}"
+                placeholder="Optional context (bold, italics, lists supported)..."
+              ></trix-editor>
+              <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input id="modal-note-spoiler-${escapeHtml(cat.id)}" type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
+            </div>
           </div>
         `;
       }).join('');
 
-      // Bind trix-change listeners and hydrate open Trix editors once initialized
       CATEGORIES.forEach(cat => {
         const noteState = modalDraftNotes[cat.id];
         const ed = document.getElementById(`trix-note-editor-${cat.id}`);
@@ -2925,7 +2976,7 @@
         ed.addEventListener('trix-change', () => {
           updateModalCategoryNoteText(cat.id, ed.value);
         });
-        if (noteState && noteState.open && noteState.text) {
+        if (noteState && noteState.text) {
           const sanitized = sanitizeRichHtml(noteState.text);
           if (ed.editor) {
             ed.editor.loadHTML(sanitized);
@@ -2941,7 +2992,7 @@
     function selectModalSeverity(catId, level) {
       if (modalDraftVotes[catId] === level) delete modalDraftVotes[catId];
       else modalDraftVotes[catId] = level;
-      renderModalCategories();
+      updateModalCategoryUI(catId);
     }
 
     function normalizeTitleKey(title) {

@@ -728,11 +728,10 @@
         try {
           await this.ensureSession();
 
-          const [booksRes, votesRes, notesRes, recsRes] = await Promise.all([
+          const [booksRes, votesRes, notesRes] = await Promise.all([
             supabaseClient.from('books').select('*'),
             supabaseClient.from('category_votes').select('*'),
-            supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false }),
-            supabaseClient.from('book_recommendations').select('*').order('upvotes', { ascending: false })
+            supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false })
           ]);
 
           if (booksRes.error) {
@@ -758,7 +757,7 @@
                 status: row.status || 'unrated',
                 contributorCount: row.contributor_count || 0,
                 seriesNotes: Array.isArray(row.series_notes) ? row.series_notes : [],
-                recommendations: [],
+                recommendations: Array.isArray(row.recommendations) ? row.recommendations : [],
                 ratings: {
                   violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
                   sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
@@ -777,7 +776,9 @@
               } else if (!Array.isArray(BOOKS[row.id].seriesNotes)) {
                 BOOKS[row.id].seriesNotes = [];
               }
-              if (!Array.isArray(BOOKS[row.id].recommendations)) {
+              if (Array.isArray(row.recommendations)) {
+                BOOKS[row.id].recommendations = row.recommendations;
+              } else if (!Array.isArray(BOOKS[row.id].recommendations)) {
                 BOOKS[row.id].recommendations = [];
               }
             }
@@ -835,28 +836,7 @@
             });
           }
 
-          // Merge user-suggested book recommendations from Supabase
-          if (!recsRes.error && Array.isArray(recsRes.data)) {
-            recsRes.data.forEach(rec => {
-              const book = BOOKS[rec.book_id];
-              if (!book) return;
-              if (!Array.isArray(book.recommendations)) book.recommendations = [];
-              const exists = book.recommendations.some(existing => existing.id === rec.id);
-              if (!exists) {
-                book.recommendations.push({
-                  id: rec.id,
-                  recommendedBookId: rec.recommended_book_id || null,
-                  title: rec.recommended_title,
-                  author: rec.recommended_author || 'Unknown',
-                  coverUrl: rec.recommended_cover_url || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
-                  reason: rec.reason || '',
-                  votes: rec.upvotes || 1,
-                  upvoted: false,
-                  isUserRec: Boolean(currentSupabaseUserId && rec.user_id === currentSupabaseUserId)
-                });
-              }
-            });
-          }
+
 
           if (!isVerifiedUser) {
             const dbRatedCount = Object.keys(userSubmittedRatings).length;
@@ -900,6 +880,17 @@
                   text: sanitizeRichHtml(n.text),
                   spoiler: Boolean(n.spoiler),
                   votes: n.votes || 1
+                }))
+              : [],
+            recommendations: Array.isArray(book.recommendations)
+              ? book.recommendations.map(r => ({
+                  id: r.id,
+                  recommendedBookId: r.recommendedBookId || null,
+                  title: r.title,
+                  author: r.author || 'Unknown',
+                  coverUrl: r.coverUrl || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
+                  reason: r.reason || '',
+                  votes: r.votes || 1
                 }))
               : [],
             status: 'verified',
@@ -958,34 +949,7 @@
             }
           }
 
-          if (recommendationObj && recommendationObj.title) {
-            try {
-              const { data: insertedRecs, error: recErr } = await supabaseClient
-                .from('book_recommendations')
-                .insert([{
-                  book_id: book.id,
-                  user_id: user.id,
-                  recommended_book_id: recommendationObj.recommendedBookId || null,
-                  recommended_title: recommendationObj.title,
-                  recommended_author: recommendationObj.author || 'Unknown',
-                  recommended_cover_url: recommendationObj.coverUrl || null,
-                  reason: recommendationObj.reason || '',
-                  upvotes: 1
-                }])
-                .select();
 
-              if (recErr) {
-                console.error('Supabase recommendation insert failed:', recErr);
-                showToast(`DB Error (recommendations): ${recErr.message}`);
-              } else if (Array.isArray(insertedRecs) && insertedRecs[0]) {
-                const match = (book.recommendations || []).find(r => r.id === recommendationObj.id);
-                if (match) match.id = insertedRecs[0].id;
-              }
-            } catch (recSyncErr) {
-              console.error('book_recommendations table sync error:', recSyncErr);
-              showToast(`DB Error (recommendations): ${recSyncErr.message}`);
-            }
-          }
 
           return { ok: true };
         } catch (err) {
@@ -1014,10 +978,21 @@
         } catch (e) {}
       },
 
-      async updateRecommendationUpvote(recId, newVotes) {
-        if (!supabaseClient || !String(recId).includes('-')) return;
+      async updateRecommendationUpvote(book) {
+        if (!supabaseClient || !book) return;
         try {
-          await supabaseClient.from('book_recommendations').update({ upvotes: newVotes }).eq('id', recId);
+          const serialized = Array.isArray(book.recommendations)
+            ? book.recommendations.map(r => ({
+                id: r.id,
+                recommendedBookId: r.recommendedBookId || null,
+                title: r.title,
+                author: r.author || 'Unknown',
+                coverUrl: r.coverUrl || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
+                reason: r.reason || '',
+                votes: r.votes || 1
+              }))
+            : [];
+          await supabaseClient.from('books').update({ recommendations: serialized }).eq('id', book.id);
         } catch (e) {}
       },
 
@@ -2094,7 +2069,7 @@
       if (!rec) return;
       rec.upvoted = !rec.upvoted;
       rec.votes = (rec.votes || 1) + (rec.upvoted ? 1 : -1);
-      db.updateRecommendationUpvote(recId, rec.votes);
+      db.updateRecommendationUpvote(book);
       renderSeriesNotesSection(book);
       renderRecommendationsSection(book);
       renderSeriesNotesSection(book);

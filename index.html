@@ -207,6 +207,9 @@
 
     <!-- Book Detail View Container -->
     <div id="bookViewArea" class="hidden space-y-5">
+      <!-- Post-Rating Author Queue Banner (Rapid-fire content triage for same author) -->
+      <section id="authorQueueArea" class="hidden"></section>
+
       <!-- Book Metadata & Consensus Header Card -->
       <section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-2xs"></section>
 
@@ -1051,6 +1054,8 @@
     let modalDraftVotes = {};
     let modalDraftNotes = {};
     let modalSuggestedBook = null;
+    let activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+    let authorQueueCache = {};
     let modalIsPartOfSeries = false;
     let modalSeriesNoteText = '';
     let modalSeriesNoteSpoiler = false;
@@ -1368,12 +1373,15 @@
       }
     }
 
-    function selectBook(id, focusCategoryId = null, skipPushState = false) {
+    function selectBook(id, focusCategoryId = null, skipPushState = false, preserveAuthorQueue = false) {
       if (!BOOKS[id]) return;
       currentView = 'book';
       currentBookId = id;
       synopsisExpanded = false;
       editingBookSynopsis = false;
+      if (!preserveAuthorQueue) {
+        activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+      }
       recordBookVisit(id);
 
       if (!skipPushState) {
@@ -2525,6 +2533,7 @@
       contentArea.innerHTML = categoryCardsHtml;
       renderSeriesNotesSection(book);
       renderRecommendationsSection(book);
+      renderAuthorQueueBanner();
     }
 
     function toggleSpoiler(noteId) {
@@ -2914,6 +2923,285 @@
       renderModalCategories();
     }
 
+    function normalizeTitleKey(title) {
+      return (title || '')
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    }
+
+    function getAuthorPrimaryName(authorStr) {
+      if (!authorStr || authorStr === 'Unknown') return '';
+      return authorStr.split(',')[0].trim();
+    }
+
+    async function fetchAuthorCatalogWorks(authorName, limit = 8) {
+      const cleanAuthor = getAuthorPrimaryName(authorName);
+      if (!cleanAuthor) return [];
+      const cacheKey = cleanAuthor.toLowerCase();
+      if (authorQueueCache[cacheKey]) {
+        return authorQueueCache[cacheKey];
+      }
+
+      const olFields = 'key,title,author_name,first_publish_year,isbn,cover_i,cover_edition_key,edition_key,subject';
+      const olUrl = `https://openlibrary.org/search.json?author=${encodeURIComponent(cleanAuthor)}&fields=${olFields}&limit=${limit}`;
+      const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=inauthor:${encodeURIComponent('"' + cleanAuthor + '"')}&maxResults=${limit}`;
+
+      const [olRes, gbRes] = await Promise.allSettled([
+        fetch(olUrl).then(r => (r.ok ? r.json() : null)),
+        fetch(gbUrl).then(r => (r.ok ? r.json() : null))
+      ]);
+
+      const results = [];
+      const seenTitles = new Set();
+
+      if (olRes.status === 'fulfilled' && olRes.value?.docs) {
+        olRes.value.docs.forEach(doc => {
+          const book = normalizeOpenLibraryDoc(doc, null);
+          const tKey = normalizeTitleKey(book.title);
+          if (tKey && !seenTitles.has(tKey)) {
+            seenTitles.add(tKey);
+            results.push(book);
+          }
+        });
+      }
+
+      if (gbRes.status === 'fulfilled' && gbRes.value?.items) {
+        gbRes.value.items.forEach(item => {
+          const book = normalizeGoogleVolume(item);
+          const tKey = normalizeTitleKey(book.title);
+          if (tKey && !seenTitles.has(tKey)) {
+            seenTitles.add(tKey);
+            results.push(book);
+          }
+        });
+      }
+
+      authorQueueCache[cacheKey] = results;
+      return results;
+    }
+
+    function buildRankedAuthorQueue(authorName, excludeBookId) {
+      const primaryAuthor = getAuthorPrimaryName(authorName).toLowerCase();
+      if (!primaryAuthor) return [];
+
+      const excludedTitleKey = BOOKS[excludeBookId] ? normalizeTitleKey(BOOKS[excludeBookId].title) : '';
+      const ratedTitleKeys = new Set(
+        Object.keys(userSubmittedRatings)
+          .map(id => BOOKS[id] ? normalizeTitleKey(BOOKS[id].title) : '')
+          .filter(Boolean)
+      );
+      if (excludedTitleKey) ratedTitleKeys.add(excludedTitleKey);
+
+      const candidates = [];
+      const seenTitles = new Set();
+
+      // Pool A: Books already in local BOOKS / Supabase index by this author
+      Object.values(BOOKS).forEach(b => {
+        if (b.id === excludeBookId) return;
+        const bAuthor = getAuthorPrimaryName(b.author).toLowerCase();
+        if (!bAuthor || (!bAuthor.includes(primaryAuthor) && !primaryAuthor.includes(bAuthor))) return;
+
+        const tKey = normalizeTitleKey(b.title);
+        if (!tKey || seenTitles.has(tKey) || ratedTitleKeys.has(tKey)) return;
+        seenTitles.add(tKey);
+
+        let priorityScore = 100;
+        let statusTag = 'Unrated';
+        let statusClass: 'bg-stone-100 text-stone-700 border-stone-200';
+
+        if (b.status === 'unrated') {
+          priorityScore = 10;
+          statusTag = 'Unrated';
+          statusClass: 'bg-stone-100 text-stone-700 border-stone-200';
+        } else if (b.status === 'ai-preview') {
+          priorityScore = 20;
+          statusTag = 'AI preview only';
+          statusClass = 'bg-amber-50 text-amber-900 border-amber-200';
+        } else if (b.status === 'verified') {
+          const count = b.contributorCount || 1;
+          priorityScore = 30 + count;
+          statusTag = count === 1 ? 'Needs more votes (1 rating)' : `Strengthen consensus (${count} ratings)`;
+          statusClass = 'bg-emerald-50 text-emerald-900 border-emerald-200';
+        }
+
+        candidates.push({
+          book: b,
+          isStub: false,
+          priorityScore,
+          statusTag,
+          statusClass
+        });
+      });
+
+      // Pool B: Cached catalog results for this author not yet in BOOKS
+      const remoteList = authorQueueCache[primaryAuthor] || [];
+      remoteList.forEach((remoteBook, idx) => {
+        const tKey = normalizeTitleKey(remoteBook.title);
+        if (!tKey || seenTitles.has(tKey) || ratedTitleKeys.has(tKey)) return;
+        seenTitles.add(tKey);
+
+        candidates.push({
+          book: remoteBook,
+          isStub: true,
+          priorityScore: 25 + idx,
+          statusTag: 'Not yet rated',
+          statusClass: 'bg-stone-100 text-stone-700 border-stone-200'
+        });
+      });
+
+      return candidates
+        .sort((a, b) => a.priorityScore - b.priorityScore)
+        .slice(0, 3);
+    }
+
+    async function triggerAuthorQueueAfterRating(ratedBook) {
+      const primaryAuthor = getAuthorPrimaryName(ratedBook?.author);
+      if (!primaryAuthor) {
+        activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+        renderAuthorQueueBanner();
+        return;
+      }
+
+      // Immediately render any local matches while fetching remote works in background
+      const initialItems = buildRankedAuthorQueue(ratedBook.author, ratedBook.id);
+      activeAuthorQueue = {
+        author: primaryAuthor,
+        items: initialItems,
+        loading: true,
+        dismissible: true
+      };
+      renderAuthorQueueBanner();
+
+      try {
+        await fetchAuthorCatalogWorks(ratedBook.author, 8);
+        const mergedItems = buildRankedAuthorQueue(ratedBook.author, ratedBook.id);
+        activeAuthorQueue = {
+          author: primaryAuthor,
+          items: mergedItems,
+          loading: false,
+          dismissible: true
+        };
+        renderAuthorQueueBanner();
+      } catch (e) {
+        activeAuthorQueue.loading = false;
+        renderAuthorQueueBanner();
+      }
+    }
+
+    function dismissAuthorQueue() {
+      activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+      renderAuthorQueueBanner();
+    }
+
+    function openAuthorQueueBook(itemIndex) {
+      const item = activeAuthorQueue.items?.[itemIndex];
+      if (!item || !item.book) return;
+      if (!BOOKS[item.book.id]) {
+        BOOKS[item.book.id] = item.book;
+      }
+      selectBook(item.book.id, null, false, true);
+      enrichBookMetadata(BOOKS[item.book.id]);
+    }
+
+    function quickRateFromAuthorQueue(itemIndex) {
+      const item = activeAuthorQueue.items?.[itemIndex];
+      if (!item || !item.book) return;
+
+      const targetBook = item.book;
+      if (!BOOKS[targetBook.id]) {
+        BOOKS[targetBook.id] = targetBook;
+      }
+
+      // Keep the remaining items in the queue visible so user sees continuity
+      selectBook(targetBook.id, null, false, true);
+      enrichBookMetadata(BOOKS[targetBook.id]);
+      setTimeout(() => {
+        openRateModal();
+      }, 60);
+    }
+
+    function renderAuthorQueueBanner() {
+      const area = document.getElementById('authorQueueArea');
+      if (!area) return;
+
+      if (!activeAuthorQueue.author || (!activeAuthorQueue.loading && (!activeAuthorQueue.items || activeAuthorQueue.items.length === 0))) {
+        area.classList.add('hidden');
+        area.innerHTML = '';
+        return;
+      }
+
+      area.classList.remove('hidden');
+
+      const itemsHtml = activeAuthorQueue.items.length > 0
+        ? `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+            ${activeAuthorQueue.items.map((item, idx) => `
+              <div class="p-3 rounded-xl bg-white border border-stone-200 hover:border-stone-400 transition flex flex-col justify-between gap-2.5">
+                <div class="flex items-start gap-2.5 min-w-0">
+                  <img
+                    src="${escapeHtml(item.book.coverUrl)}"
+                    alt="${escapeHtml(item.book.title)} cover"
+                    class="w-10 h-15 object-cover rounded border border-stone-200 bg-stone-100 shrink-0"
+                    onerror="this.src='https://placehold.co/80x120/e7e5e4/57534e?text=Book'"
+                  />
+                  <div class="min-w-0 space-y-1">
+                    <button
+                      type="button"
+                      onclick="openAuthorQueueBook(${idx})"
+                      class="text-xs font-bold text-stone-900 hover:underline text-left line-clamp-2 leading-snug cursor-pointer"
+                    >
+                      ${escapeHtml(item.book.title)}
+                    </button>
+                    <div>
+                      <span class="inline-block text-[10px] font-medium px-2 py-0.5 rounded-full border ${item.statusClass}">
+                        ${escapeHtml(item.statusTag)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="quickRateFromAuthorQueue(${idx})"
+                  class="w-full py-1.5 px-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
+                >
+                  + Rate Content
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `
+        : `<div class="text-xs text-stone-500 py-1">Checking other titles by ${escapeHtml(activeAuthorQueue.author)}...</div>`;
+
+      area.innerHTML = `
+        <div class="bg-stone-100/90 border border-stone-300/90 rounded-xl p-4 sm:p-5 space-y-3 shadow-2xs">
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-0.5">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  ✓ Rating logged
+                </span>
+                <span class="text-xs font-bold text-stone-900">Have you also read these by ${escapeHtml(activeAuthorQueue.author)}?</span>
+              </div>
+              <p class="text-xs text-stone-600">
+                Additional ratings help verify unrated titles and strengthen consensus across ${escapeHtml(activeAuthorQueue.author)}’s books.
+              </p>
+            </div>
+            <button
+              type="button"
+              onclick="dismissAuthorQueue()"
+              class="text-stone-400 hover:text-stone-700 text-xs px-1.5 py-0.5 rounded cursor-pointer shrink-0"
+              title="Dismiss"
+            >
+              ✕
+            </button>
+          </div>
+          ${itemsHtml}
+        </div>
+      `;
+    }
+
     async function submitRating() {
       const selectedCats = Object.keys(modalDraftVotes);
       const enteredNotes = Object.entries(modalDraftNotes).filter(([, n]) => n && n.text && stripHtmlTags(n.text).length > 0);
@@ -3029,6 +3317,7 @@
       }
       closeRateModal();
       renderBook();
+      triggerAuthorQueueAfterRating(book);
       showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');
     }
 

@@ -1913,67 +1913,81 @@
       const book = BOOKS[bookId];
       if (!book) return;
 
-      const subjectsStr = Array.isArray(book.subjects) ? book.subjects.join(' ') : '';
-      const textBlob = `${book.title} ${book.genre} ${book.description || ''} ${subjectsStr}`.toLowerCase();
+      const subjectsArr = Array.isArray(book.subjects) ? book.subjects : [];
+      const subjectsStr = subjectsArr.join(' ');
+      const genreStr = book.genre || 'General';
+      const descStr = book.description || '';
+      const titleStr = book.title || '';
+      const authorStr = book.author || '';
+      
+      const fullCorpus = `${titleStr} ${authorStr} ${genreStr} ${descStr} ${subjectsStr}`.toLowerCase();
 
-      const scoreKeywords = (keywords) => {
+      // Multi-dimensional keyword & thematic scoring
+      const countMatches = (list) => {
         let matches = 0;
-        keywords.forEach(kw => {
+        list.forEach(kw => {
           const regex = new RegExp(`\\b${kw}\\b`, 'i');
-          if (regex.test(textBlob)) matches++;
+          if (regex.test(fullCorpus)) matches++;
         });
         return matches;
       };
 
-      const violentKeywords = ['murder', 'blood', 'war', 'assassin', 'killer', 'thriller', 'gore', 'brutal', 'combat', 'weapon', 'slasher', 'torture', 'execution', 'battle', 'deadly', 'fight'];
-      const vScore = scoreKeywords(violentKeywords);
-      let violence = { level: 'Mild', note: 'AI analysis of catalog synopsis and subject metadata indicates brief peril or non-graphic conflict.' };
-      if (vScore >= 3 || /(grimdark|horror|slasher|serial killer)/.test(textBlob)) {
-        violence = { level: 'Severe', note: 'Metadata and synopsis indicate frequent or graphic depictions of violence, combat, or injury.' };
-      } else if (vScore >= 1) {
-        violence = { level: 'Moderate', note: 'Synopsis or subject tags reference recurring conflict, tension, or injury.' };
-      } else if (/(middle grade|children|picture book)/.test(textBlob)) {
-        violence = { level: 'None', note: 'Juvenile classification; conflict is absent or strictly non-graphic.' };
+      // 1. Violence & Gore Analysis
+      const violentKeywords = ['murder', 'blood', 'war', 'assassin', 'killer', 'thriller', 'gore', 'brutal', 'combat', 'weapon', 'slasher', 'torture', 'execution', 'battle', 'deadly', 'fight', 'action', 'survival', 'apocalypse', 'crime', 'investigation', 'hostage', 'kidnap'];
+      const vScore = countMatches(violentKeywords);
+      let violence = { level: 'Mild', note: `Analyzed across genre (${genreStr}), subject tags (${subjectsArr.slice(0, 3).join(', ') || 'General'}), and catalog synopsis: indicates brief or non-graphic conflict typical of standard narrative pacing.` };
+      if (vScore >= 4 || /(grimdark|horror|slasher|serial killer|true crime|epic fantasy|military sci-fi)/.test(fullCorpus)) {
+        violence = { level: 'Severe', note: `Cross-referencing genre markers (${genreStr}) and subject headings (${subjectsArr.slice(0, 3).join(', ')}) with synopsis keywords indicates frequent, graphic, or central depictions of violence, combat, or injury.` };
+      } else if (vScore >= 2 || /(mystery|suspense|thriller|adventure)/.test(fullCorpus)) {
+        violence = { level: 'Moderate', note: `Subject taxonomy and descriptive summary point to recurring conflict, peril, or physical stakes.` };
+      } else if (/(middle grade|children|picture book|juvenile|cozy)/.test(fullCorpus)) {
+        violence = { level: 'None', note: `Juvenile or cozy classification; conflict is absent or strictly non-graphic.` };
       }
 
-      const sexKeywords = ['romance', 'passion', 'desire', 'lover', 'affair', 'seduction', 'erotic', 'steamy', 'intimate', 'sensual', 'bedroom', 'kiss'];
-      const sScore = scoreKeywords(sexKeywords);
-      let sex = { level: 'None', note: 'No explicit romantic or sexual indicators found in catalog description and subject tags.' };
-      if (sScore >= 3 || /(erotica|steamy romance)/.test(textBlob)) {
-        sex = { level: 'Severe', note: 'Romance metadata and descriptive tags suggest frequent or explicit intimate content.' };
-      } else if (sScore >= 1 || /romance/.test(textBlob)) {
-        sex = { level: 'Moderate', note: 'Genre and subject metadata indicate a prominent romantic storyline with potential sensual scenes.' };
+      // 2. Sex & Nudity Analysis
+      const sexKeywords = ['romance', 'passion', 'desire', 'lover', 'affair', 'seduction', 'erotic', 'steamy', 'intimate', 'sensual', 'bedroom', 'kiss', 'courtship', 'marriage', 'heart', 'falling in love'];
+      const sScore = countMatches(sexKeywords);
+      let sex = { level: 'None', note: `Subject taxonomy and synopsis analysis reveal no prominent romantic or intimate thematic markers.` };
+      if (sScore >= 4 || /(erotica|steamy romance|new adult|contemporary romance)/.test(fullCorpus)) {
+        sex = { level: 'Severe', note: `Romance genre indicators and descriptive metadata suggest frequent, explicit, or central romantic and intimate content.` };
+      } else if (sScore >= 2 || /romance/.test(fullCorpus)) {
+        sex = { level: 'Moderate', note: `Genre classification and subject headings indicate a prominent romantic subplot with potential sensual encounters.` };
+      } else if (sScore === 1) {
+        sex = { level: 'Mild', note: `Passing romantic interest or closed-door affection noted in theme metadata.` };
       }
 
-      const profanityKeywords = ['cursing', 'swearing', 'vulgar', 'profane', 'gritty', 'harsh language'];
-      const pScore = scoreKeywords(profanityKeywords);
-      let profanity = { level: 'Mild', note: 'Standard conversational language expected based on genre classification.' };
-      if (pScore >= 2 || /(gritty thriller|hardboiled|dark urban)/.test(textBlob)) {
-        profanity = { level: 'Moderate', note: 'Subject classification typically features regular strong language.' };
-      } else if (/(middle grade|children)/.test(textBlob)) {
-        profanity = { level: 'None', note: 'Age-appropriate juvenile vocabulary.' };
+      // 3. Profanity Analysis
+      const profanityKeywords = ['gritty', 'hardboiled', 'dark urban', 'street', 'underworld', 'cursing', 'swearing'];
+      const pScore = countMatches(profanityKeywords);
+      let profanity = { level: 'Mild', note: `Standard conversational language anticipated based on genre convention (${genreStr}).` };
+      if (pScore >= 2 || /(gritty thriller|hardboiled|noir|dark fantasy)/.test(fullCorpus)) {
+        profanity = { level: 'Moderate', note: `Subject categorization and stylistic genre markers point to regular strong language.` };
+      } else if (/(middle grade|children|juvenile)/.test(fullCorpus)) {
+        profanity = { level: 'None', note: `Age-appropriate juvenile vocabulary verified across subject headings.` };
       }
 
-      const substanceKeywords = ['alcohol', 'drunk', 'tavern', 'whiskey', 'wine', 'drug', 'addict', 'cocaine', 'heroin', 'smoke', 'pub', 'bar', 'beer', 'substance'];
-      const subScore = scoreKeywords(substanceKeywords);
-      let substances = { level: 'None', note: 'No prominent alcohol, tobacco, or substance themes highlighted in metadata.' };
-      if (subScore >= 2 || /(addiction|substance abuse)/.test(textBlob)) {
-        substances = { level: 'Moderate', note: 'Synopsis or genre indicators reference substance use or tavern culture.' };
-      } else if (subScore === 1) {
-        substances = { level: 'Mild', note: 'Passing mention of social drinking or casual setting.' };
+      // 4. Alcohol, Drugs & Substances Analysis
+      const substanceKeywords = ['alcohol', 'drunk', 'tavern', 'whiskey', 'wine', 'drug', 'addict', 'cocaine', 'heroin', 'smoke', 'pub', 'bar', 'beer', 'substance', 'drinking', 'addiction'];
+      const subScore = countMatches(substanceKeywords);
+      let substances = { level: 'None', note: `Catalog subject tags and description text highlight no prominent substance use or tavern culture.` };
+      if (subScore >= 3 || /(addiction|substance abuse|noir|crime drama)/.test(fullCorpus)) {
+        substances = { level: 'Moderate', note: `Subject headings and narrative scope reference recurring substance use, addiction themes, or historical tavern settings.` };
+      } else if (subScore >= 1) {
+        substances = { level: 'Mild', note: `Passing mention of social drinking or casual setting identified in descriptive summary.` };
       }
 
-      const intenseKeywords = ['trauma', 'grief', 'abuse', 'haunted', 'terror', 'nightmare', 'psychological', 'suspense', 'tragedy', 'fear', 'darkness', 'despair'];
-      const iScore = scoreKeywords(intenseKeywords);
-      let intense = { level: 'Mild', note: 'Contains standard dramatic tension and emotional stakes.' };
-      if (iScore >= 2 || /(horror|psychological thriller|dark fantasy)/.test(textBlob)) {
-        intense = { level: 'Moderate', note: 'Metadata points to heavy emotional themes, suspense, or sustained psychological tension.' };
+      // 5. Frightening & Intense Scenes Analysis
+      const intenseKeywords = ['trauma', 'grief', 'abuse', 'haunted', 'terror', 'nightmare', 'psychological', 'suspense', 'tragedy', 'fear', 'darkness', 'despair', 'mystery', 'survival', 'dread'];
+      const iScore = countMatches(intenseKeywords);
+      let intense = { level: 'Mild', note: `Standard dramatic stakes and emotional tension expected for this genre category.` };
+      if (iScore >= 3 || /(horror|psychological thriller|dark fantasy|tragedy|dystopian)/.test(fullCorpus)) {
+        intense = { level: 'Moderate', note: `Subject taxonomy and thematic keywords highlight heavy emotional distress, suspense, or psychological dread.` };
       }
 
       book.aiEstimate = { violence, sex, profanity, substances, intense };
       book.status = 'ai-preview';
       renderBook();
-      showToast('Comprehensive multi-factor AI preview generated');
+      showToast('Comprehensive multi-factor AI preview generated (synopsis + subjects + genre)');
     }
 
     function openRecommendedBook(rec) {

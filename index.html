@@ -2434,15 +2434,6 @@
       showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');
     }
 
-      updateContributionsBadge();
-      if (selectedCats.length > 0 || enteredNotes.length > 0) {
-        await db.syncRating(book, modalDraftVotes, enteredNotes, createdRecObj);
-      }
-      closeRateModal();
-      renderBook();
-      showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');
-    }
-
     function normalizeGoogleVolume(item) {
       const info = item.volumeInfo || {};
       const identifiers = info.industryIdentifiers || [];

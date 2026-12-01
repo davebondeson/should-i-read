@@ -399,7 +399,7 @@
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <label for="modalBookGenreSelect" class="text-xs font-semibold text-stone-900 block">Primary Genre</label>
-            <span class="text-[11px] text-stone-500">Auto-detected from catalog metadata — adjust if inaccurate.</span>
+            <span class="text-[11px] text-stone-500">Top reader-voted genre wins when multiple reviewers weigh in.</span>
           </div>
           <select
             id="modalBookGenreSelect"
@@ -602,6 +602,30 @@
       if (/(nonfiction|non-fiction|history|science|politics|philosophy|religion|true crime|essay)/.test(corpus)) return 'History & Nonfiction';
       return 'Literary & General Fiction';
     }
+
+    function resolveWinningGenre(genreVotes, fallbackGenre = 'Literary & General Fiction') {
+      if (!genreVotes || typeof genreVotes !== 'object') {
+        return fallbackGenre;
+      }
+      let winner = null;
+      let maxVotes = 0;
+      for (const [genreName, count] of Object.entries(genreVotes)) {
+        const num = Number(count) || 0;
+        if (num > maxVotes) {
+          maxVotes = num;
+          winner = genreName;
+        }
+      }
+      if (winner) {
+        // Tie-breaker: keep fallbackGenre if it shares the exact max vote count
+        if (fallbackGenre && (Number(genreVotes[fallbackGenre]) || 0) === maxVotes) {
+          return fallbackGenre;
+        }
+        return winner;
+      }
+      return fallbackGenre;
+    }
+
 
     // Standardized 5 Content Categories
     const CATEGORIES = [
@@ -819,7 +843,11 @@
                 author: row.author,
                 year: row.year || 'N/A',
                 isbn: normalizeIsbn(row.isbn) || 'N/A',
-                genre: normalizeGenre(row.genre, row.subjects, row.title, row.description),
+                genreVotes: (row.genre_votes && typeof row.genre_votes === 'object' && !Array.isArray(row.genre_votes)) ? { ...row.genre_votes } : {},
+                genre: resolveWinningGenre(
+                  row.genre_votes,
+                  normalizeGenre(row.genre, row.subjects, row.title, row.description)
+                ),
                 audience: row.audience || 'Adult',
                 pages: row.pages || null,
                 coverUrl: row.cover_url || 'https://placehold.co/180x270/e7e5e4/57534e?text=Book',
@@ -839,7 +867,13 @@
               };
             } else {
               BOOKS[row.id].status = row.status || BOOKS[row.id].status;
-              BOOKS[row.id].genre = normalizeGenre(row.genre || BOOKS[row.id].genre, row.subjects || BOOKS[row.id].subjects, BOOKS[row.id].title, row.description || BOOKS[row.id].description);
+              BOOKS[row.id].genreVotes = (row.genre_votes && typeof row.genre_votes === 'object' && !Array.isArray(row.genre_votes))
+                ? { ...row.genre_votes }
+                : (BOOKS[row.id].genreVotes || {});
+              BOOKS[row.id].genre = resolveWinningGenre(
+                BOOKS[row.id].genreVotes,
+                normalizeGenre(row.genre || BOOKS[row.id].genre, row.subjects || BOOKS[row.id].subjects, BOOKS[row.id].title, row.description || BOOKS[row.id].description)
+              );
               if (typeof row.contributor_count === 'number' && row.contributor_count > 0) {
                 BOOKS[row.id].contributorCount = row.contributor_count;
               }
@@ -943,6 +977,7 @@
             year: book.year,
             isbn: book.isbn && book.isbn !== 'N/A' ? book.isbn : null,
             genre: normalizeGenre(book.genre, book.subjects, book.title, book.description),
+            genre_votes: (book.genreVotes && typeof book.genreVotes === 'object') ? book.genreVotes : {},
             audience: book.audience,
             pages: book.pages,
             cover_url: book.coverUrl,
@@ -2958,7 +2993,15 @@
               <div class="space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">${statusBadgeHtml}${isValidIsbn(book.isbn) ? `<span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>` : ''}</div>
                 <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">${escapeHtml(book.title)}</h1>
-                <p class="text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span><span class="text-stone-400 mx-1">·</span><span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)}</span></p>
+                <p class="text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span><span class="text-stone-400 mx-1">·</span><span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)}${(() => {
+  const gv = book.genreVotes && typeof book.genreVotes === 'object' ? book.genreVotes : {};
+  const totalGv = Object.values(gv).reduce((s, n) => s + (Number(n) || 0), 0);
+  if (totalGv > 1 && gv[book.genre]) {
+    const pct = Math.round((gv[book.genre] / totalGv) * 100);
+    return ` <span class="text-xs text-stone-400" title="${Object.entries(gv).map(([k,v]) => `${k}: ${v}`).join(', ')}">(${pct}% genre agree)</span>`;
+  }
+  return '';
+})()}</span></p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <button
@@ -3408,7 +3451,9 @@
       if (sSpoil) sSpoil.checked = false;
       if (sInput) sInput.value = '';
       if (sTrix && sTrix.editor) sTrix.editor.loadHTML('');
-      const normalizedCurrentGenre = normalizeGenre(book.genre, book.subjects, book.title, book.description);
+      const normalizedCurrentGenre = existing?.genre
+        ? normalizeGenre(existing.genre)
+        : normalizeGenre(book.genre, book.subjects, book.title, book.description);
       modalDraftGenre = normalizedCurrentGenre;
       const genreSelectEl = document.getElementById('modalBookGenreSelect');
       if (genreSelectEl) {
@@ -3915,19 +3960,20 @@
       const hasSeriesNote = Boolean(modalIsPartOfSeries && stripHtmlTags(cleanSeriesHtml).length > 0);
 
       const book = BOOKS[currentBookId];
+      const previousSubmission = userSubmittedRatings[currentBookId];
+      const isUpdate = Boolean(previousSubmission);
       const currentCleanGenre = normalizeGenre(book.genre, book.subjects, book.title, book.description);
-      const hasGenreChange = Boolean(modalDraftGenre && modalDraftGenre !== currentCleanGenre);
+      const chosenGenre = modalDraftGenre ? normalizeGenre(modalDraftGenre) : currentCleanGenre;
+      const previousVotedGenre = previousSubmission?.genre || null;
+      const hasGenreChange = Boolean(
+        (chosenGenre && chosenGenre !== currentCleanGenre) ||
+        (previousVotedGenre && chosenGenre !== previousVotedGenre)
+      );
 
       if (selectedCats.length === 0 && enteredNotes.length === 0 && !hasSuggestion && !hasSeriesNote && !hasGenreChange) {
         showToast('Select a severity level, add a note, or adjust genre');
         return;
       }
-
-      if (hasGenreChange) {
-        book.genre = modalDraftGenre;
-      }
-      const previousSubmission = userSubmittedRatings[currentBookId];
-      const isUpdate = Boolean(previousSubmission);
 
       if (!isVerifiedUser && !isUpdate && guestRatingsUsedToday >= GUEST_DAILY_LIMIT) {
         closeRateModal();
@@ -3968,7 +4014,38 @@
           if (!isVerifiedUser) { guestRatingsUsedToday += 1; saveGuestQuotaToday(guestRatingsUsedToday); }
         }
 
-        userSubmittedRatings[currentBookId] = { votes: { ...modalDraftVotes } };
+        userSubmittedRatings[currentBookId] = {
+          ...(userSubmittedRatings[currentBookId] || {}),
+          votes: { ...modalDraftVotes }
+        };
+      }
+
+      // Tally genre vote if user submitted a rating or changed the genre
+      const shouldRecordGenreVote = Boolean(
+        chosenGenre && (selectedCats.length > 0 || enteredNotes.length > 0 || hasGenreChange)
+      );
+      if (shouldRecordGenreVote) {
+        if (!book.genreVotes || typeof book.genreVotes !== 'object') {
+          book.genreVotes = {};
+        }
+        // Seed baseline vote from prior catalog genre if no reader votes existed yet and user picked a different genre
+        if (Object.keys(book.genreVotes).length === 0 && currentCleanGenre && currentCleanGenre !== chosenGenre) {
+          book.genreVotes[currentCleanGenre] = 1;
+        }
+        if (previousVotedGenre && previousVotedGenre !== chosenGenre && (book.genreVotes[previousVotedGenre] || 0) > 0) {
+          book.genreVotes[previousVotedGenre] -= 1;
+          if (book.genreVotes[previousVotedGenre] <= 0) {
+            delete book.genreVotes[previousVotedGenre];
+          }
+        }
+        if (!previousVotedGenre || previousVotedGenre !== chosenGenre) {
+          book.genreVotes[chosenGenre] = (book.genreVotes[chosenGenre] || 0) + 1;
+        }
+        book.genre = resolveWinningGenre(book.genreVotes, currentCleanGenre);
+        userSubmittedRatings[currentBookId] = {
+          ...(userSubmittedRatings[currentBookId] || { votes: {} }),
+          genre: chosenGenre
+        };
       }
 
       let createdRecObj = null;

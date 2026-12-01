@@ -2419,6 +2419,22 @@
       }
 
       updateContributionsBadge();
+      
+      // Check sync response and catch database errors clearly
+      if (selectedCats.length > 0 || enteredNotes.length > 0 || createdRecObj) {
+        const syncRes = await db.syncRating(book, modalDraftVotes, enteredNotes, createdRecObj);
+        if (!syncRes.ok) {
+          showToast(`Database error: ${syncRes.reason || 'Check RLS policies'}`);
+          return;
+        }
+      }
+
+      closeRateModal();
+      renderBook();
+      showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');
+    }
+
+      updateContributionsBadge();
       if (selectedCats.length > 0 || enteredNotes.length > 0) {
         await db.syncRating(book, modalDraftVotes, enteredNotes, createdRecObj);
       }

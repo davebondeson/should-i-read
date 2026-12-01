@@ -41,6 +41,8 @@
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- hCaptcha Bot Protection -->
+  <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
   <!-- Real Camera Barcode Scanner Library -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -371,7 +373,12 @@
       </div>
 
       <div class="px-5 py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
+        <div class="space-y-2">
+          <div id="rateModalCaptchaContainer" class="hidden">
+            <div class="h-captcha" data-sitekey="YOUR_HCAPTCHA_SITE_KEY" data-callback="onCaptchaSuccess" data-expired-callback="onCaptchaExpired"></div>
+          </div>
+          <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
+        </div>
         <div class="flex items-center justify-end gap-2">
           <button type="button" onclick="closeRateModal()" class="px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
             Cancel
@@ -419,6 +426,11 @@
           <div class="grow border-t border-stone-200"></div>
           <span class="shrink mx-3 text-[11px] text-stone-400">or email magic link</span>
           <div class="grow border-t border-stone-200"></div>
+        </div>
+
+        <!-- hCaptcha Verification -->
+        <div class="flex justify-center">
+          <div class="h-captcha" data-sitekey="YOUR_HCAPTCHA_SITE_KEY" data-callback="onCaptchaSuccess" data-expired-callback="onCaptchaExpired"></div>
         </div>
 
         <!-- Passwordless Email Magic Link -->
@@ -514,20 +526,52 @@
       });
     }
 
+    // Global hCaptcha token state
+    let activeCaptchaToken = null;
+
+    function onCaptchaSuccess(token) {
+      activeCaptchaToken = token;
+    }
+
+    function onCaptchaExpired() {
+      activeCaptchaToken = null;
+    }
+
+    function resetCaptchaWidgets() {
+      activeCaptchaToken = null;
+      if (typeof window !== 'undefined' && window.hcaptcha) {
+        try {
+          window.hcaptcha.reset();
+        } catch (e) {}
+      }
+    }
+
     // Cloud persistence adapter
     const db = {
       isLive: () => Boolean(supabaseClient),
 
-      async ensureSession() {
+      async ensureSession(requireCaptchaForAnon = false) {
         if (!supabaseClient) return null;
         try {
           const { data: sessionData } = await supabaseClient.auth.getSession();
           let user = sessionData?.session?.user || null;
 
           if (!user) {
-            const { data: anonData, error: anonErr } = await supabaseClient.auth.signInAnonymously();
+            if (!activeCaptchaToken) {
+              if (requireCaptchaForAnon) {
+                showToast('Please complete the hCaptcha verification first');
+              }
+              return null;
+            }
+            const { data: anonData, error: anonErr } = await supabaseClient.auth.signInAnonymously({
+              options: {
+                captchaToken: activeCaptchaToken
+              }
+            });
+            resetCaptchaWidgets();
             if (anonErr) {
               console.warn('Supabase anonymous sign-in failed:', anonErr.message);
+              showToast(`Auth failed: ${anonErr.message}`);
               return null;
             }
             user = anonData?.user || null;
@@ -684,7 +728,7 @@
       async syncRating(book, votesMap, notesEntries, recommendationObj = null) {
         if (!supabaseClient) return { ok: false, reason: 'not-configured' };
         try {
-          const user = await this.ensureSession();
+          const user = await this.ensureSession(true);
           if (!user) {
             showToast('Supabase Auth error: Enable Anonymous Sign-Ins');
             return { ok: false, reason: 'no-session' };
@@ -2133,7 +2177,14 @@
           return;
         }
       }
-      await supabaseClient.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+      await supabaseClient.auth.signInWithOtp({
+        email,
+        options: {
+          emailRedirectTo: window.location.origin,
+          captchaToken: activeCaptchaToken || undefined
+        }
+      });
+      resetCaptchaWidgets();
       closeAuthModal();
       showToast(`Check ${email} for your sign-in link`);
     }
@@ -2281,6 +2332,14 @@
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
       renderModalCategories();
       updateGuestQuotaBanner();
+      const captchaBox = document.getElementById('rateModalCaptchaContainer');
+      if (captchaBox) {
+        if (!currentSupabaseUserId && !isVerifiedUser) {
+          captchaBox.classList.remove('hidden');
+        } else {
+          captchaBox.classList.add('hidden');
+        }
+      }
       document.getElementById('rateModal').classList.remove('hidden');
 
       if (focusRecommend) {

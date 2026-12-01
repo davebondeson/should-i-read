@@ -21,7 +21,7 @@
   <!-- Twitter Card Meta Tags -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" id="twitterTitle" content="Should I Read? — Book Content Guide" />
-  <meta name="twitter:description" id="twitterDescription" content="Spoiler-free content ratings and comprehensive AI content previews." />
+  <meta name="twitter:description" content="Spoiler-free content ratings and comprehensive AI content previews." />
 
   <!-- JSON-LD Structured Data (Schema.org for SEO) -->
   <script type="application/ld+json" id="jsonLdSchema">
@@ -728,12 +728,11 @@
         try {
           await this.ensureSession();
 
-          const [booksRes, votesRes, notesRes, recsRes, seriesNotesRes] = await Promise.all([
+          const [booksRes, votesRes, notesRes, recsRes] = await Promise.all([
             supabaseClient.from('books').select('*'),
             supabaseClient.from('category_votes').select('*'),
             supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false }),
-            supabaseClient.from('book_recommendations').select('*').order('upvotes', { ascending: false }),
-            supabaseClient.from('series_notes').select('*').order('upvotes', { ascending: false })
+            supabaseClient.from('book_recommendations').select('*').order('upvotes', { ascending: false })
           ]);
 
           if (booksRes.error) {
@@ -758,6 +757,7 @@
                 subjects: row.subjects || [],
                 status: row.status || 'unrated',
                 contributorCount: row.contributor_count || 0,
+                seriesNotes: Array.isArray(row.series_notes) ? row.series_notes : [],
                 recommendations: [],
                 ratings: {
                   violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
@@ -771,6 +771,11 @@
               BOOKS[row.id].status = row.status || BOOKS[row.id].status;
               if (typeof row.contributor_count === 'number' && row.contributor_count > 0) {
                 BOOKS[row.id].contributorCount = row.contributor_count;
+              }
+              if (Array.isArray(row.series_notes)) {
+                BOOKS[row.id].seriesNotes = row.series_notes;
+              } else if (!Array.isArray(BOOKS[row.id].seriesNotes)) {
+                BOOKS[row.id].seriesNotes = [];
               }
               if (!Array.isArray(BOOKS[row.id].recommendations)) {
                 BOOKS[row.id].recommendations = [];
@@ -830,46 +835,12 @@
             });
           }
 
-          // Merge series notes from Supabase
-          if (!seriesNotesRes.error && Array.isArray(seriesNotesRes.data)) {
-            seriesNotesRes.data.forEach(sn => {
-              const book = BOOKS[sn.book_id];
-              if (!book) return;
-              if (!Array.isArray(book.seriesNotes)) book.seriesNotes = [];
-              const alreadyExists = book.seriesNotes.some(existing => existing.id === sn.id);
-              if (!alreadyExists) {
-                book.seriesNotes.push({
-                  id: sn.id,
-                  text: sn.note_text,
-                  spoiler: Boolean(sn.spoiler),
-                  votes: sn.upvotes || 1,
-                  upvoted: false,
-                  isUserNote: Boolean(currentSupabaseUserId && sn.user_id === currentSupabaseUserId)
-                });
-              }
-            });
-          }
-
           // Merge user-suggested book recommendations from Supabase
           if (!recsRes.error && Array.isArray(recsRes.data)) {
             recsRes.data.forEach(rec => {
               const book = BOOKS[rec.book_id];
               if (!book) return;
-              let createdSeriesNoteObj = null;
-      if (modalIsPartOfSeries && stripHtmlTags(modalSeriesNoteText).length > 0) {
-        if (!Array.isArray(book.seriesNotes)) book.seriesNotes = [];
-        createdSeriesNoteObj = {
-          id: 'series-note-' + Date.now(),
-          text: modalSeriesNoteText,
-          spoiler: modalSeriesNoteSpoiler,
-          votes: 1,
-          upvoted: true,
-          isUserNote: true
-        };
-        book.seriesNotes.unshift(createdSeriesNoteObj);
-      }
-
-      if (!Array.isArray(book.recommendations)) book.recommendations = [];
+              if (!Array.isArray(book.recommendations)) book.recommendations = [];
               const exists = book.recommendations.some(existing => existing.id === rec.id);
               if (!exists) {
                 book.recommendations.push({
@@ -923,6 +894,14 @@
             pages: book.pages,
             cover_url: book.coverUrl,
             description: book.description,
+            series_notes: Array.isArray(book.seriesNotes)
+              ? book.seriesNotes.map(n => ({
+                  id: n.id,
+                  text: sanitizeRichHtml(n.text),
+                  spoiler: Boolean(n.spoiler),
+                  votes: n.votes || 1
+                }))
+              : [],
             status: 'verified',
             contributor_count: book.contributorCount
           }, { onConflict: 'id' });
@@ -979,28 +958,6 @@
             }
           }
 
-          if (seriesNoteObj && seriesNoteObj.text) {
-            try {
-              const { data: insertedSeries, error: seriesErr } = await supabaseClient
-                .from('series_notes')
-                .insert([{
-                  book_id: book.id,
-                  user_id: user.id,
-                  note_text: sanitizeRichHtml(seriesNoteObj.text),
-                  spoiler: Boolean(seriesNoteObj.spoiler),
-                  upvotes: 1
-                }])
-                .select();
-
-              if (!seriesErr && Array.isArray(insertedSeries) && insertedSeries[0]) {
-                const match = (book.seriesNotes || []).find(n => n.id === seriesNoteObj.id);
-                if (match) match.id = insertedSeries[0].id;
-              }
-            } catch (seriesSyncErr) {
-              console.warn('series_notes table sync skipped:', seriesSyncErr);
-            }
-          }
-
           if (recommendationObj && recommendationObj.title) {
             try {
               const { data: insertedRecs, error: recErr } = await supabaseClient
@@ -1038,10 +995,18 @@
         await supabaseClient.from('context_notes').update({ upvotes: newVotes }).eq('id', noteId);
       },
 
-      async updateSeriesNoteUpvote(noteId, newVotes) {
-        if (!supabaseClient || !String(noteId).includes('-')) return;
+      async updateSeriesNoteUpvote(book) {
+        if (!supabaseClient || !book) return;
         try {
-          await supabaseClient.from('series_notes').update({ upvotes: newVotes }).eq('id', noteId);
+          const serialized = Array.isArray(book.seriesNotes)
+            ? book.seriesNotes.map(n => ({
+                id: n.id,
+                text: sanitizeRichHtml(n.text),
+                spoiler: Boolean(n.spoiler),
+                votes: n.votes || 1
+              }))
+            : [];
+          await supabaseClient.from('books').update({ series_notes: serialized }).eq('id', book.id);
         } catch (e) {}
       },
 
@@ -2376,6 +2341,7 @@
             </div>
           </div>
         `;
+        renderSeriesNotesSection(book);
         renderRecommendationsSection(book);
         return;
       }
@@ -2413,6 +2379,7 @@
           </div>
           ${aiCardsHtml}
         `;
+        renderSeriesNotesSection(book);
         renderRecommendationsSection(book);
         return;
       }
@@ -2463,6 +2430,7 @@
       }).join('');
 
       contentArea.innerHTML = categoryCardsHtml;
+      renderSeriesNotesSection(book);
       renderRecommendationsSection(book);
     }
 
@@ -2718,9 +2686,7 @@
       if (!note) return;
       note.upvoted = !note.upvoted;
       note.votes += note.upvoted ? 1 : -1;
-      db.updateSeriesNoteUpvote(noteId, note.votes);
-      renderSeriesNotesSection(book);
-      renderRecommendationsSection(book);
+      db.updateSeriesNoteUpvote(book);
       renderSeriesNotesSection(book);
     }
 
@@ -2738,9 +2704,13 @@
       const sCheck = document.getElementById('modalSeriesCheckbox');
       const sWrap = document.getElementById('modalSeriesNotesWrap');
       const sSpoil = document.getElementById('modalSeriesSpoilerCheckbox');
+      const sInput = document.getElementById('modalSeriesInput');
+      const sTrix = document.getElementById('modalSeriesTrixEditor');
       if (sCheck) sCheck.checked = false;
       if (sWrap) sWrap.classList.add('hidden');
       if (sSpoil) sSpoil.checked = false;
+      if (sInput) sInput.value = '';
+      if (sTrix && sTrix.editor) sTrix.editor.loadHTML('');
       document.getElementById('rateModalBookTitle').textContent = `${book.title} — ${book.author}`;
       document.getElementById('submitRatingBtn').textContent = existing ? 'Update Rating' : 'Submit Rating';
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
@@ -2848,7 +2818,12 @@
       const enteredNotes = Object.entries(modalDraftNotes).filter(([, n]) => n && n.text && stripHtmlTags(n.text).length > 0);
       const hasSuggestion = Boolean(modalSuggestedBook && modalSuggestedBook.title);
 
-      if (selectedCats.length === 0 && enteredNotes.length === 0 && !hasSuggestion) {
+      const sTrixEl = document.getElementById('modalSeriesTrixEditor');
+      const rawSeriesHtml = sTrixEl ? sTrixEl.value : modalSeriesNoteText;
+      const cleanSeriesHtml = sanitizeRichHtml(rawSeriesHtml);
+      const hasSeriesNote = Boolean(modalIsPartOfSeries && stripHtmlTags(cleanSeriesHtml).length > 0);
+
+      if (selectedCats.length === 0 && enteredNotes.length === 0 && !hasSuggestion && !hasSeriesNote) {
         showToast('Select a severity level, add a note, or suggest a similar book');
         return;
       }
@@ -2923,10 +2898,24 @@
         }
       }
 
+      let createdSeriesNoteObj = null;
+      if (hasSeriesNote) {
+        if (!Array.isArray(book.seriesNotes)) book.seriesNotes = [];
+        createdSeriesNoteObj = {
+          id: 'series-note-' + Date.now(),
+          text: cleanSeriesHtml,
+          spoiler: modalSeriesNoteSpoiler,
+          votes: 1,
+          upvoted: true,
+          isUserNote: true
+        };
+        book.seriesNotes.unshift(createdSeriesNoteObj);
+      }
+
       updateContributionsBadge();
       
       // Check sync response and catch database errors clearly
-      if (selectedCats.length > 0 || enteredNotes.length > 0 || createdRecObj) {
+      if (selectedCats.length > 0 || enteredNotes.length > 0 || createdRecObj || createdSeriesNoteObj) {
         const syncRes = await db.syncRating(book, modalDraftVotes, enteredNotes, createdRecObj, createdSeriesNoteObj);
         if (!syncRes.ok) {
           showToast(`Database error: ${syncRes.reason || 'Check RLS policies'}`);

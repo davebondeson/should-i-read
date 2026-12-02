@@ -1075,7 +1075,7 @@
         }
       },
 
-      async syncRating(book, votesMap, notesEntries, recommendationObj = null, seriesNoteObj = null) {
+      async syncRating(book, votesMap, notesEntries, recommendationObj = null, seriesNoteObj = null, updatedNotes = [], deletedNotes = []) {
         if (!supabaseClient) return { ok: false, reason: 'not-configured' };
         try {
           const user = await this.ensureSession(true);
@@ -1140,6 +1140,41 @@
               console.error('Supabase vote upsert failed:', voteErr);
               showToast(`DB Error (votes): ${voteErr.message}`);
               return { ok: false, reason: voteErr.message };
+            }
+          }
+
+          if (Array.isArray(deletedNotes) && deletedNotes.length > 0) {
+            for (const delItem of deletedNotes) {
+              if (delItem && delItem.noteId && !String(delItem.noteId).startsWith('note-')) {
+                const { error: delErr } = await supabaseClient
+                  .from('context_notes')
+                  .delete()
+                  .eq('id', delItem.noteId);
+                if (delErr) {
+                  console.error('Supabase note delete failed:', delErr);
+                  showToast(`DB Error (note delete): ${delErr.message}`);
+                  return { ok: false, reason: delErr.message };
+                }
+              }
+            }
+          }
+
+          if (Array.isArray(updatedNotes) && updatedNotes.length > 0) {
+            for (const updItem of updatedNotes) {
+              if (updItem && updItem.noteId && !String(updItem.noteId).startsWith('note-')) {
+                const { error: updErr } = await supabaseClient
+                  .from('context_notes')
+                  .update({
+                    note_text: sanitizeRichHtml(updItem.text),
+                    spoiler: Boolean(updItem.spoiler)
+                  })
+                  .eq('id', updItem.noteId);
+                if (updErr) {
+                  console.error('Supabase note update failed:', updErr);
+                  showToast(`DB Error (note update): ${updErr.message}`);
+                  return { ok: false, reason: updErr.message };
+                }
+              }
             }
           }
 
@@ -3590,7 +3625,23 @@
       const existing = userSubmittedRatings[currentBookId];
       modalDraftVotes = existing ? { ...existing.votes } : {};
       modalDraftNotes = {};
-      CATEGORIES.forEach(c => { modalDraftNotes[c.id] = { open: false, text: '', spoiler: false, staged: [] }; });
+      CATEGORIES.forEach(c => {
+        const existingUserNotes = (book.ratings?.[c.id]?.notes || [])
+          .filter(n => n.isUserNote)
+          .map(n => ({
+            id: n.id,
+            existingNoteId: n.id,
+            text: sanitizeRichHtml(n.text || ''),
+            spoiler: Boolean(n.spoiler)
+          }));
+        modalDraftNotes[c.id] = {
+          open: existingUserNotes.length > 0,
+          text: '',
+          spoiler: false,
+          staged: existingUserNotes,
+          deletedNoteIds: []
+        };
+      });
       clearModalSuggestedBook();
       modalIsPartOfSeries = false;
       modalSeriesNoteText = '';
@@ -3651,10 +3702,13 @@
 
     function ensureModalCatNoteState(catId) {
       if (!modalDraftNotes[catId]) {
-        modalDraftNotes[catId] = { open: false, text: '', spoiler: false, staged: [] };
+        modalDraftNotes[catId] = { open: false, text: '', spoiler: false, staged: [], deletedNoteIds: [], editingExistingNoteId: null };
       }
       if (!Array.isArray(modalDraftNotes[catId].staged)) {
         modalDraftNotes[catId].staged = [];
+      }
+      if (!Array.isArray(modalDraftNotes[catId].deletedNoteIds)) {
+        modalDraftNotes[catId].deletedNoteIds = [];
       }
       return modalDraftNotes[catId];
     }
@@ -3677,6 +3731,44 @@
       current.spoiler = checked;
     }
 
+    function editStagedModalCategoryNote(catId, stagedId) {
+      flushOpenModalCategoryNotesFromDom();
+      const current = ensureModalCatNoteState(catId);
+      const targetIdx = current.staged.findIndex(item => String(item.id) === String(stagedId));
+      if (targetIdx === -1) return;
+      const target = current.staged[targetIdx];
+
+      // If there's already text in the editor, stage it first so nothing is lost
+      const currentClean = sanitizeRichHtml(current.text || '');
+      if (stripHtmlTags(currentClean)) {
+        current.staged.push({
+          id: current.editingExistingNoteId || ('staged-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+          existingNoteId: current.editingExistingNoteId || null,
+          text: currentClean,
+          spoiler: Boolean(current.spoiler)
+        });
+      }
+
+      current.staged.splice(targetIdx, 1);
+      current.text = sanitizeRichHtml(target.text || '');
+      current.spoiler = Boolean(target.spoiler);
+      current.editingExistingNoteId = target.existingNoteId || null;
+      current.open = true;
+
+      const inp = document.getElementById(`trix-note-input-${catId}`);
+      const ed = document.getElementById(`trix-note-editor-${catId}`);
+      const spoilerBox = document.getElementById(`modal-note-spoiler-${catId}`);
+      const addBtn = document.getElementById(`modal-note-stage-btn-${catId}`);
+      if (inp) inp.value = current.text;
+      if (ed && ed.editor) ed.editor.loadHTML(current.text);
+      if (spoilerBox) spoilerBox.checked = current.spoiler;
+      if (addBtn) addBtn.textContent = current.editingExistingNoteId ? '✓ Save Note' : '✓ Add Note';
+
+      renderStagedNotesList(catId);
+      updateModalNoteButtonState(catId);
+      if (ed) ed.focus();
+    }
+
     function stageModalCategoryNote(catId) {
       flushOpenModalCategoryNotesFromDom();
       const current = ensureModalCatNoteState(catId);
@@ -3685,30 +3777,39 @@
         showToast('Write a context note first before staging');
         return;
       }
+      const existingId = current.editingExistingNoteId || null;
       current.staged.push({
-        id: 'staged-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        id: existingId || ('staged-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+        existingNoteId: existingId,
         text: cleanHtml,
         spoiler: Boolean(current.spoiler)
       });
       current.text = '';
       current.spoiler = false;
+      current.editingExistingNoteId = null;
 
       const inp = document.getElementById(`trix-note-input-${catId}`);
       const ed = document.getElementById(`trix-note-editor-${catId}`);
       const spoilerBox = document.getElementById(`modal-note-spoiler-${catId}`);
+      const addBtn = document.getElementById(`modal-note-stage-btn-${catId}`);
       if (inp) inp.value = '';
       if (ed && ed.editor) ed.editor.loadHTML('');
       if (spoilerBox) spoilerBox.checked = false;
+      if (addBtn) addBtn.textContent = '✓ Add Note';
 
       renderStagedNotesList(catId);
       updateModalNoteButtonState(catId);
       if (ed) ed.focus();
-      showToast('Note staged — add another or click Submit Rating');
+      showToast(existingId ? 'Note updated in draft — click Update Rating to save' : 'Note staged — add another or click Submit Rating');
     }
 
     function removeStagedModalCategoryNote(catId, stagedId) {
       const current = ensureModalCatNoteState(catId);
-      current.staged = current.staged.filter(item => item.id !== stagedId);
+      const target = current.staged.find(item => String(item.id) === String(stagedId));
+      if (target && target.existingNoteId && !current.deletedNoteIds.includes(target.existingNoteId)) {
+        current.deletedNoteIds.push(target.existingNoteId);
+      }
+      current.staged = current.staged.filter(item => String(item.id) !== String(stagedId));
       renderStagedNotesList(catId);
       updateModalNoteButtonState(catId);
     }
@@ -3724,15 +3825,21 @@
       }
       listEl.classList.remove('hidden');
       listEl.innerHTML = `
-        <div class="text-[11px] font-semibold text-stone-500">Staged Notes (${current.staged.length})</div>
+        <div class="text-[11px] font-semibold text-stone-500">Your Notes (${current.staged.length})</div>
         <div class="space-y-1.5">
           ${current.staged.map(item => `
             <div class="flex items-start justify-between gap-2 p-2.5 rounded-lg bg-white border border-stone-200 text-xs">
               <div class="flex-1 min-w-0 space-y-1">
-                ${item.spoiler ? `<span class="inline-block text-[10px] font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Spoiler</span>` : ''}
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${item.existingNoteId ? `<span class="inline-block text-[10px] font-medium text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded">Saved</span>` : `<span class="inline-block text-[10px] font-medium text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">New</span>`}
+                  ${item.spoiler ? `<span class="inline-block text-[10px] font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Spoiler</span>` : ''}
+                </div>
                 <div class="rich-text-render text-stone-700 leading-snug">${sanitizeRichHtml(item.text)}</div>
               </div>
-              <button type="button" onclick="removeStagedModalCategoryNote('${escapeHtml(catId)}', '${escapeHtml(item.id)}')" class="text-stone-400 hover:text-rose-700 text-xs px-1 cursor-pointer shrink-0" title="Remove staged note">✕</button>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="editStagedModalCategoryNote('${escapeHtml(catId)}', '${escapeHtml(String(item.id))}')" class="text-stone-500 hover:text-stone-900 text-[11px] font-medium px-1.5 py-0.5 rounded hover:bg-stone-100 cursor-pointer" title="Edit note">✎ Edit</button>
+                <button type="button" onclick="removeStagedModalCategoryNote('${escapeHtml(catId)}', '${escapeHtml(String(item.id))}')" class="text-stone-400 hover:text-rose-700 text-xs px-1 cursor-pointer" title="Remove note">✕</button>
+              </div>
             </div>
           `).join('')}
         </div>
@@ -3846,7 +3953,7 @@
                 <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input id="modal-note-spoiler-${escapeHtml(cat.id)}" type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
                 <div class="flex items-center gap-1.5">
                   <button type="button" onclick="openTrixBookLinkPopover('trix-note-editor-${escapeHtml(cat.id)}')" class="text-[11px] font-medium text-stone-700 hover:text-stone-950 bg-white border border-stone-200 hover:border-stone-300 px-2 py-1 rounded transition cursor-pointer">📖 Link a book</button>
-                  <button type="button" onclick="stageModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-semibold text-white bg-stone-800 hover:bg-stone-950 px-2.5 py-1 rounded transition cursor-pointer">✓ Add Note</button>
+                  <button id="modal-note-stage-btn-${escapeHtml(cat.id)}" type="button" onclick="stageModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-semibold text-white bg-stone-800 hover:bg-stone-950 px-2.5 py-1 rounded transition cursor-pointer">✓ Add Note</button>
                 </div>
               </div>
             </div>
@@ -3856,6 +3963,8 @@
 
       CATEGORIES.forEach(cat => {
         const noteState = modalDraftNotes[cat.id];
+        renderStagedNotesList(cat.id);
+        updateModalNoteButtonState(cat.id);
         const ed = document.getElementById(`trix-note-editor-${cat.id}`);
         if (!ed) return;
         ed.addEventListener('trix-change', () => {
@@ -4295,20 +4404,46 @@
       flushOpenModalCategoryNotesFromDom();
       const selectedCats = Object.keys(modalDraftVotes);
       const enteredNotes = [];
+      const updatedExistingNotes = [];
+      const deletedExistingNoteIds = [];
       CATEGORIES.forEach(cat => {
         const state = modalDraftNotes[cat.id];
         if (!state) return;
+        if (Array.isArray(state.deletedNoteIds)) {
+          state.deletedNoteIds.forEach(delId => {
+            if (delId) deletedExistingNoteIds.push({ catId: cat.id, noteId: delId });
+          });
+        }
         if (Array.isArray(state.staged)) {
           state.staged.forEach(sItem => {
             if (sItem && sItem.text && stripHtmlTags(sItem.text).length > 0) {
-              enteredNotes.push([cat.id, { text: sItem.text, spoiler: Boolean(sItem.spoiler) }]);
+              if (sItem.existingNoteId) {
+                updatedExistingNotes.push({
+                  catId: cat.id,
+                  noteId: sItem.existingNoteId,
+                  text: sanitizeRichHtml(sItem.text),
+                  spoiler: Boolean(sItem.spoiler)
+                });
+              } else {
+                enteredNotes.push([cat.id, { text: sItem.text, spoiler: Boolean(sItem.spoiler) }]);
+              }
             }
           });
         }
         if (state.text && stripHtmlTags(state.text).length > 0) {
-          enteredNotes.push([cat.id, { text: state.text, spoiler: Boolean(state.spoiler) }]);
+          if (state.editingExistingNoteId) {
+            updatedExistingNotes.push({
+              catId: cat.id,
+              noteId: state.editingExistingNoteId,
+              text: sanitizeRichHtml(state.text),
+              spoiler: Boolean(state.spoiler)
+            });
+          } else {
+            enteredNotes.push([cat.id, { text: state.text, spoiler: Boolean(state.spoiler) }]);
+          }
         }
       });
+      const hasNoteMutations = enteredNotes.length > 0 || updatedExistingNotes.length > 0 || deletedExistingNoteIds.length > 0;
       const hasSuggestion = Boolean(modalSuggestedBook && modalSuggestedBook.title);
 
       const sTrixEl = document.getElementById('modalSeriesTrixEditor');
@@ -4327,7 +4462,7 @@
         (previousVotedGenre && chosenGenre !== previousVotedGenre)
       );
 
-      if (selectedCats.length === 0 && enteredNotes.length === 0 && !hasSuggestion && !hasSeriesNote && !hasGenreChange) {
+      if (selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasSeriesNote && !hasGenreChange) {
         showToast('Select a severity level, add a note, or adjust genre');
         return;
       }
@@ -4344,7 +4479,7 @@
         return;
       }
 
-      if (selectedCats.length > 0 || enteredNotes.length > 0) {
+      if (selectedCats.length > 0 || hasNoteMutations) {
         if (book.status !== 'verified') book.status = 'verified';
         // Move newly reviewed/updated book to the end of BOOKS so .reverse() places it at the top of Recently Verified Titles
         delete BOOKS[book.id];
@@ -4359,6 +4494,20 @@
         selectedCats.forEach(catId => {
           const chosenLevel = modalDraftVotes[catId];
           book.ratings[catId].votes[chosenLevel] = (book.ratings[catId].votes[chosenLevel] || 0) + 1;
+        });
+
+        deletedExistingNoteIds.forEach(({ catId, noteId }) => {
+          if (book.ratings[catId]?.notes) {
+            book.ratings[catId].notes = book.ratings[catId].notes.filter(n => String(n.id) !== String(noteId));
+          }
+        });
+
+        updatedExistingNotes.forEach(({ catId, noteId, text, spoiler }) => {
+          const existingNote = book.ratings[catId]?.notes?.find(n => String(n.id) === String(noteId));
+          if (existingNote) {
+            existingNote.text = text;
+            existingNote.spoiler = spoiler;
+          }
         });
 
         enteredNotes.forEach(([catId, noteObj], idx) => {
@@ -4457,8 +4606,16 @@
       updateContributionsBadge();
       
       // Check sync response and catch database errors clearly
-      if (selectedCats.length > 0 || enteredNotes.length > 0 || createdRecObj || createdSeriesNoteObj || hasGenreChange) {
-        const syncRes = await db.syncRating(book, modalDraftVotes, enteredNotes, createdRecObj, createdSeriesNoteObj);
+      if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || createdSeriesNoteObj || hasGenreChange) {
+        const syncRes = await db.syncRating(
+          book,
+          modalDraftVotes,
+          enteredNotes,
+          createdRecObj,
+          createdSeriesNoteObj,
+          updatedExistingNotes,
+          deletedExistingNoteIds
+        );
         if (!syncRes.ok) {
           showToast(`Database error: ${syncRes.reason || 'Check RLS policies'}`);
           return;

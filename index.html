@@ -271,7 +271,7 @@
   <!-- Toast Notification -->
   <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-stone-700 transition-opacity"></div>
 
-  <!-- Supporter Tip Jar Modal -->
+  <!-- Ko-fi Support Modal -->
   <div id="supportModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
@@ -280,39 +280,15 @@
       </div>
       <div class="p-5 space-y-4">
         <div class="space-y-1.5">
-          <h3 class="text-base font-bold text-stone-900">Keep the index fast, independent &amp; clutter-free</h3>
+          <h3 class="text-base font-bold text-stone-900">Keep the index free and ad-free</h3>
           <p class="text-xs text-stone-600 leading-relaxed">
-            <strong>Should I Read?</strong> is independently maintained. Small reader tips cover database hosting and keep intrusive pop-ups off the site.
+            Tips help cover hosting. Thank you for supporting the index.
           </p>
         </div>
 
-        <div class="grid grid-cols-3 gap-2.5 pt-1">
-          <button type="button" onclick="selectSupportTier(3)" class="support-tier-btn py-2.5 px-3 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-center transition cursor-pointer" data-amount="3">
-            <div class="text-sm font-bold text-stone-900">$3</div>
-            <div class="text-[11px] text-stone-500">Coffee</div>
-          </button>
-          <button type="button" onclick="selectSupportTier(5)" class="support-tier-btn py-2.5 px-3 rounded-lg border border-stone-900 bg-stone-900 text-white text-center transition cursor-pointer" data-amount="5">
-            <div class="text-sm font-bold">$5</div>
-            <div class="text-[11px] text-stone-300">Paperback</div>
-          </button>
-          <button type="button" onclick="selectSupportTier(15)" class="support-tier-btn py-2.5 px-3 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-center transition cursor-pointer" data-amount="15">
-            <div class="text-sm font-bold text-stone-900">$15</div>
-            <div class="text-[11px] text-stone-500">Patron</div>
-          </button>
-        </div>
-
-        <button
-          type="button"
-          id="confirmSupportBtn"
-          onclick="completeSupportTip()"
-          class="w-full py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
-        >
-          Contribute $5 &amp; Unlock Supporter Badge
-        </button>
-
-        <p class="text-[11px] text-stone-400 leading-relaxed text-center">
-          One-time contribution via Stripe / Ko-fi · Unlocks a Supporter badge on your reader profile.
-        </p>
+        <a href="https://ko-fi.com/davebondeson" target="_blank" rel="noopener noreferrer" onclick="closeSupportModal()" class="inline-flex w-full items-center justify-center gap-2 py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition">
+          Support on Ko-fi ↗
+        </a>
       </div>
     </div>
   </div>
@@ -595,10 +571,9 @@
   </div>
 
   <script>
-    // === AFFILIATE & PAYMENT CONFIGURATION (Update these placeholders before deploying) ===
+    // === AFFILIATE CONFIGURATION (Update these placeholders before deploying) ===
     const AMAZON_TAG = 'YOUR_AMAZON_TAG-20';
     const BOOKSHOP_AFFILIATE_ID = 'YOUR_BOOKSHOP_ID';
-    const STRIPE_PAYMENT_LINK = 'https://buy.stripe.com/your_live_payment_link';
 
     const GENRES = [
       'Fantasy',
@@ -1396,7 +1371,6 @@
     let guestRatingsUsedToday = loadGuestQuotaToday();
     let isVerifiedUser = false;
     let verifiedUserEmail = '';
-    let selectedSupportAmount = 5;
     let userSubmittedRatings = {};
     let communityCategoryVotes = [];
 
@@ -3350,28 +3324,6 @@
 
     function openSupportModal() { document.getElementById('supportModal').classList.remove('hidden'); }
     function closeSupportModal() { document.getElementById('supportModal').classList.add('hidden'); }
-    function selectSupportTier(amount) {
-      selectedSupportAmount = amount;
-      document.querySelectorAll('.support-tier-btn').forEach(btn => {
-        const isMatch = Number(btn.dataset.amount) === amount;
-        btn.classList.toggle('border-stone-900', isMatch);
-        btn.classList.toggle('bg-stone-900', isMatch);
-        btn.classList.toggle('text-white', isMatch);
-        btn.classList.toggle('border-stone-200', !isMatch);
-        btn.classList.toggle('bg-stone-50', !isMatch);
-      });
-      const confirmBtn = document.getElementById('confirmSupportBtn');
-      if (confirmBtn) {
-        confirmBtn.textContent = `Contribute $${amount} & Unlock Supporter Badge`;
-      }
-    }
-    function completeSupportTip() {
-      closeSupportModal();
-      const checkoutUrl = `${STRIPE_PAYMENT_LINK}?prefilled_amount=${selectedSupportAmount * 100}`;
-      window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
-      showToast(`Thank you! Opening secure Stripe checkout ($${selectedSupportAmount})...`);
-    }
-
     function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }
     function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
 

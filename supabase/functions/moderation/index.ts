@@ -72,8 +72,20 @@ Deno.serve(async (req) => {
       admin.rpc('moderation_book_rankings'),
       admin.from('moderation_actions').select('id,moderator_id,target_user_id,report_id,action,details,created_at').order('created_at', { ascending: false }).limit(25),
     ]);
-    const failed = [reports, restrictions, books, votes7, votes30, notes7, notes30, rankings, activity].some((r) => r.error);
-    if (failed) return json({ error: 'Could not load moderation data.' }, 500);
+    const failedQueries = [
+      ['reports', reports], ['restrictions', restrictions], ['books', books],
+      ['ratings-7d', votes7], ['ratings-30d', votes30],
+      ['notes-7d', notes7], ['notes-30d', notes30],
+      ['rankings', rankings], ['activity', activity],
+    ].filter(([, result]) => result.error).map(([name, result]) => ({
+      name,
+      code: result.error.code || 'unknown',
+      message: result.error.message,
+    }));
+    if (failedQueries.length) {
+      console.error('Moderation dashboard query failures:', JSON.stringify(failedQueries));
+      return json({ error: 'Could not load moderation data.', failed: failedQueries.map((item) => item.name) }, 500);
+    }
     return json({
       metrics: { openReports: reports.count || 0, activeRestrictions: restrictions.count || 0, books: books.count || 0, votes7d: votes7.count || 0, votes30d: votes30.count || 0, notes7d: notes7.count || 0, notes30d: notes30.count || 0 },
       reports: reports.data || [], restrictions: restrictions.data || [], rankings: rankings.data || [], activity: activity.data || [],

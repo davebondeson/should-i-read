@@ -317,6 +317,9 @@
     <!-- My Content Profile Container -->
     <section id="contributionsViewArea" class="hidden space-y-6"></section>
 
+    <!-- Private moderator tools -->
+    <section id="moderationViewArea" class="hidden space-y-6"></section>
+
     <!-- Book Detail View Container -->
     <div id="bookViewArea" class="hidden space-y-5">
       <!-- Post-Rating Author Queue Banner (Rapid-fire content triage for same author) -->
@@ -415,6 +418,28 @@
     </div>
   </div>
 
+  <div id="bookReportModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="bookReportHeading">
+    <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
+        <div><span class="text-xs text-stone-500">Report a book page</span><h2 id="bookReportHeading" class="text-sm font-bold text-stone-900">Help us review this book</h2></div>
+        <button type="button" onclick="closeBookReportModal()" aria-label="Close report form" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+      </div>
+      <form class="p-5 space-y-4" onsubmit="submitBookReport(event)">
+        <label class="block text-xs font-medium text-stone-700">What should we review?
+          <select id="bookReportReason" required class="mt-1.5 w-full border border-stone-200 rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="">Choose a reason</option><option value="incorrect_info">Incorrect book information</option><option value="spam">Spam or manipulation</option><option value="inappropriate">Inappropriate content</option><option value="duplicate">Duplicate book page</option><option value="other">Something else</option>
+          </select>
+        </label>
+        <label class="block text-xs font-medium text-stone-700">Details <span class="font-normal text-stone-400">(optional)</span>
+          <textarea id="bookReportDetails" rows="3" maxlength="1000" class="mt-1.5 w-full border border-stone-200 rounded-lg px-3 py-2 text-sm" placeholder="A short note for moderators"></textarea>
+        </label>
+        <p class="text-[11px] text-stone-500">Reports are private and reviewed by moderators.</p>
+        <div class="flex justify-end gap-2"><button type="button" onclick="closeBookReportModal()" class="px-3 py-2 text-xs text-stone-600">Cancel</button><button type="submit" class="px-4 py-2 bg-stone-900 text-white text-xs font-semibold rounded-lg">Send report</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes & Similar Book Suggestion) -->
   <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes & Similar Book Suggestion) -->
   <div id="rateModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-lg rounded-xl border border-stone-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
@@ -873,10 +898,24 @@
       : null;
 
     let currentSupabaseUserId = null;
+    let currentUserIsModerator = false;
+
+    async function refreshModeratorAccess() {
+      currentUserIsModerator = false;
+      if (supabaseClient && currentSupabaseUserId) {
+        try {
+          const { data, error } = await supabaseClient.functions.invoke('moderation', { body: { action: 'check-access' } });
+          currentUserIsModerator = !error && Boolean(data?.ok);
+        } catch (error) { currentUserIsModerator = false; }
+      }
+      if (currentView === 'contributions') renderContributionsPage();
+      if (currentView === 'moderation' && !currentUserIsModerator) openContributionsPage();
+    }
 
     function applySupabaseUserState(user) {
       if (!user) return;
       currentSupabaseUserId = user.id;
+      refreshModeratorAccess();
       const isPermanentAccount = !user.is_anonymous && (
         Boolean(user.email) ||
         (Array.isArray(user.identities) && user.identities.length > 0)
@@ -1762,11 +1801,92 @@
       document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
+      document.getElementById('moderationViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.remove('hidden');
       document.getElementById('headerSearchRow').classList.remove('hidden');
       updateNavPills();
       renderContributionsPage();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openModerationPage(skipPushState = false) {
+      if (!currentUserIsModerator) {
+        showToast('Moderator access required.');
+        openContributionsPage();
+        return;
+      }
+      currentView = 'moderation';
+      if (!skipPushState && window.location.pathname !== '/moderation') window.history.pushState({ view: 'moderation' }, '', '/moderation');
+      ['homeViewArea', 'browseViewArea', 'bookViewArea', 'staticViewArea', 'contributionsViewArea'].forEach(id => document.getElementById(id).classList.add('hidden'));
+      document.getElementById('moderationViewArea').classList.remove('hidden');
+      document.getElementById('headerSearchRow').classList.remove('hidden');
+      updateNavPills();
+      renderModerationPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    const moderationReasonLabels = { incorrect_info: 'Incorrect information', spam: 'Spam or manipulation', inappropriate: 'Inappropriate content', duplicate: 'Duplicate page', other: 'Other' };
+
+    async function moderationRequest(body) {
+      const { data, error } = await supabaseClient.functions.invoke('moderation', { body });
+      if (error) {
+        let message = data?.error;
+        try { if (!message && error.context?.json) message = (await error.context.json()).error; } catch (e) {}
+        throw new Error(message || error.message || 'Moderation request failed.');
+      }
+      if (data?.error) throw new Error(data.error);
+      return data;
+    }
+
+    async function renderModerationPage() {
+      const area = document.getElementById('moderationViewArea');
+      if (!area || !currentUserIsModerator) return;
+      document.title = 'Should I Read? — Moderation';
+      area.innerHTML = '<div class="p-6 text-sm text-stone-500">Loading moderation tools…</div>';
+      try {
+        const data = await moderationRequest({ action: 'dashboard' });
+        if (currentView !== 'moderation') return;
+        const m = data.metrics || {};
+        const metric = (label, value) => `<div class="rounded-xl border border-stone-200 bg-white p-4"><div class="text-xs text-stone-500">${label}</div><div class="mt-1 text-2xl font-bold tabular-nums text-stone-900">${Number(value) || 0}</div></div>`;
+        const reportCards = (data.reports || []).map(report => {
+          return `<article class="rounded-xl border border-stone-200 bg-white p-4 space-y-3"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><div class="text-sm font-semibold text-stone-900">${escapeHtml(report.book_title || report.book_id)} <span class="font-normal text-stone-500">by ${escapeHtml(report.book_author || 'Unknown')}</span></div><div class="mt-1 text-xs text-stone-600">${escapeHtml(moderationReasonLabels[report.reason] || report.reason)} · ${new Date(report.created_at).toLocaleString()}</div>${report.details ? `<p class="mt-2 text-sm text-stone-700 whitespace-pre-wrap">${escapeHtml(report.details)}</p>` : ''}<div class="mt-1 text-[11px] text-stone-400">Book ID: ${escapeHtml(report.book_id)} · Reporter: ${escapeHtml(report.reporter_id || 'Account removed')}</div></div><span class="rounded-full border border-amber-300 px-2.5 py-1 text-xs text-amber-800">${escapeHtml(report.status)}</span></div><textarea id="report-note-${escapeHtml(report.id)}" maxlength="2000" rows="2" class="w-full rounded-lg border border-stone-200 px-3 py-2 text-xs" placeholder="Moderator note">${escapeHtml(report.moderator_note || '')}</textarea><div class="flex flex-wrap gap-2"><button onclick="setReportStatus('${escapeHtml(report.id)}','reviewing')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Reviewing</button><button onclick="setReportStatus('${escapeHtml(report.id)}','resolved')" class="rounded-lg bg-stone-900 px-3 py-1.5 text-xs text-white">Resolve</button><button onclick="setReportStatus('${escapeHtml(report.id)}','dismissed')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Dismiss</button>${report.reporter_id ? `<button onclick="restrictReportedUser('${escapeHtml(report.reporter_id)}')" class="rounded-lg border border-rose-300 px-3 py-1.5 text-xs text-rose-800">Restrict reporter</button>` : ''}</div></article>`;
+        }).join('') || '<p class="rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500">No open book reports.</p>';
+        const restrictionRows = (data.restrictions || []).map(item => `<div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 py-2.5"><div class="min-w-0"><div class="break-all text-xs font-medium text-stone-800">${escapeHtml(item.user_id)}</div><div class="text-xs text-stone-500">${escapeHtml(item.reason)} · until ${item.expires_at ? new Date(item.expires_at).toLocaleDateString() : 'indefinitely'}</div></div><button onclick="liftUserRestriction('${escapeHtml(item.user_id)}')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Lift restriction</button></div>`).join('') || '<p class="py-3 text-xs text-stone-500">No active restrictions.</p>';
+        const activityRows = (data.activity || []).map(item => `<div class="flex flex-wrap justify-between gap-2 border-b border-stone-100 py-2.5 text-xs"><span class="text-stone-700">${escapeHtml(({ report_status: 'Updated a report', restrict_user: 'Restricted an account', unrestrict_user: 'Lifted an account restriction' })[item.action] || item.action)} · ${escapeHtml(item.target_user_id || item.report_id || '—')}</span><span class="text-stone-500">${new Date(item.created_at).toLocaleString()}</span></div>`).join('') || '<p class="py-3 text-xs text-stone-500">No moderation actions yet.</p>';
+        const rankingRows = (data.rankings || []).map(book => {
+          const details = Object.entries(book.category_totals || {}).map(([cat, levels]) => {
+            const total = Object.values(levels || {}).reduce((n, count) => n + Number(count || 0), 0);
+            const top = Object.entries(levels || {}).sort((a,b) => Number(b[1]) - Number(a[1]))[0];
+            return `${escapeHtml(cat)}: ${top ? `${escapeHtml(top[0])} (${top[1]}/${total})` : '—'}`;
+          }).join(' · ');
+          return `<tr class="border-t border-stone-100"><td class="py-2 pr-3 text-xs font-medium">${escapeHtml(book.title)} <span class="font-normal text-stone-500">by ${escapeHtml(book.author)}</span></td><td class="py-2 pr-3 text-xs tabular-nums">${Number(book.contributor_count) || 0}</td><td class="py-2 text-xs text-stone-600">${details || 'No category votes yet'}</td></tr>`;
+        }).join('');
+        area.innerHTML = `<div class="space-y-6"><div class="flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs uppercase tracking-wide text-stone-500">Private tools</p><h1 class="text-2xl font-bold text-stone-900">Moderation</h1></div><button onclick="renderModerationPage()" class="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs">Refresh</button></div><div class="grid grid-cols-2 gap-3 sm:grid-cols-4">${metric('Open reports',m.openReports)}${metric('Books indexed',m.books)}${metric('Ratings · 7 days',m.votes7d)}${metric('Context notes · 7 days',m.notes7d)}${metric('Ratings · 30 days',m.votes30d)}${metric('Context notes · 30 days',m.notes30d)}${metric('Active restrictions',m.activeRestrictions)}</div><section class="space-y-3"><h2 class="text-base font-bold text-stone-900">Book reports</h2><div class="space-y-3">${reportCards}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="mb-2 text-base font-bold text-stone-900">Reader rankings</h2><p class="mb-3 text-xs text-stone-500">Most contributed books, with category consensus and vote counts.</p><div class="overflow-x-auto"><table class="w-full text-left"><thead><tr class="text-[11px] text-stone-500"><th class="pb-2 pr-3">Book</th><th class="pb-2 pr-3">Readers</th><th class="pb-2">Category consensus</th></tr></thead><tbody>${rankingRows || '<tr><td class="py-3 text-xs text-stone-500" colspan="3">No reader ratings yet.</td></tr>'}</tbody></table></div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Recent moderator activity</h2><div class="mt-2">${activityRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Restricted accounts</h2><div class="mt-2">${restrictionRows}</div></section></div>`;
+      } catch (error) {
+        area.innerHTML = `<div class="rounded-xl border border-rose-200 bg-white p-5 text-sm text-rose-800">${escapeHtml(error.message)} <button onclick="renderModerationPage()" class="ml-2 underline">Try again</button></div>`;
+      }
+    }
+
+    async function setReportStatus(reportId, status) {
+      try { const note = document.getElementById(`report-note-${reportId}`)?.value || ''; await moderationRequest({ action: 'update-report', reportId, status, moderatorNote: note }); showToast('Report updated.'); await renderModerationPage(); }
+      catch (error) { showToast(error.message); }
+    }
+
+    async function restrictReportedUser(userId) {
+      const reason = prompt('Why should this account be restricted?');
+      if (!reason) return;
+      const daysAnswer = prompt('How many days? Enter 0 for no end.', '30');
+      if (daysAnswer === null) return;
+      const days = Number(daysAnswer);
+      if (!Number.isFinite(days) || days < 0) { showToast('Enter a valid number of days.'); return; }
+      try { await moderationRequest({ action: 'restrict-user', userId, reason, days }); showToast('Account restricted.'); await renderModerationPage(); }
+      catch (error) { showToast(error.message); }
+    }
+
+    async function liftUserRestriction(userId) {
+      if (!confirm('Lift this account restriction?')) return;
+      try { await moderationRequest({ action: 'unrestrict-user', userId }); showToast('Restriction lifted.'); await renderModerationPage(); }
+      catch (error) { showToast(error.message); }
     }
 
     function openStaticPage(pageId, skipPushState = false) {
@@ -1779,6 +1899,7 @@
       document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('moderationViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.remove('hidden');
       document.getElementById('headerSearchRow').classList.remove('hidden');
       updateNavPills();
@@ -1808,6 +1929,7 @@
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('moderationViewArea').classList.add('hidden');
       document.getElementById('headerSearchRow').classList.add('hidden');
       updateNavPills();
       renderHome();
@@ -1839,6 +1961,7 @@
       document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('moderationViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.remove('hidden');
       document.getElementById('headerSearchRow').classList.remove('hidden');
       updateNavPills();
@@ -1924,6 +2047,7 @@
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
       document.getElementById('contributionsViewArea').classList.add('hidden');
+      document.getElementById('moderationViewArea').classList.add('hidden');
       document.getElementById('browseViewArea').classList.remove('hidden');
       document.getElementById('headerSearchRow').classList.remove('hidden');
       updateNavPills();
@@ -2883,6 +3007,7 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button id="myContentThemeToggle" type="button" onclick="toggleSiteTheme()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer" aria-pressed="false">Dark mode</button>
+              ${currentUserIsModerator ? `<button type="button" onclick="openModerationPage()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer">Moderator tools</button>` : ''}
               <button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer">Sign Out</button>
             </div>
           </div>
@@ -3203,6 +3328,7 @@
 })()}</span></p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="openBookReportModal()" class="inline-flex items-center justify-center px-3 py-2 text-stone-600 border border-stone-200 hover:bg-stone-50 text-xs font-medium rounded-lg transition cursor-pointer" aria-label="Report this book page">Report</button>
                 <button
                   type="button"
                   onclick="shareCurrentBook()"
@@ -3386,6 +3512,32 @@
     function closeSupportModal() { document.getElementById('supportModal').classList.add('hidden'); }
     function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }
     function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
+    async function openBookReportModal() {
+      if (!supabaseClient) { showToast('Reporting is temporarily unavailable.'); return; }
+      const { data } = await supabaseClient.auth.getSession();
+      if (!data?.session?.access_token) {
+        showToast('Sign in to report a book page.');
+        openAuthModal();
+        return;
+      }
+      document.getElementById('bookReportReason').value = '';
+      document.getElementById('bookReportDetails').value = '';
+      document.getElementById('bookReportModal').classList.remove('hidden');
+    }
+
+    function closeBookReportModal() { document.getElementById('bookReportModal').classList.add('hidden'); }
+
+    async function submitBookReport(event) {
+      event.preventDefault();
+      const book = BOOKS[currentBookId];
+      if (!book) return;
+      try {
+        await moderationRequest({ action: 'submit-report', bookId: book.id, bookTitle: book.title, bookAuthor: book.author, reason: document.getElementById('bookReportReason').value, details: document.getElementById('bookReportDetails').value });
+        closeBookReportModal();
+        showToast('Thanks. Your report was sent for review.');
+      } catch (error) { showToast(error.message); }
+    }
+
 
     async function signInWithGoogle() {
       if (!supabaseClient) return;
@@ -5084,6 +5236,7 @@
       if (e.key === 'Escape') {
         closeRateModal();
         closeAuthModal();
+        closeBookReportModal();
         closeSupportModal();
         closeScannerModal();
         closeAllDropdowns();
@@ -5109,6 +5262,7 @@
     });
 
     async function handleInitialRoute() {
+      if (currentSupabaseUserId) await refreshModeratorAccess();
       const path = window.location.pathname;
       const hash = window.location.hash.replace('#', '');
       const cleanPath = path.replace(/^\/+|\/+$/g, '');
@@ -5151,12 +5305,21 @@
         return;
       }
 
-      if (['about', 'guidelines', 'moderation', 'privacy'].includes(cleanPath)) {
+      if (cleanPath === 'moderation') {
+        if (currentUserIsModerator) openModerationPage(true);
+        else openContributionsPage(true);
+        return;
+      }
+
+      if (['about', 'guidelines', 'privacy'].includes(cleanPath)) {
         openStaticPage(cleanPath, true);
         return;
       }
 
-      if (['about', 'guidelines', 'moderation', 'privacy'].includes(hash)) {
+      if (hash === 'moderation') {
+        if (currentUserIsModerator) openModerationPage(true);
+        else openContributionsPage(true);
+      } else if (['about', 'guidelines', 'privacy'].includes(hash)) {
         openStaticPage(hash, true);
       } else {
         goHome(true);
@@ -5179,6 +5342,9 @@
         openBrowsePage(true);
       } else if (event.state?.view === 'contributions') {
         openContributionsPage(true);
+      } else if (event.state?.view === 'moderation') {
+        if (currentUserIsModerator) openModerationPage(true);
+        else openContributionsPage(true);
       } else {
         handleInitialRoute();
       }

@@ -123,6 +123,37 @@
     .rich-text-render blockquote { border-left: 2px solid #d6d3d1; padding-left: 0.65rem; color: #57534e; font-style: italic; margin: 0.25rem 0; }
     .rich-text-render a { color: #1c1917; text-decoration: underline; }
     .rich-text-render pre, .rich-text-render code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; background: #f5f5f4; padding: 0.1rem 0.25rem; border-radius: 0.25rem; }
+    #contributionsViewArea.my-content-dark { color: #e7e5e4; }
+    #contributionsViewArea.my-content-dark > div,
+    #contributionsViewArea.my-content-dark .bg-white,
+    #contributionsViewArea.my-content-dark .bg-stone-50,
+    #contributionsViewArea.my-content-dark .bg-stone-50\/60,
+    #contributionsViewArea.my-content-dark .bg-stone-50\/70,
+    #contributionsViewArea.my-content-dark .bg-stone-50\/40,
+    #contributionsViewArea.my-content-dark .bg-stone-100 { background-color: #292524 !important; }
+    #contributionsViewArea.my-content-dark .hover\:bg-stone-100:hover,
+    #contributionsViewArea.my-content-dark .hover\:bg-stone-200:hover { background-color: #44403c !important; }
+    #contributionsViewArea.my-content-dark .border-stone-100,
+    #contributionsViewArea.my-content-dark .border-stone-200,
+    #contributionsViewArea.my-content-dark .border-stone-200\/80,
+    #contributionsViewArea.my-content-dark .border-stone-300,
+    #contributionsViewArea.my-content-dark .border-stone-400 { border-color: #57534e !important; }
+    #contributionsViewArea.my-content-dark .text-stone-900,
+    #contributionsViewArea.my-content-dark .text-stone-800,
+    #contributionsViewArea.my-content-dark .text-stone-700 { color: #f5f5f4 !important; }
+    #contributionsViewArea.my-content-dark .text-stone-600,
+    #contributionsViewArea.my-content-dark .text-stone-500,
+    #contributionsViewArea.my-content-dark .text-stone-400 { color: #d6d3d1 !important; }
+    #contributionsViewArea.my-content-dark .text-emerald-800 { color: #6ee7b7 !important; }
+    #contributionsViewArea.my-content-dark .text-rose-700 { color: #fda4af !important; }
+    #contributionsViewArea.my-content-dark .text-amber-800 { color: #fcd34d !important; }
+    #contributionsViewArea.my-content-dark input,
+    #contributionsViewArea.my-content-dark textarea,
+    #contributionsViewArea.my-content-dark trix-editor { background-color: #1c1917 !important; color: #f5f5f4 !important; border-color: #57534e !important; }
+    #contributionsViewArea.my-content-dark .rich-text-render strong,
+    #contributionsViewArea.my-content-dark .rich-text-render b { color: #f5f5f4; }
+    #contributionsViewArea.my-content-dark .rich-text-render code,
+    #contributionsViewArea.my-content-dark .rich-text-render pre { background-color: #1c1917; color: #e7e5e4; }
     .book-pill {
       display: inline-flex;
       align-items: center;
@@ -173,7 +204,7 @@
             Rating Scale
           </button>
           <button id="pill-contributions" type="button" onclick="openContributionsPage()" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer inline-flex items-center gap-1.5">
-            <span>My Contributions</span>
+            <span>My Content</span>
             <span id="contributionsCountBadge" class="hidden text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-stone-200 text-stone-800">0</span>
           </button>
         </nav>
@@ -257,13 +288,12 @@
         <span>·</span>
         <span>Reader-Verified Content Index</span>
       </div>
-      <nav class="flex flex-wrap items-center gap-4">
+      <nav class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
         <button type="button" onclick="openStaticPage('about')" class="hover:text-stone-900 transition cursor-pointer">About</button>
         <button type="button" onclick="openStaticPage('guidelines')" class="hover:text-stone-900 transition cursor-pointer">Rating Scale</button>
-        <button type="button" onclick="openStaticPage('moderation')" class="hover:text-stone-900 transition cursor-pointer">Verification &amp; Safety</button>
-        <button type="button" onclick="openStaticPage('privacy')" class="hover:text-stone-900 transition cursor-pointer">Privacy &amp; Terms</button>
-        <a href="mailto:feedback@should-i-read.com?subject=Feedback%20for%20Should%20I%20Read%3F" class="hover:text-stone-900 transition">Something confusing? Send feedback</a>
-        <button type="button" onclick="openSupportModal()" class="font-medium text-stone-700 hover:text-stone-900 transition cursor-pointer">Support the Index</button>
+        <button type="button" onclick="openStaticPage('privacy')" class="hover:text-stone-900 transition cursor-pointer">Privacy</button>
+        <a href="mailto:feedback@should-i-read.com?subject=Feedback%20for%20Should%20I%20Read%3F" class="hover:text-stone-900 transition">Feedback</a>
+        <button type="button" onclick="openSupportModal()" class="font-medium text-stone-700 hover:text-stone-900 transition cursor-pointer">Support</button>
       </nav>
     </div>
   </footer>
@@ -2615,7 +2645,7 @@
               <div class="space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">4. Terms of Use &amp; Account Deletion</h2>
                 <p>
-                  Content ratings reflect reader contributions and bibliographic information, provided for informational guidance only. By submitting notes or recommendations, you grant Should I Read? a non-exclusive license to display your contributions on the index. You may edit or delete your context notes anytime under <strong>My Contributions</strong>, or request full account deletion by contacting the site administrator.
+                  Content ratings reflect reader contributions and bibliographic information, provided for informational guidance only. By submitting notes or recommendations, you grant Should I Read? a non-exclusive license to display your contributions on the index. You may edit or delete your context notes anytime under <strong>My Content</strong>, or request full account deletion by contacting the site administrator.
                 </p>
               </div>
             </div>
@@ -2692,63 +2722,23 @@
     }
 
     function renderContributionsPage() {
-      document.title = "Should I Read? — My Contributions";
+      document.title = "Should I Read? — My Content";
       const area = document.getElementById('contributionsViewArea');
       if (!area) return;
-      const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount } = getUserContributionsSummary();
-      const ratingTendency = getUserRatingTendency();
-
-      const cloudStatusBadge = db.isLive()
-        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Database Connected</span>`
-        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Local Preview Mode</span>`;
-
-      const accountStatusBadge = isVerifiedUser
-        ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-800 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Signed In (${escapeHtml(verifiedUserEmail || 'Google')})</span>`
-        : `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 border border-stone-200 px-2.5 py-1 rounded-full">Guest Session (${Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday)}/${GUEST_DAILY_LIMIT} guest ratings left today)</span>`;
-
-      const accountExplainerHtml = isVerifiedUser
-        ? `
-          <div class="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="space-y-1">
-              <div class="text-xs font-bold text-emerald-950">Your Reader Account is Active</div>
-              <p class="text-xs text-emerald-900/90 leading-relaxed">
-                Every rating, context note, and recommendation you submit is tied to your profile—unlocking unlimited daily ratings, cross-device editing, and weighted community consensus.
-              </p>
-            </div>
-            <button type="button" onclick="goHome(false, true)" class="px-3.5 py-2 bg-emerald-900 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center">
-              Rate Another Book
-            </button>
-          </div>
-        `
-        : `
-          <div class="p-4 sm:p-5 rounded-xl bg-stone-50 border border-stone-200 space-y-3">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="space-y-1">
-                <div class="text-sm font-bold text-stone-900">Why create a free reader account?</div>
-                <p class="text-xs text-stone-600 leading-relaxed">
-                  You can browse everything and submit up to ${GUEST_DAILY_LIMIT} guest contributions in a rolling 24 hours without signing in. Guest contributions are saved, and creating an account keeps them with you across devices and removes the guest limit:
-                </p>
-              </div>
-              <button type="button" onclick="openAuthModal()" class="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center">
-                Create Account / Sign In
-              </button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 text-xs">
-              <div class="p-3 rounded-lg bg-white border border-stone-200/80 space-y-1">
-                <div class="font-semibold text-stone-900">Unlimited Ratings</div>
-                <p class="text-stone-600 leading-relaxed">Remove the ${GUEST_DAILY_LIMIT}-per-day guest limit so you can rate your entire bookshelf at once.</p>
-              </div>
-              <div class="p-3 rounded-lg bg-white border border-stone-200/80 space-y-1">
-                <div class="font-semibold text-stone-900">Sync &amp; Edit Anywhere</div>
-                <p class="text-stone-600 leading-relaxed">Keep your rated books and context notes saved across devices so you can update them anytime.</p>
-              </div>
-              <div class="p-3 rounded-lg bg-white border border-stone-200/80 space-y-1">
-                <div class="font-semibold text-stone-900">Spam-Resistant Consensus</div>
-                <p class="text-stone-600 leading-relaxed">Verified reader accounts prevent automated bot brigading and keep community scores reliable.</p>
-              </div>
-            </div>
+      if (!isVerifiedUser) {
+        area.classList.remove('my-content-dark');
+        area.innerHTML = `
+          <div class="max-w-2xl mx-auto bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-4 text-center">
+            <div class="w-11 h-11 mx-auto rounded-full bg-stone-100 flex items-center justify-center text-stone-700" aria-hidden="true">▤</div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">My Content</h1>
+            <p class="text-sm text-stone-600 max-w-lg mx-auto leading-relaxed">Sign in to see your ratings, notes, and recommendations.</p>
+            <button type="button" onclick="openAuthModal()" class="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Sign In / Create Account</button>
           </div>
         `;
+        return;
+      }
+      const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount } = getUserContributionsSummary();
+      const ratingTendency = getUserRatingTendency();
 
       const ratedBooksHtml = ratedBookIds.length > 0
         ? ratedBookIds.map(bookId => {
@@ -2828,16 +2818,16 @@
         <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-stone-200">
             <div class="space-y-2">
-              <div class="flex flex-wrap items-center gap-2">${cloudStatusBadge}${accountStatusBadge}</div>
-              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">My Contributions</h1>
+              <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">My Content</h1>
               <p class="text-xs text-stone-600 max-w-2xl leading-relaxed">
                 Track every book you’ve rated and manage your reader context notes. More readers make the shared ratings stronger.
               </p>
             </div>
-            ${!isVerifiedUser ? `<button type="button" onclick="openAuthModal()" class="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer">Sign In / Create Account</button>` : `<button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer">Sign Out</button>`}
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="myContentThemeToggle" type="button" onclick="toggleMyContentDarkMode()" class="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer" aria-pressed="false">Dark mode</button>
+              <button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer">Sign Out</button>
+            </div>
           </div>
-
-          ${accountExplainerHtml}
 
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Books Rated</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${ratedBookIds.length}</div></div>
@@ -2850,6 +2840,40 @@
           <div class="space-y-3 pt-2 border-t border-stone-100"><h2 class="text-sm font-bold text-stone-900">Your Context Notes</h2><div class="space-y-2.5">${userNotesHtml}</div></div>
         </div>
       `;
+      const darkMode = getMyContentDarkModePreference();
+      area.classList.toggle('my-content-dark', darkMode);
+      const themeToggle = document.getElementById('myContentThemeToggle');
+      if (themeToggle) {
+        themeToggle.textContent = darkMode ? 'Light mode' : 'Dark mode';
+        themeToggle.setAttribute('aria-pressed', String(darkMode));
+      }
+    }
+
+    function getMyContentDarkModePreference() {
+      if (!currentSupabaseUserId) return false;
+      try {
+        return localStorage.getItem(`sir_my_content_dark_${currentSupabaseUserId}`) === 'true';
+      } catch (error) {
+        return false;
+      }
+    }
+
+    function toggleMyContentDarkMode() {
+      if (!isVerifiedUser || !currentSupabaseUserId) return;
+      const key = `sir_my_content_dark_${currentSupabaseUserId}`;
+      const area = document.getElementById('contributionsViewArea');
+      const enableDarkMode = !area?.classList.contains('my-content-dark');
+      try {
+        localStorage.setItem(key, String(enableDarkMode));
+      } catch (error) {
+        // Keep the in-page toggle usable even if browser storage is unavailable.
+      }
+      area?.classList.toggle('my-content-dark', enableDarkMode);
+      const themeToggle = document.getElementById('myContentThemeToggle');
+      if (themeToggle) {
+        themeToggle.textContent = enableDarkMode ? 'Light mode' : 'Dark mode';
+        themeToggle.setAttribute('aria-pressed', String(enableDarkMode));
+      }
     }
 
     function openRecommendedBook(rec) {

@@ -260,7 +260,6 @@
             <span>My Content</span>
             <span id="contributionsCountBadge" class="hidden text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-stone-200 text-stone-800">0</span>
           </button>
-          <button id="globalThemeToggle" type="button" onclick="toggleSiteTheme()" class="hidden text-xs font-medium px-2.5 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 transition cursor-pointer" aria-label="Turn on dark mode" aria-pressed="false">Dark</button>
         </nav>
       </div>
 
@@ -1505,6 +1504,7 @@
         browsePill.className = isBrowseActive
           ? 'header-nav-pill text-xs font-semibold px-3 py-1.5 rounded-md border border-stone-900 bg-stone-900 text-white transition cursor-pointer'
           : 'header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 transition cursor-pointer';
+        browsePill.classList.toggle('hidden', currentView === 'home');
       }
 
       const headerNavPills = {
@@ -2786,9 +2786,13 @@
             <div class="w-11 h-11 mx-auto rounded-full bg-stone-100 flex items-center justify-center text-stone-700" aria-hidden="true">▤</div>
             <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">My Content</h1>
             <p class="text-sm text-stone-600 max-w-lg mx-auto leading-relaxed">Sign in to see your ratings, notes, and recommendations.</p>
-            <button type="button" onclick="openAuthModal()" class="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Sign In / Create Account</button>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button id="myContentThemeToggle" type="button" onclick="toggleSiteTheme()" class="px-3.5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer" aria-label="Dark mode is available for signed-in users" aria-pressed="false">Dark mode</button>
+              <button type="button" onclick="openAuthModal()" class="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Sign In / Create Account</button>
+            </div>
           </div>
         `;
+        syncSiteTheme();
         return;
       }
       const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount } = getUserContributionsSummary();
@@ -2878,6 +2882,7 @@
               </p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
+              <button id="myContentThemeToggle" type="button" onclick="toggleSiteTheme()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer" aria-pressed="false">Dark mode</button>
               <button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer">Sign Out</button>
             </div>
           </div>
@@ -2893,6 +2898,7 @@
           <div class="space-y-3 pt-2 border-t border-stone-100"><h2 class="text-sm font-bold text-stone-900">Your Context Notes</h2><div class="space-y-2.5">${userNotesHtml}</div></div>
         </div>
       `;
+      syncSiteTheme();
     }
 
     function getMyContentDarkModePreference() {
@@ -2907,16 +2913,18 @@
     function syncSiteTheme() {
       const darkMode = isVerifiedUser && Boolean(currentSupabaseUserId) && getMyContentDarkModePreference();
       document.body.classList.toggle('site-dark', darkMode);
-      const themeToggle = document.getElementById('globalThemeToggle');
+      const themeToggle = document.getElementById('myContentThemeToggle');
       if (!themeToggle) return;
-      themeToggle.classList.toggle('hidden', !isVerifiedUser || !currentSupabaseUserId);
-      themeToggle.textContent = darkMode ? 'Light' : 'Dark';
-      themeToggle.setAttribute('aria-label', darkMode ? 'Turn off dark mode' : 'Turn on dark mode');
+      themeToggle.textContent = darkMode ? 'Light mode' : 'Dark mode';
+      themeToggle.setAttribute('aria-label', darkMode ? 'Turn off dark mode' : isVerifiedUser ? 'Turn on dark mode' : 'Dark mode is available for signed-in users');
       themeToggle.setAttribute('aria-pressed', String(darkMode));
     }
 
     function toggleSiteTheme() {
-      if (!isVerifiedUser || !currentSupabaseUserId) return;
+      if (!isVerifiedUser || !currentSupabaseUserId) {
+        showToast('Dark mode is available for signed-in users.');
+        return;
+      }
       const key = `sir_my_content_dark_${currentSupabaseUserId}`;
       const enableDarkMode = !document.body.classList.contains('site-dark');
       try {

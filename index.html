@@ -148,7 +148,7 @@
 <body class="min-h-screen flex flex-col antialiased selection:bg-stone-200 selection:text-stone-900">
 
   <!-- Top Navigation & Persistent Search Bar -->
-  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-stone-200">
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-stone-200">
     <div class="max-w-4xl mx-auto px-4 py-3 space-y-2.5">
       <div class="flex items-center justify-between gap-3 flex-wrap">
         <!-- Brand Mark (Clicking returns to Homepage) -->
@@ -180,7 +180,8 @@
       </div>
 
       <!-- Compact Search + Barcode Scanner Row (Shown on sub-pages) -->
-      <div id="headerSearchRow" class="hidden flex items-stretch gap-2">
+      <div id="headerSearchRow" class="hidden">
+        <div class="flex items-stretch gap-2">
         <div class="relative flex-1">
           <span class="absolute inset-y-0 left-3 flex items-center text-stone-400 pointer-events-none">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -213,6 +214,7 @@
           </svg>
           <span>Scan ISBN</span>
         </button>
+        </div>
       </div>
     </div>
   </header>
@@ -237,7 +239,7 @@
       <section id="authorQueueArea" class="hidden"></section>
 
       <!-- Book Metadata & Consensus Header Card -->
-      <section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-2xs"></section>
+      <section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-sm"></section>
 
       <!-- 5 Category Cards or Unrated State -->
       <section id="bookContentArea" class="space-y-4"></section>
@@ -269,7 +271,7 @@
   <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-stone-700 transition-opacity"></div>
 
   <!-- Supporter Tip Jar Modal -->
-  <div id="supportModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="supportModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
         <span class="text-xs font-semibold text-stone-900">Support Should I Read?</span>
@@ -315,7 +317,7 @@
   </div>
 
   <!-- ISBN Barcode Scanner Modal (Live Camera Stream via html5-qrcode) -->
-  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
       <div class="px-4 py-3 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
         <span class="font-semibold text-xs text-stone-900">ISBN Barcode Scanner</span>
@@ -354,7 +356,7 @@
   </div>
 
   <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes & Similar Book Suggestion) -->
-  <div id="rateModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="rateModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-lg rounded-xl border border-stone-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
         <div>
@@ -372,7 +374,7 @@
               type="button"
               id="toggleInlineScaleBtn"
               onclick="toggleModalScaleGuide()"
-              class="shrink-0 inline-flex items-center gap-1 font-medium text-stone-800 hover:text-stone-950 bg-white border border-stone-200 px-2 py-1 rounded-md shadow-2xs transition cursor-pointer"
+              class="shrink-0 inline-flex items-center gap-1 font-medium text-stone-800 hover:text-stone-950 bg-white border border-stone-200 px-2 py-1 rounded-md shadow-sm transition cursor-pointer"
             >
               <span>Rating scale</span>
               <span id="inlineScaleChevron" class="text-[10px] text-stone-400">▾</span>
@@ -509,7 +511,7 @@
       <div class="px-5 py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div class="space-y-2">
           <div id="rateModalCaptchaContainer" class="hidden">
-            <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onCaptchaSuccess" data-expired-callback="onCaptchaExpired"></div>
+            <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onRateCaptchaSuccess" data-expired-callback="onRateCaptchaExpired"></div>
           </div>
           <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
         </div>
@@ -526,7 +528,7 @@
   </div>
 
   <!-- Lazy Sign-In Modal (Triggered when Guest IP Quota is Reached or User Clicks Sign In) -->
-  <div id="authModal" class="hidden fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="authModal" class="hidden fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
         <span class="text-xs font-semibold text-stone-900">Verify Reader Account</span>
@@ -564,7 +566,7 @@
 
         <!-- hCaptcha Verification -->
         <div class="flex justify-center">
-          <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onCaptchaSuccess" data-expired-callback="onCaptchaExpired"></div>
+          <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onAuthCaptchaSuccess" data-expired-callback="onAuthCaptchaExpired"></div>
         </div>
 
         <!-- Passwordless Email Magic Link -->
@@ -730,13 +732,11 @@
                 const hrefVal = child.getAttribute('href') || (bId ? `/book/${encodeURIComponent(bId)}` : '#');
                 Array.from(child.attributes).forEach(attr => child.removeAttribute(attr.name));
                 child.setAttribute('class', 'book-pill');
+                child.setAttribute('data-book-pill', '1');
                 if (bId) child.setAttribute('data-book-id', bId);
                 if (bTitle) child.setAttribute('data-book-title', bTitle);
                 if (child.tagName === 'A') {
                   child.setAttribute('href', hrefVal);
-                  child.setAttribute('onclick', `event.preventDefault(); openBookFromPill('${escapeHtml(bId)}', '${escapeHtml(bTitle)}')`);
-                } else {
-                  child.setAttribute('onclick', `openBookFromPill('${escapeHtml(bId)}', '${escapeHtml(bTitle)}')`);
                 }
               } else {
                 Array.from(child.attributes).forEach(attr => {
@@ -852,19 +852,29 @@
       });
     }
 
-    // Global hCaptcha token state
-    let activeCaptchaToken = null;
+    // Global hCaptcha token state (separate tokens for rateModal & authModal)
+    let rateCaptchaToken = null;
+    let authCaptchaToken = null;
 
-    function onCaptchaSuccess(token) {
-      activeCaptchaToken = token;
+    function onRateCaptchaSuccess(token) {
+      rateCaptchaToken = token;
     }
 
-    function onCaptchaExpired() {
-      activeCaptchaToken = null;
+    function onRateCaptchaExpired() {
+      rateCaptchaToken = null;
+    }
+
+    function onAuthCaptchaSuccess(token) {
+      authCaptchaToken = token;
+    }
+
+    function onAuthCaptchaExpired() {
+      authCaptchaToken = null;
     }
 
     function resetCaptchaWidgets() {
-      activeCaptchaToken = null;
+      rateCaptchaToken = null;
+      authCaptchaToken = null;
       if (typeof window !== 'undefined' && window.hcaptcha) {
         try {
           window.hcaptcha.reset();
@@ -872,33 +882,37 @@
       }
     }
 
+    function isUuid(val) {
+      return typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+    }
+
     // Cloud persistence adapter
     const db = {
       isLive: () => Boolean(supabaseClient),
 
       async ensureSession(requireCaptchaForAnon = false) {
-        if (!supabaseClient) return null;
+        if (!supabaseClient) return { user: null, reason: 'not-configured' };
         try {
           const { data: sessionData } = await supabaseClient.auth.getSession();
           let user = sessionData?.session?.user || null;
 
           if (!user) {
-            if (!activeCaptchaToken) {
+            if (!rateCaptchaToken) {
               if (requireCaptchaForAnon) {
                 showToast('Please complete the hCaptcha verification first');
               }
-              return null;
+              return { user: null, reason: 'captcha-required' };
             }
             const { data: anonData, error: anonErr } = await supabaseClient.auth.signInAnonymously({
               options: {
-                captchaToken: activeCaptchaToken
+                captchaToken: rateCaptchaToken
               }
             });
             resetCaptchaWidgets();
             if (anonErr) {
               console.warn('Supabase anonymous sign-in failed:', anonErr.message);
               showToast(`Auth failed: ${anonErr.message}`);
-              return null;
+              return { user: null, reason: anonErr.message };
             }
             user = anonData?.user || null;
           }
@@ -906,11 +920,22 @@
           if (user) {
             applySupabaseUserState(user);
           }
-          return user;
+          return { user, reason: null };
         } catch (err) {
           console.error('Supabase session init error:', err);
-          return null;
+          return { user: null, reason: err.message };
         }
+      },
+
+      async fetchAllRows(makeQuery, pageSize = 500) {
+        const rows = [];
+        for (let from = 0; ; from += pageSize) {
+          const { data, error } = await makeQuery().range(from, from + pageSize - 1);
+          if (error) return { data: null, error };
+          if (Array.isArray(data)) rows.push(...data);
+          if (!Array.isArray(data) || data.length < pageSize) break;
+        }
+        return { data: rows, error: null };
       },
 
       async hydrateFromSupabase() {
@@ -918,17 +943,44 @@
         try {
           await this.ensureSession();
 
-          const [booksRes, votesRes, notesRes, myUpvotesRes] = await Promise.all([
-            supabaseClient.from('books').select('*'),
-            supabaseClient.from('category_votes').select('*'),
-            supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false }),
+          const [
+            booksRes,
+            votesRes,
+            notesRes,
+            seriesNotesRes,
+            recsRes,
+            myUpvotesRes,
+            mySeriesUpvotesRes,
+            myRecUpvotesRes
+          ] = await Promise.all([
+            this.fetchAllRows(() => supabaseClient.from('books').select('*')),
+            this.fetchAllRows(() => supabaseClient.from('category_votes').select('*')),
+            this.fetchAllRows(() => supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false })),
+            this.fetchAllRows(() => supabaseClient.from('series_notes').select('*').order('upvotes', { ascending: false })),
+            this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('*').order('upvotes', { ascending: false })),
             (isVerifiedUser && currentSupabaseUserId)
-              ? supabaseClient.from('note_upvotes').select('note_id').eq('user_id', currentSupabaseUserId)
+              ? this.fetchAllRows(() => supabaseClient.from('note_upvotes').select('note_id').eq('user_id', currentSupabaseUserId))
+              : Promise.resolve({ data: [], error: null }),
+            (isVerifiedUser && currentSupabaseUserId)
+              ? this.fetchAllRows(() => supabaseClient.from('series_note_upvotes').select('series_note_id').eq('user_id', currentSupabaseUserId))
+              : Promise.resolve({ data: [], error: null }),
+            (isVerifiedUser && currentSupabaseUserId)
+              ? this.fetchAllRows(() => supabaseClient.from('recommendation_upvotes').select('recommendation_id').eq('user_id', currentSupabaseUserId))
               : Promise.resolve({ data: [], error: null })
           ]);
           const upvotedNoteIds = new Set(
             (!myUpvotesRes.error && Array.isArray(myUpvotesRes.data))
               ? myUpvotesRes.data.map(r => String(r.note_id))
+              : []
+          );
+          const upvotedSeriesNoteIds = new Set(
+            (!mySeriesUpvotesRes.error && Array.isArray(mySeriesUpvotesRes.data))
+              ? mySeriesUpvotesRes.data.map(r => String(r.series_note_id))
+              : []
+          );
+          const upvotedRecIds = new Set(
+            (!myRecUpvotesRes.error && Array.isArray(myRecUpvotesRes.data))
+              ? myRecUpvotesRes.data.map(r => String(r.recommendation_id))
               : []
           );
 
@@ -939,6 +991,7 @@
 
           // Merge cloud books into local BOOKS registry
           (booksRes.data || []).forEach(row => {
+            const subjects = Array.isArray(row.subjects) ? row.subjects : [];
             if (!BOOKS[row.id]) {
               BOOKS[row.id] = {
                 id: row.id,
@@ -949,17 +1002,17 @@
                 genreVotes: (row.genre_votes && typeof row.genre_votes === 'object' && !Array.isArray(row.genre_votes)) ? { ...row.genre_votes } : {},
                 genre: resolveWinningGenre(
                   row.genre_votes,
-                  normalizeGenre(row.genre, row.subjects, row.title, row.description)
+                  normalizeGenre(row.genre, subjects, row.title, row.description)
                 ),
                 audience: row.audience || 'Adult',
                 pages: row.pages || null,
                 coverUrl: row.cover_url || 'https://placehold.co/180x270/e7e5e4/57534e?text=Book',
                 description: row.description || '',
-                subjects: row.subjects || [],
+                subjects,
                 status: row.status || 'unrated',
                 contributorCount: row.contributor_count || 0,
-                seriesNotes: Array.isArray(row.series_notes) ? row.series_notes : [],
-                recommendations: Array.isArray(row.recommendations) ? row.recommendations : [],
+                seriesNotes: [],
+                recommendations: [],
                 ratings: {
                   violence: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
                   sex: { votes: { None: 0, Mild: 0, Moderate: 0, Severe: 0 }, notes: [] },
@@ -970,31 +1023,25 @@
               };
             } else {
               BOOKS[row.id].status = row.status || BOOKS[row.id].status;
+              if (row.description) BOOKS[row.id].description = row.description;
+              if (subjects.length > 0) BOOKS[row.id].subjects = subjects;
               BOOKS[row.id].genreVotes = (row.genre_votes && typeof row.genre_votes === 'object' && !Array.isArray(row.genre_votes))
                 ? { ...row.genre_votes }
                 : (BOOKS[row.id].genreVotes || {});
               BOOKS[row.id].genre = resolveWinningGenre(
                 BOOKS[row.id].genreVotes,
-                normalizeGenre(row.genre || BOOKS[row.id].genre, row.subjects || BOOKS[row.id].subjects, BOOKS[row.id].title, row.description || BOOKS[row.id].description)
+                normalizeGenre(row.genre || BOOKS[row.id].genre, BOOKS[row.id].subjects, BOOKS[row.id].title, BOOKS[row.id].description)
               );
               if (typeof row.contributor_count === 'number' && row.contributor_count > 0) {
                 BOOKS[row.id].contributorCount = row.contributor_count;
               }
-              if (Array.isArray(row.series_notes)) {
-                BOOKS[row.id].seriesNotes = row.series_notes;
-              } else if (!Array.isArray(BOOKS[row.id].seriesNotes)) {
-                BOOKS[row.id].seriesNotes = [];
-              }
-              if (Array.isArray(row.recommendations)) {
-                BOOKS[row.id].recommendations = row.recommendations;
-              } else if (!Array.isArray(BOOKS[row.id].recommendations)) {
-                BOOKS[row.id].recommendations = [];
-              }
+              BOOKS[row.id].seriesNotes = [];
+              BOOKS[row.id].recommendations = [];
             }
           });
 
           // Apply real votes from category_votes table
-          if (!votesRes.error && Array.isArray(votesRes.data) && votesRes.data.length > 0) {
+          if (!votesRes.error && Array.isArray(votesRes.data)) {
             const votesByBook = {};
             votesRes.data.forEach(v => {
               if (!votesByBook[v.book_id]) votesByBook[v.book_id] = [];
@@ -1026,26 +1073,24 @@
             });
           }
 
-          // Merge context_notes from Supabase (sorted highest upvotes first, preserving user upvote state)
+          // Hydrate context_notes from Supabase
           if (!notesRes.error && Array.isArray(notesRes.data)) {
+            Object.values(BOOKS).forEach(b => {
+              CATEGORIES.forEach(c => {
+                if (b.ratings?.[c.id]) b.ratings[c.id].notes = [];
+              });
+            });
             notesRes.data.forEach(n => {
               const book = BOOKS[n.book_id];
               if (!book || !book.ratings[n.category]) return;
-              const isAlreadyUpvoted = upvotedNoteIds.has(String(n.id));
-              const existingNote = book.ratings[n.category].notes.find(existing => existing.id === n.id);
-              if (!existingNote) {
-                book.ratings[n.category].notes.push({
-                  id: n.id,
-                  text: n.note_text,
-                  votes: n.upvotes || 1,
-                  spoiler: Boolean(n.spoiler),
-                  upvoted: isAlreadyUpvoted,
-                  isUserNote: Boolean(currentSupabaseUserId && n.user_id === currentSupabaseUserId)
-                });
-              } else {
-                existingNote.votes = n.upvotes || existingNote.votes;
-                existingNote.upvoted = isAlreadyUpvoted;
-              }
+              book.ratings[n.category].notes.push({
+                id: n.id,
+                text: n.note_text,
+                votes: typeof n.upvotes === 'number' ? n.upvotes : 1,
+                spoiler: Boolean(n.spoiler),
+                upvoted: upvotedNoteIds.has(String(n.id)),
+                isUserNote: Boolean(currentSupabaseUserId && n.user_id === currentSupabaseUserId)
+              });
             });
             Object.values(BOOKS).forEach(b => {
               CATEGORIES.forEach(c => {
@@ -1056,14 +1101,51 @@
             });
           }
 
+          // Hydrate series_notes from Supabase
+          if (!seriesNotesRes.error && Array.isArray(seriesNotesRes.data)) {
+            seriesNotesRes.data.forEach(sn => {
+              const book = BOOKS[sn.book_id];
+              if (!book) return;
+              book.seriesNotes.push({
+                id: sn.id,
+                text: sn.note_text,
+                spoiler: Boolean(sn.spoiler),
+                votes: typeof sn.upvotes === 'number' ? sn.upvotes : 1,
+                upvoted: upvotedSeriesNoteIds.has(String(sn.id)),
+                isUserNote: Boolean(currentSupabaseUserId && sn.user_id === currentSupabaseUserId)
+              });
+            });
+          }
 
+          // Hydrate book_recommendations from Supabase
+          if (!recsRes.error && Array.isArray(recsRes.data)) {
+            recsRes.data.forEach(r => {
+              const book = BOOKS[r.book_id];
+              if (!book) return;
+              book.recommendations.push({
+                id: r.id,
+                recommendedBookId: r.recommended_book_id || null,
+                title: r.recommended_title,
+                author: r.recommended_author || 'Unknown',
+                coverUrl: r.recommended_cover_url || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
+                reason: r.reason || '',
+                votes: typeof r.upvotes === 'number' ? r.upvotes : 1,
+                upvoted: upvotedRecIds.has(String(r.id)),
+                isUserRec: Boolean(currentSupabaseUserId && r.user_id === currentSupabaseUserId)
+              });
+            });
+          }
 
-          if (!isVerifiedUser) {
-            const dbRatedCount = Object.keys(userSubmittedRatings).length;
-            if (dbRatedCount > guestRatingsUsedToday) {
-              guestRatingsUsedToday = dbRatedCount;
-              saveGuestQuotaToday(guestRatingsUsedToday);
-            }
+          if (!isVerifiedUser && currentSupabaseUserId) {
+            const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+            const recentBookIds = new Set(
+              [votesRes.data, notesRes.data, seriesNotesRes.data, recsRes.data]
+                .flatMap(rows => Array.isArray(rows) ? rows : [])
+                .filter(row => row.user_id === currentSupabaseUserId && Date.parse(row.created_at) > cutoff)
+                .map(row => row.book_id)
+            );
+            guestRatingsUsedToday = Math.min(GUEST_DAILY_LIMIT, recentBookIds.size);
+            saveGuestQuotaToday(guestRatingsUsedToday);
           }
           updateContributionsBadge();
           if (currentView === 'home') renderHome();
@@ -1075,140 +1157,66 @@
         }
       },
 
-      async syncRating(book, votesMap, notesEntries, recommendationObj = null, seriesNoteObj = null, updatedNotes = [], deletedNotes = []) {
+      async syncRating(book, votesMap, notesEntries, recommendationObj = null, seriesNoteObj = null, updatedNotes = [], deletedNotes = [], createdLocalNotes = []) {
         if (!supabaseClient) return { ok: false, reason: 'not-configured' };
         try {
-          const user = await this.ensureSession(true);
+          const { user, reason: authReason } = await this.ensureSession(true);
           if (!user) {
-            showToast('Supabase Auth error: Enable Anonymous Sign-Ins');
-            return { ok: false, reason: 'no-session' };
+            return { ok: false, reason: authReason || 'auth-required' };
           }
 
-          const { error: bookErr } = await supabaseClient.from('books').upsert({
+          const bookPayload = {
             id: book.id,
             title: book.title,
             author: book.author,
             year: book.year,
-            isbn: book.isbn && book.isbn !== 'N/A' ? book.isbn : null,
+            isbn: book.isbn && book.isbn !== 'N/A' ? normalizeIsbn(book.isbn) : null,
             genre: normalizeGenre(book.genre, book.subjects, book.title, book.description),
             genre_votes: (book.genreVotes && typeof book.genreVotes === 'object') ? book.genreVotes : {},
             audience: book.audience,
             pages: book.pages,
             cover_url: book.coverUrl,
             description: book.description,
-            series_notes: Array.isArray(book.seriesNotes)
-              ? book.seriesNotes.map(n => ({
-                  id: n.id,
-                  text: sanitizeRichHtml(n.text),
-                  spoiler: Boolean(n.spoiler),
-                  votes: n.votes || 1
-                }))
-              : [],
-            recommendations: Array.isArray(book.recommendations)
-              ? book.recommendations.map(r => ({
-                  id: r.id,
-                  recommendedBookId: r.recommendedBookId || null,
-                  title: r.title,
-                  author: r.author || 'Unknown',
-                  coverUrl: r.coverUrl || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
-                  reason: r.reason || '',
-                  votes: r.votes || 1
-                }))
-              : [],
+            subjects: Array.isArray(book.subjects) ? book.subjects : [],
             status: 'verified',
             contributor_count: book.contributorCount
-          }, { onConflict: 'id' });
-
-          if (bookErr) {
-            console.error('Supabase book upsert failed:', bookErr);
-            showToast(`DB Error (books): ${bookErr.message}`);
-            return { ok: false, reason: bookErr.message };
+          };
+          const { data, error } = await supabaseClient.rpc('submit_rating', {
+            p_book: bookPayload,
+            p_votes: Object.entries(votesMap).map(([category, severity]) => ({ category, severity })),
+            p_notes: notesEntries.map(([category, noteObj]) => ({
+              category,
+              note_text: sanitizeRichHtml(noteObj.text),
+              spoiler: Boolean(noteObj.spoiler)
+            })),
+            p_updated_notes: updatedNotes.map(note => ({
+              noteId: note.noteId,
+              text: sanitizeRichHtml(note.text),
+              spoiler: Boolean(note.spoiler)
+            })),
+            p_deleted_note_ids: deletedNotes.map(note => note.noteId).filter(isUuid),
+            p_series_note: seriesNoteObj ? {
+              note_text: sanitizeRichHtml(seriesNoteObj.text),
+              spoiler: Boolean(seriesNoteObj.spoiler)
+            } : null,
+            p_recommendation: recommendationObj ? {
+              recommended_book_id: recommendationObj.recommendedBookId || null,
+              recommended_title: recommendationObj.title,
+              recommended_author: recommendationObj.author || 'Unknown',
+              recommended_cover_url: recommendationObj.coverUrl || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
+              reason: recommendationObj.reason || ''
+            } : null
+          });
+          if (error) {
+            console.error('Supabase rating submission failed:', error);
+            return { ok: false, reason: error.message };
           }
 
-          const voteRows = Object.entries(votesMap).map(([category, severity]) => ({
-            book_id: book.id,
-            user_id: user.id,
-            category,
-            severity
-          }));
-
-          if (voteRows.length > 0) {
-            const { error: voteErr } = await supabaseClient.from('category_votes').upsert(voteRows, {
-              onConflict: 'book_id,user_id,category'
-            });
-            if (voteErr) {
-              console.error('Supabase vote upsert failed:', voteErr);
-              showToast(`DB Error (votes): ${voteErr.message}`);
-              return { ok: false, reason: voteErr.message };
-            }
-          }
-
-          if (Array.isArray(deletedNotes) && deletedNotes.length > 0) {
-            for (const delItem of deletedNotes) {
-              if (delItem && delItem.noteId && !String(delItem.noteId).startsWith('note-')) {
-                const { error: delErr } = await supabaseClient
-                  .from('context_notes')
-                  .delete()
-                  .eq('id', delItem.noteId);
-                if (delErr) {
-                  console.error('Supabase note delete failed:', delErr);
-                  showToast(`DB Error (note delete): ${delErr.message}`);
-                  return { ok: false, reason: delErr.message };
-                }
-              }
-            }
-          }
-
-          if (Array.isArray(updatedNotes) && updatedNotes.length > 0) {
-            for (const updItem of updatedNotes) {
-              if (updItem && updItem.noteId && !String(updItem.noteId).startsWith('note-')) {
-                const { error: updErr } = await supabaseClient
-                  .from('context_notes')
-                  .update({
-                    note_text: sanitizeRichHtml(updItem.text),
-                    spoiler: Boolean(updItem.spoiler)
-                  })
-                  .eq('id', updItem.noteId);
-                if (updErr) {
-                  console.error('Supabase note update failed:', updErr);
-                  showToast(`DB Error (note update): ${updErr.message}`);
-                  return { ok: false, reason: updErr.message };
-                }
-              }
-            }
-          }
-
-          const noteRows = notesEntries.map(([category, noteObj]) => ({
-            book_id: book.id,
-            user_id: user.id,
-            category,
-            note_text: sanitizeRichHtml(noteObj.text),
-            spoiler: Boolean(noteObj.spoiler),
-            upvotes: 1
-          }));
-
-          if (noteRows.length > 0) {
-            const { data: insertedNotes, error: noteErr } = await supabaseClient
-              .from('context_notes')
-              .insert(noteRows)
-              .select();
-            if (noteErr) {
-              console.error('Supabase note insert failed:', noteErr);
-              showToast(`DB Error (notes): ${noteErr.message}`);
-              return { ok: false, reason: noteErr.message };
-            }
-            if (Array.isArray(insertedNotes)) {
-              insertedNotes.forEach(dbNote => {
-                const localList = book.ratings[dbNote.category]?.notes || [];
-                const match = localList.find(item => item.isUserNote && !String(item.id).includes('-') && item.text === dbNote.note_text)
-                  || localList.find(item => item.isUserNote && item.text === dbNote.note_text);
-                if (match) match.id = dbNote.id;
-              });
-            }
-          }
-
-
-
+          (data?.note_ids || []).forEach((id, idx) => {
+            if (createdLocalNotes[idx]) createdLocalNotes[idx].id = id;
+          });
+          if (seriesNoteObj && data?.series_note_id) seriesNoteObj.id = data.series_note_id;
+          if (recommendationObj && data?.recommendation_id) recommendationObj.id = data.recommendation_id;
           return { ok: true };
         } catch (err) {
           console.error('Supabase sync error:', err);
@@ -1216,84 +1224,83 @@
         }
       },
 
-      async toggleNoteUpvote(noteId, shouldUpvote) {
+      async toggleUpvoteRecord({ table, fkColumn, parentTable, targetId, shouldUpvote }) {
         if (!supabaseClient || !isVerifiedUser || !currentSupabaseUserId) return { ok: false, reason: 'auth-required' };
-        if (!String(noteId).includes('-')) return { ok: false, reason: 'unsynced-note' };
+        if (!isUuid(targetId)) return { ok: false, reason: 'unsynced-item' };
 
         if (shouldUpvote) {
           const { error: insErr } = await supabaseClient
-            .from('note_upvotes')
-            .insert({ note_id: noteId, user_id: currentSupabaseUserId });
+            .from(table)
+            .insert({ [fkColumn]: targetId, user_id: currentSupabaseUserId });
           if (insErr && insErr.code !== '23505') {
-            console.error('Failed to insert note_upvote:', insErr);
+            console.error(`Failed to insert ${table}:`, insErr);
             return { ok: false, reason: insErr.message };
           }
         } else {
           const { error: delErr } = await supabaseClient
-            .from('note_upvotes')
+            .from(table)
             .delete()
-            .eq('note_id', noteId)
+            .eq(fkColumn, targetId)
             .eq('user_id', currentSupabaseUserId);
           if (delErr) {
-            console.error('Failed to delete note_upvote:', delErr);
+            console.error(`Failed to delete ${table}:`, delErr);
             return { ok: false, reason: delErr.message };
           }
         }
 
-        // Recount exact upvotes from note_upvotes (plus baseline 1 for original author) or sync count
-        const { count, error: cntErr } = await supabaseClient
-          .from('note_upvotes')
-          .select('*', { count: 'exact', head: true })
-          .eq('note_id', noteId);
-
-        const exactTotal = !cntErr && typeof count === 'number' ? (1 + count) : null;
-        if (exactTotal !== null) {
-          await supabaseClient.from('context_notes').update({ upvotes: exactTotal }).eq('id', noteId);
-        }
+        const { data: refreshed } = await supabaseClient
+          .from(parentTable)
+          .select('upvotes')
+          .eq('id', targetId)
+          .single();
+        const exactTotal = typeof refreshed?.upvotes === 'number' ? refreshed.upvotes : null;
         return { ok: true, exactTotal };
       },
 
-      async updateSeriesNoteUpvote(book) {
-        if (!supabaseClient || !book) return;
-        try {
-          const serialized = Array.isArray(book.seriesNotes)
-            ? book.seriesNotes.map(n => ({
-                id: n.id,
-                text: sanitizeRichHtml(n.text),
-                spoiler: Boolean(n.spoiler),
-                votes: n.votes || 1
-              }))
-            : [];
-          await supabaseClient.from('books').update({ series_notes: serialized }).eq('id', book.id);
-        } catch (e) {}
+      toggleNoteUpvote(noteId, shouldUpvote) {
+        return this.toggleUpvoteRecord({
+          table: 'note_upvotes',
+          fkColumn: 'note_id',
+          parentTable: 'context_notes',
+          targetId: noteId,
+          shouldUpvote
+        });
       },
 
-      async updateRecommendationUpvote(book) {
-        if (!supabaseClient || !book) return;
-        try {
-          const serialized = Array.isArray(book.recommendations)
-            ? book.recommendations.map(r => ({
-                id: r.id,
-                recommendedBookId: r.recommendedBookId || null,
-                title: r.title,
-                author: r.author || 'Unknown',
-                coverUrl: r.coverUrl || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
-                reason: r.reason || '',
-                votes: r.votes || 1
-              }))
-            : [];
-          await supabaseClient.from('books').update({ recommendations: serialized }).eq('id', book.id);
-        } catch (e) {}
+      toggleSeriesNoteUpvote(seriesNoteId, shouldUpvote) {
+        return this.toggleUpvoteRecord({
+          table: 'series_note_upvotes',
+          fkColumn: 'series_note_id',
+          parentTable: 'series_notes',
+          targetId: seriesNoteId,
+          shouldUpvote
+        });
+      },
+
+      toggleRecommendationUpvote(recId, shouldUpvote) {
+        return this.toggleUpvoteRecord({
+          table: 'recommendation_upvotes',
+          fkColumn: 'recommendation_id',
+          parentTable: 'book_recommendations',
+          targetId: recId,
+          shouldUpvote
+        });
       },
 
       async editContextNote(noteId, text, spoiler) {
-        if (!supabaseClient) return;
-        await supabaseClient.from('context_notes').update({ note_text: text, spoiler }).eq('id', noteId);
+        if (!supabaseClient) return { ok: true };
+        if (!isUuid(noteId)) return { ok: false, reason: 'unsynced-note' };
+        const { error } = await supabaseClient.from('context_notes').update({ note_text: text, spoiler }).eq('id', noteId);
+        if (error) return { ok: false, reason: error.message };
+        return { ok: true };
       },
 
       async deleteContextNote(noteId) {
-        if (!supabaseClient) return;
-        await supabaseClient.from('context_notes').delete().eq('id', noteId);
+        if (!supabaseClient) return { ok: true };
+        if (!isUuid(noteId)) return { ok: false, reason: 'unsynced-note' };
+        const { error } = await supabaseClient.from('context_notes').delete().eq('id', noteId);
+        if (error) return { ok: false, reason: error.message };
+        return { ok: true };
       }
     };
 
@@ -1388,52 +1395,8 @@
     let guestRatingsUsedToday = loadGuestQuotaToday();
     let isVerifiedUser = false;
     let verifiedUserEmail = '';
-    let isSupporterUser = false;
     let selectedSupportAmount = 5;
     let userSubmittedRatings = {};
-
-    const RECENT_STORAGE_KEY = 'sir_recent_book_ids';
-
-    function getRecentBookIds() {
-      try {
-        const raw = localStorage.getItem(RECENT_STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
-      } catch (e) {
-        return [];
-      }
-    }
-
-    function recordBookVisit(id) {
-      if (!BOOKS[id]) return;
-      try {
-        const existing = getRecentBookIds().filter(item => item !== id);
-        const updated = [id, ...existing].slice(0, 6);
-        localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(updated));
-      } catch (e) {}
-    }
-
-    function getSuggestedBooks() {
-      const suggestions = [];
-      const seen = new Set();
-      const recentIds = getRecentBookIds();
-      for (const id of recentIds) {
-        if (BOOKS[id] && !seen.has(id) && suggestions.length < 2) {
-          seen.add(id);
-          suggestions.push({ book: BOOKS[id], reason: 'Recent' });
-        }
-      }
-      const popularBooks = Object.values(BOOKS)
-        .filter(b => !seen.has(b.id))
-        .sort((a, b) => (b.contributorCount || 0) - (a.contributorCount || 0));
-
-      for (const book of popularBooks) {
-        if (suggestions.length >= 3) break;
-        seen.add(book.id);
-        suggestions.push({ book, reason: book.contributorCount > 0 ? 'Popular' : 'Trending' });
-      }
-      return suggestions;
-    }
 
     function getCategoryStats(votes) {
       let total = 0;
@@ -1532,6 +1495,11 @@
     }
 
     function startEditBookSynopsis() {
+      if (!isVerifiedUser || !currentSupabaseUserId) {
+        openAuthModal();
+        showToast('Sign in to edit book synopses');
+        return;
+      }
       editingBookSynopsis = true;
       renderBook();
       setTimeout(() => {
@@ -1549,24 +1517,31 @@
     }
 
     async function saveBookSynopsis() {
+      if (!isVerifiedUser || !currentSupabaseUserId) {
+        openAuthModal();
+        showToast('Sign in to edit book synopses');
+        return;
+      }
       const book = BOOKS[currentBookId];
       const editorEl = document.getElementById('bookSynopsisTrixEditor');
       if (!book || !editorEl) return;
       const cleanedHtml = sanitizeRichHtml(editorEl.value || '');
-      book.description = stripHtmlTags(cleanedHtml).length > 0 ? cleanedHtml : '';
-      editingBookSynopsis = false;
-      renderBook();
+      const nextDescription = stripHtmlTags(cleanedHtml).length > 0 ? cleanedHtml : '';
 
       if (supabaseClient && book.status === 'verified') {
         const { error } = await supabaseClient
           .from('books')
-          .update({ description: book.description })
+          .update({ description: nextDescription })
           .eq('id', book.id);
         if (error) {
-          showToast(`Saved locally (DB sync warning: ${error.message})`);
+          showToast(`Could not update synopsis: ${error.message}`);
           return;
         }
       }
+
+      book.description = nextDescription;
+      editingBookSynopsis = false;
+      renderBook();
       showToast('Book synopsis updated');
     }
 
@@ -1692,7 +1667,6 @@
       if (!preserveAuthorQueue) {
         activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
       }
-      recordBookVisit(id);
 
       if (!skipPushState) {
         const newPath = getBookSlugPath(BOOKS[id]);
@@ -2040,7 +2014,7 @@
                     <img
                       src="${escapeHtml(book.coverUrl)}"
                       alt=""
-                      class="w-12 h-18 object-cover rounded-md border border-stone-200 bg-stone-100 shrink-0"
+                      class="w-12 h-[72px] object-cover rounded-md border border-stone-200 bg-stone-100 shrink-0"
                       onerror="this.src='https://placehold.co/96x144/e7e5e4/57534e?text=Book'"
                     />
                     <div class="flex-1 min-w-0 space-y-2">
@@ -2066,7 +2040,7 @@
         `;
 
       area.innerHTML = `
-        <div class="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+        <div class="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
           <!-- Page Header -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-200">
             <div class="space-y-1">
@@ -2247,13 +2221,13 @@
 
       homeArea.innerHTML = `
         <!-- Focused Hero Search Card -->
-        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-10 shadow-2xs space-y-6">
+        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-10 shadow-sm space-y-6">
           <div class="max-w-xl mx-auto text-center space-y-2.5">
             <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
               Know what’s inside a book before you read.
             </h1>
             <p class="text-sm text-stone-600 leading-relaxed">
-              Should I Read? is a spoiler-safe content guide for readers, parents, and book clubs. Look up any book to see reader-verified ratings across five core areas—<strong>Violence, Romance, Language, Substances, and Intense Themes</strong>—plus instant AI content previews when a title hasn’t been rated yet.
+              Should I Read? is a spoiler-safe content guide for readers, parents, and book clubs. Look up any book to see reader-verified ratings across five core areas—<strong>Violence &amp; Gore, Sex &amp; Nudity, Profanity, Alcohol, Drugs &amp; Smoking, and Frightening &amp; Intense Scenes</strong>—plus instant AI content previews when a title hasn’t been rated yet.
             </p>
           </div>
 
@@ -2311,7 +2285,7 @@
             </div>
             <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
               <div class="text-xs font-bold text-stone-900">2. Check Content Levels</div>
-              <p class="text-xs text-stone-600 leading-relaxed">Review spoiler-safe severity ratings (None to Explicit), optional context notes, and automated AI previews.</p>
+              <p class="text-xs text-stone-600 leading-relaxed">Review spoiler-safe severity ratings (None to Severe), optional context notes, and automated AI previews.</p>
             </div>
             <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
               <div class="text-xs font-bold text-stone-900">3. Rate Books You’ve Read</div>
@@ -2366,12 +2340,12 @@
                 return `
                   <article
                     onclick="selectBook('${escapeHtml(book.id)}')"
-                    class="bg-white border border-stone-200 hover:border-stone-400 rounded-xl p-4 shadow-2xs transition cursor-pointer flex gap-4 group"
+                    class="bg-white border border-stone-200 hover:border-stone-400 rounded-xl p-4 shadow-sm transition cursor-pointer flex gap-4 group"
                   >
                     <img
                       src="${escapeHtml(book.coverUrl)}"
                       alt="${escapeHtml(book.title)} cover"
-                      class="w-20 h-30 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0"
+                      class="w-20 h-[120px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0"
                       onerror="this.src='https://placehold.co/160x240/e7e5e4/57534e?text=Book'"
                     />
                     <div class="flex-1 min-w-0 flex flex-col justify-between space-y-2.5">
@@ -2398,7 +2372,7 @@
         </div>
 
         <!-- Subtle Non-Intrusive Sponsor Bar (Bottom of Homepage) -->
-        <div class="bg-white border border-stone-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-2xs">
+        <div class="bg-white border border-stone-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shadow-sm">
           <div class="flex items-center gap-2.5">
             <span class="text-[10px] font-semibold uppercase tracking-wider text-stone-500 bg-stone-100 px-2 py-0.5 rounded">Sponsor</span>
             <span class="text-stone-700">
@@ -2569,7 +2543,7 @@
               <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">4. Objective Tone &amp; Anti-Spam Controls</h2>
                 <p class="text-xs text-stone-600 leading-relaxed">
-                  Context notes are limited to 220 characters and must remain descriptive rather than judgmental or abusive. One rating per user account is enforced at the database level, and guest submissions are rate-limited to prevent automated ballot stuffing.
+                  Context notes should remain descriptive rather than judgmental or abusive. One rating per user account is enforced at the database level, and guest submissions are rate-limited to prevent automated ballot stuffing.
                 </p>
               </div>
             </div>
@@ -2587,7 +2561,7 @@
               <div class="space-y-1.5">
                 <h2 class="text-sm font-bold text-stone-900">1. Information We Collect</h2>
                 <p>
-                  <strong>Browsing &amp; Search:</strong> You can search books, scan ISBN barcodes, generate AI content previews, and read all content ratings without creating an account. Recently viewed book IDs are stored locally in your browser's <code>localStorage</code> solely to power your "Maybe you're interested in?" shortcuts and never leave your device.
+                  <strong>Browsing &amp; Search:</strong> You can search books, scan ISBN barcodes, generate AI content previews, and read all content ratings without creating an account. Guest contributions are saved online; verifying an account lets you keep access across devices and removes the guest contribution limit.
                 </p>
                 <p>
                   <strong>Contributions &amp; Authentication:</strong> When you submit a severity rating, context note, or similar-book recommendation, we generate an anonymous session identifier via Supabase to prevent duplicate voting on the same title. If you choose to sign in with Google OAuth or an email magic link, we receive your email address and basic profile identifier strictly to link your contribution history across devices and prevent spam.
@@ -2619,7 +2593,7 @@
         `;
       }
 
-      staticArea.innerHTML = `<div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">${navTabs}${bodyHtml}</div>`;
+      staticArea.innerHTML = `<div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">${navTabs}${bodyHtml}</div>`;
     }
 
     let editingContributionNoteId = null;
@@ -2641,7 +2615,7 @@
       renderContributionsPage();
     }
 
-    function saveEditedContributionNote(bookId, catId, noteId) {
+    async function saveEditedContributionNote(bookId, catId, noteId) {
       const book = BOOKS[bookId];
       const note = book?.ratings?.[catId]?.notes?.find(n => n.id === noteId);
       const editorEl = document.getElementById(`edit-contrib-trix-${noteId}`);
@@ -2654,19 +2628,28 @@
         showToast('Context note cannot be empty');
         return;
       }
+      const nextSpoiler = Boolean(spoilerEl && spoilerEl.checked);
+      const res = await db.editContextNote(noteId, updatedHtml, nextSpoiler);
+      if (!res.ok) {
+        showToast(`Could not update note: ${res.reason}`);
+        return;
+      }
       note.text = updatedHtml;
-      note.spoiler = Boolean(spoilerEl && spoilerEl.checked);
-      db.editContextNote(noteId, note.text, note.spoiler);
+      note.spoiler = nextSpoiler;
       editingContributionNoteId = null;
       renderContributionsPage();
       showToast('Context note updated');
     }
 
-    function deleteContributionNote(bookId, catId, noteId) {
+    async function deleteContributionNote(bookId, catId, noteId) {
       const book = BOOKS[bookId];
       if (!book?.ratings?.[catId]?.notes) return;
+      const res = await db.deleteContextNote(noteId);
+      if (!res.ok) {
+        showToast(`Could not delete note: ${res.reason}`);
+        return;
+      }
       book.ratings[catId].notes = book.ratings[catId].notes.filter(n => n.id !== noteId);
-      db.deleteContextNote(noteId);
       if (editingContributionNoteId === noteId) editingContributionNoteId = null;
       updateContributionsBadge();
       renderContributionsPage();
@@ -2712,7 +2695,7 @@
               <div class="space-y-1">
                 <div class="text-sm font-bold text-stone-900">Why create a free reader account?</div>
                 <p class="text-xs text-stone-600 leading-relaxed">
-                  You can browse everything and submit up to ${GUEST_DAILY_LIMIT} guest ratings per day without signing in, but guest activity is only stored in this browser. Creating an account keeps the database trustworthy and gives you full control over your contributions:
+                  You can browse everything and submit up to ${GUEST_DAILY_LIMIT} guest contributions in a rolling 24 hours without signing in. Guest contributions are saved, and creating an account keeps them with you across devices and removes the guest limit:
                 </p>
               </div>
               <button type="button" onclick="openAuthModal()" class="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center">
@@ -2776,7 +2759,7 @@
             const isEditing = editingContributionNoteId === note.id;
             if (isEditing) {
               return `
-                <div class="p-4 rounded-xl border border-stone-400 bg-white space-y-3 shadow-2xs">
+                <div class="p-4 rounded-xl border border-stone-400 bg-white space-y-3 shadow-sm">
                   <div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold text-stone-900">${escapeHtml(bookTitle)} · ${escapeHtml(catTitle)}</span></div>
                   <input id="edit-contrib-input-${escapeHtml(note.id)}" type="hidden" value="${escapeHtml(note.text)}" />
                   <trix-editor id="edit-contrib-trix-${escapeHtml(note.id)}" input="edit-contrib-input-${escapeHtml(note.id)}" placeholder="Edit your context note..."></trix-editor>
@@ -2811,7 +2794,7 @@
         : `<div class="p-6 rounded-xl border border-dashed border-stone-200 bg-stone-50/40 text-center space-y-1"><p class="text-xs font-medium text-stone-700">No context notes added yet.</p><p class="text-xs text-stone-500">When rating a book, add brief, spoiler-tagged notes to explain why a category received its score.</p></div>`;
 
       area.innerHTML = `
-        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">
+        <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-stone-200">
             <div class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">${cloudStatusBadge}${accountStatusBadge}</div>
@@ -2957,16 +2940,44 @@
       selectBook(book.id);
     }
 
-    function upvoteRecommendation(recId) {
+    function openRecommendedBookById(recId) {
+      const book = BOOKS[currentBookId];
+      const rec = book?.recommendations?.find(r => String(r.id) === String(recId));
+      if (rec) openRecommendedBook(rec);
+    }
+
+    async function upvoteRecommendation(recId) {
+      if (!isVerifiedUser || !currentSupabaseUserId) {
+        openAuthModal();
+        showToast('Sign in to upvote reader recommendations');
+        return;
+      }
       const book = BOOKS[currentBookId];
       const rec = book?.recommendations?.find(r => r.id === recId);
       if (!rec) return;
-      rec.upvoted = !rec.upvoted;
-      rec.votes = (rec.votes || 1) + (rec.upvoted ? 1 : -1);
-      db.updateRecommendationUpvote(book);
-      renderSeriesNotesSection(book);
+
+      const prevUpvoted = Boolean(rec.upvoted);
+      const prevVotes = rec.votes || 1;
+      const nextUpvoted = !prevUpvoted;
+
+      rec.upvoted = nextUpvoted;
+      rec.votes = Math.max(1, prevVotes + (nextUpvoted ? 1 : -1));
       renderRecommendationsSection(book);
-      renderSeriesNotesSection(book);
+
+      const res = await db.toggleRecommendationUpvote(recId, nextUpvoted);
+      if (!res.ok) {
+        rec.upvoted = prevUpvoted;
+        rec.votes = prevVotes;
+        renderRecommendationsSection(book);
+        if (res.reason !== 'auth-required') {
+          showToast(`Could not update vote: ${res.reason}`);
+        }
+        return;
+      }
+      if (typeof res.exactTotal === 'number') {
+        rec.votes = res.exactTotal;
+        renderRecommendationsSection(book);
+      }
     }
 
     function renderSeriesNotesSection(book) {
@@ -2982,14 +2993,13 @@
       const notes = Array.isArray(book.seriesNotes) ? [...book.seriesNotes].sort((a, b) => (b.votes || 1) - (a.votes || 1)) : [];
       if (notes.length === 0) {
         seriesArea.innerHTML = '';
-        seriesArea.classList.add('hidden');
+        seriesArea.className = 'hidden';
         return;
       }
 
-      seriesArea.classList.remove('hidden');
-      seriesArea.className = 'mb-5';
+      seriesArea.className = '';
       seriesArea.innerHTML = `
-        <div class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-2xs space-y-4">
+        <div class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
           <div class="flex items-center justify-between gap-2 pb-3 border-b border-stone-100">
             <div>
               <h2 class="text-base font-bold text-stone-900">Series Progression &amp; Tone Notes</h2>
@@ -3047,13 +3057,14 @@
             ${recs.map(rec => `
               <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 hover:border-stone-300 transition flex items-start justify-between gap-3">
                 <div
-                  onclick="openRecommendedBook(BOOKS['${escapeHtml(book.id)}'].recommendations.find(r => r.id === '${escapeHtml(rec.id)}'))"
+                  data-rec-id="${escapeHtml(rec.id)}"
+                  onclick="openRecommendedBookById(this.dataset.recId)"
                   class="flex items-start gap-3 min-w-0 flex-1 cursor-pointer group"
                 >
                   <img
                     src="${escapeHtml(rec.coverUrl)}"
                     alt="${escapeHtml(rec.title)} cover"
-                    class="w-12 h-18 object-cover rounded-md border border-stone-200 bg-stone-100 shrink-0"
+                    class="w-12 h-[72px] object-cover rounded-md border border-stone-200 bg-stone-100 shrink-0"
                     onerror="this.src='https://placehold.co/96x144/e7e5e4/57534e?text=Book'"
                   />
                   <div class="min-w-0 space-y-1">
@@ -3083,7 +3094,7 @@
         `;
 
       recArea.innerHTML = `
-        <div class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-2xs space-y-4">
+        <div class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
             <div>
               <h2 class="text-base font-bold text-stone-900">Interested, but want something a little different? Try these out!</h2>
@@ -3148,7 +3159,7 @@
 
       headerCard.innerHTML = `
         <div class="flex flex-col sm:flex-row gap-5 items-start">
-          <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-24 sm:w-28 h-36 sm:h-42 object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-2xs" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
+          <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-24 sm:w-28 h-36 sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
           <div class="flex-1 min-w-0 space-y-3 w-full">
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div class="space-y-1.5">
@@ -3199,7 +3210,7 @@
                 <div class="rich-text-render text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">${sanitizeRichHtml(descriptionText)}</div>
                 <div class="mt-1.5 flex items-center gap-3">
                   ${showReadMore ? `<button type="button" onclick="toggleSynopsis()" class="text-xs font-medium text-stone-700 hover:text-stone-900 underline cursor-pointer">${synopsisExpanded ? 'Show less' : 'Read full synopsis'}</button>` : ''}
-                  <button type="button" onclick="startEditBookSynopsis()" class="text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer">✎ Edit synopsis</button>
+                  ${isVerifiedUser ? `<button type="button" onclick="startEditBookSynopsis()" class="text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer">✎ Edit synopsis</button>` : ''}
                 </div>
               `}
             </div>
@@ -3216,7 +3227,7 @@
 
       if (book.status === 'unrated') {
         contentArea.innerHTML = `
-          <div class="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-4 shadow-2xs">
+          <div class="bg-white border border-stone-200 rounded-xl p-8 text-center space-y-4 shadow-sm">
             <div class="max-w-md mx-auto space-y-2">
               <h2 class="text-base font-bold text-stone-900">No Reader Content Ratings Yet</h2>
               <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
@@ -3243,7 +3254,7 @@
           const est = book.aiEstimate[cat.id];
           const style = SEVERITY_LEVELS[est.level] || SEVERITY_LEVELS.None;
           return `
-            <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-amber-200/80 rounded-xl p-5 scroll-mt-32 shadow-2xs space-y-3">
+            <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-amber-200/80 rounded-xl p-5 scroll-mt-32 shadow-sm space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
                 <div class="flex items-center gap-2">
                   <h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2>
@@ -3308,7 +3319,7 @@
           : `<p class="text-xs text-stone-400 italic">No context notes yet.</p>`;
 
         return `
-          <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-2xs space-y-4">
+          <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
               <div class="flex items-center gap-2.5"><h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2><span class="text-xs text-stone-400">· ${stats.total} votes</span></div>
               <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${stats.consensus}</span>
@@ -3380,7 +3391,7 @@
         el.innerHTML = `<span class="text-emerald-800 font-medium">✓ Verified reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`;
       } else {
         const remaining = Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday);
-        el.innerHTML = `<span>Guest IP check: <strong>${remaining}/${GUEST_DAILY_LIMIT}</strong> free left today</span>`;
+        el.innerHTML = `<span>Guest ratings: <strong>${remaining}/${GUEST_DAILY_LIMIT}</strong> left in 24 hours</span>`;
       }
     }
 
@@ -3402,7 +3413,6 @@
       }
     }
     function completeSupportTip() {
-      isSupporterUser = true;
       closeSupportModal();
       const checkoutUrl = `${STRIPE_PAYMENT_LINK}?prefilled_amount=${selectedSupportAmount * 100}`;
       window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
@@ -3420,7 +3430,10 @@
         const { error: linkErr } = await supabaseClient.auth.linkIdentity({ provider: 'google', options: { redirectTo: window.location.origin } });
         if (!linkErr) return;
       }
-      await supabaseClient.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+      const { error } = await supabaseClient.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+      if (error) {
+        showToast(`Google sign-in failed: ${error.message}`);
+      }
     }
 
     async function handleMagicLinkSubmit() {
@@ -3440,14 +3453,18 @@
           return;
         }
       }
-      await supabaseClient.auth.signInWithOtp({
+      const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
         email,
         options: {
           emailRedirectTo: window.location.origin,
-          captchaToken: activeCaptchaToken || undefined
+          captchaToken: authCaptchaToken || undefined
         }
       });
       resetCaptchaWidgets();
+      if (otpErr) {
+        showToast(`Magic link failed: ${otpErr.message}`);
+        return;
+      }
       closeAuthModal();
       showToast(`Check ${email} for your sign-in link`);
     }
@@ -3609,14 +3626,38 @@
       modalSeriesNoteSpoiler = checked;
     }
 
-    function upvoteSeriesNote(noteId) {
+    async function upvoteSeriesNote(noteId) {
+      if (!isVerifiedUser || !currentSupabaseUserId) {
+        openAuthModal();
+        showToast('Sign in to upvote series notes');
+        return;
+      }
       const book = BOOKS[currentBookId];
       const note = book?.seriesNotes?.find(n => n.id === noteId);
       if (!note) return;
-      note.upvoted = !note.upvoted;
-      note.votes += note.upvoted ? 1 : -1;
-      db.updateSeriesNoteUpvote(book);
+
+      const prevUpvoted = Boolean(note.upvoted);
+      const prevVotes = note.votes || 1;
+      const nextUpvoted = !prevUpvoted;
+
+      note.upvoted = nextUpvoted;
+      note.votes = Math.max(1, prevVotes + (nextUpvoted ? 1 : -1));
       renderSeriesNotesSection(book);
+
+      const res = await db.toggleSeriesNoteUpvote(noteId, nextUpvoted);
+      if (!res.ok) {
+        note.upvoted = prevUpvoted;
+        note.votes = prevVotes;
+        renderSeriesNotesSection(book);
+        if (res.reason !== 'auth-required') {
+          showToast(`Could not update vote: ${res.reason}`);
+        }
+        return;
+      }
+      if (typeof res.exactTotal === 'number') {
+        note.votes = res.exactTotal;
+        renderSeriesNotesSection(book);
+      }
     }
 
     function openRateModal(focusRecommend = false) {
@@ -4245,7 +4286,7 @@
                   <img
                     src="${escapeHtml(item.book.coverUrl)}"
                     alt="${escapeHtml(item.book.title)} cover"
-                    class="w-10 h-15 object-cover rounded border border-stone-200 bg-stone-100 shrink-0"
+                    class="w-10 h-[60px] object-cover rounded border border-stone-200 bg-stone-100 shrink-0"
                     onerror="this.src='https://placehold.co/80x120/e7e5e4/57534e?text=Book'"
                   />
                   <div class="min-w-0 space-y-1">
@@ -4277,7 +4318,7 @@
         : `<div class="text-xs text-stone-500 py-1">Checking other titles by ${escapeHtml(activeAuthorQueue.author)}...</div>`;
 
       area.innerHTML = `
-        <div class="bg-stone-100/90 border border-stone-300/90 rounded-xl p-4 sm:p-5 space-y-3 shadow-2xs">
+        <div class="bg-stone-100/90 border border-stone-300/90 rounded-xl p-4 sm:p-5 space-y-3 shadow-sm">
           <div class="flex items-start justify-between gap-3">
             <div class="space-y-0.5">
               <div class="flex items-center gap-2">
@@ -4467,6 +4508,11 @@
         return;
       }
 
+      if (!isVerifiedUser && selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasSeriesNote) {
+        showToast('Add a rating or reader contribution to submit a guest genre vote');
+        return;
+      }
+
       if (!isVerifiedUser && !isUpdate && guestRatingsUsedToday >= GUEST_DAILY_LIMIT) {
         closeRateModal();
         openAuthModal();
@@ -4474,10 +4520,18 @@
         return;
       }
 
-      if (!isVerifiedUser && !activeCaptchaToken) {
+      if (!isVerifiedUser && !rateCaptchaToken) {
         showToast('Please complete the hCaptcha verification below to submit');
         return;
       }
+
+      // Snapshot mutable state so we can roll back cleanly if DB sync fails
+      const bookSnapshot = JSON.parse(JSON.stringify(book));
+      const prevUserRatingSnapshot = userSubmittedRatings[currentBookId]
+        ? JSON.parse(JSON.stringify(userSubmittedRatings[currentBookId]))
+        : null;
+      const prevGuestQuota = guestRatingsUsedToday;
+      const createdLocalNotes = [];
 
       if (selectedCats.length > 0 || hasNoteMutations) {
         if (book.status !== 'verified') book.status = 'verified';
@@ -4512,14 +4566,16 @@
 
         enteredNotes.forEach(([catId, noteObj], idx) => {
           const cleanHtml = sanitizeRichHtml(noteObj.text);
-          book.ratings[catId].notes.push({
+          const localNote = {
             id: 'note-' + Date.now() + '-' + idx + '-' + catId,
             text: cleanHtml,
             votes: 1,
             spoiler: Boolean(noteObj.spoiler),
             upvoted: false,
             isUserNote: true
-          });
+          };
+          createdLocalNotes.push(localNote);
+          book.ratings[catId].notes.push(localNote);
           book.ratings[catId].notes.sort((a, b) => (b.votes || 0) - (a.votes || 0));
         });
 
@@ -4603,9 +4659,7 @@
         book.seriesNotes.unshift(createdSeriesNoteObj);
       }
 
-      updateContributionsBadge();
-      
-      // Check sync response and catch database errors clearly
+      // Check sync response and roll back local state if database write fails
       if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || createdSeriesNoteObj || hasGenreChange) {
         const syncRes = await db.syncRating(
           book,
@@ -4614,13 +4668,22 @@
           createdRecObj,
           createdSeriesNoteObj,
           updatedExistingNotes,
-          deletedExistingNoteIds
+          deletedExistingNoteIds,
+          createdLocalNotes
         );
         if (!syncRes.ok) {
-          showToast(`Database error: ${syncRes.reason || 'Check RLS policies'}`);
+          BOOKS[book.id] = bookSnapshot;
+          if (prevUserRatingSnapshot) userSubmittedRatings[currentBookId] = prevUserRatingSnapshot;
+          else delete userSubmittedRatings[currentBookId];
+          guestRatingsUsedToday = prevGuestQuota;
+          saveGuestQuotaToday(prevGuestQuota);
+          updateContributionsBadge();
+          showToast(`Database error: ${syncRes.reason || 'Could not save rating'}`);
           return;
         }
       }
+
+      updateContributionsBadge();
 
       if (!isVerifiedUser) {
         resetCaptchaWidgets();
@@ -4829,7 +4892,7 @@
       } else if (remoteMatches.length > 0) {
         html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">Catalog Results</div>`;
         html += remoteMatches.map(b => `
-          <button type="button" onclick="selectGoogleBookResult('${escapeHtml(b.id)}', '${escapeHtml(dropdownId)}')" class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 last:border-b-0 cursor-pointer">
+          <button type="button" onclick="selectGoogleBookResult('${escapeHtml(b.id)}')" class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 last:border-b-0 cursor-pointer">
             <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)}${isValidIsbn(b.isbn) ? ` · ISBN ${escapeHtml(b.isbn)}` : ''}</div></div></div>
             <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md">Open →</span>
           </button>
@@ -5009,6 +5072,12 @@
     });
 
     document.addEventListener('click', (e) => {
+      const pill = e.target.closest?.('[data-book-pill="1"]');
+      if (pill) {
+        e.preventDefault();
+        openBookFromPill(pill.getAttribute('data-book-id') || '', pill.getAttribute('data-book-title') || '');
+        return;
+      }
       if (!document.getElementById('searchDropdown')?.contains(e.target) && e.target !== document.getElementById('searchInput')) {
         document.getElementById('searchDropdown')?.classList.add('hidden');
       }
@@ -5029,23 +5098,26 @@
 
       if (path.startsWith('/book/')) {
         const slug = decodeURIComponent(path.replace('/book/', ''));
-        const identifier = slug.startsWith('gb-') || slug.startsWith('ol-')
-          ? slug.split('-').slice(0, 2).join('-')
-          : slug.split('-')[0];
-
-        const existing = BOOKS[identifier] || Object.values(BOOKS).find(
-          b => b.id === identifier || b.isbn === identifier
+        const existingByPrefix = Object.values(BOOKS).find(
+          b => slug === b.id || slug.startsWith(`${b.id}-`) || (isValidIsbn(b.isbn) && (slug === b.isbn || slug.startsWith(`${b.isbn}-`)))
         );
-        if (existing) {
-          selectBook(existing.id, null, true);
+        if (existingByPrefix) {
+          selectBook(existingByPrefix.id, null, true);
           return;
         }
 
-        const results = await fetchCatalogResults(identifier, 1);
+        const isbnPrefix = slug.split('-')[0];
+        const titleFallback = slug
+          .replace(/^(gb|ol|rec-book)-[^-]+-/, '')
+          .replace(/^(97[89]\d{10}|\d{9}[\dX])-/, '')
+          .replace(/-/g, ' ')
+          .trim();
+        const searchTerm = isValidIsbn(isbnPrefix) ? isbnPrefix : (titleFallback || slug.replace(/-/g, ' '));
+        const results = await fetchCatalogResults(searchTerm, 1);
         if (results && results.length > 0) {
-          const imported = results[0];
-          BOOKS[imported.id] = imported;
+          const imported = findOrCreateBook(results[0]);
           selectBook(imported.id, null, true);
+          enrichBookMetadata(imported);
           return;
         }
       }

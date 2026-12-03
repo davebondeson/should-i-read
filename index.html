@@ -1041,6 +1041,7 @@
           });
 
           // Apply real votes from category_votes table
+          communityCategoryVotes = (!votesRes.error && Array.isArray(votesRes.data)) ? votesRes.data : [];
           if (!votesRes.error && Array.isArray(votesRes.data)) {
             const votesByBook = {};
             votesRes.data.forEach(v => {
@@ -1397,6 +1398,7 @@
     let verifiedUserEmail = '';
     let selectedSupportAmount = 5;
     let userSubmittedRatings = {};
+    let communityCategoryVotes = [];
 
     function getCategoryStats(votes) {
       let total = 0;
@@ -1456,24 +1458,108 @@
     function getUserContributionsSummary() {
       const ratedBookIds = Object.keys(userSubmittedRatings);
       const userNotes = [];
-      let totalUpvotes = 0;
+      let noteHelpfulVotes = 0;
       Object.values(BOOKS).forEach(book => {
         CATEGORIES.forEach(cat => {
           const notes = book.ratings?.[cat.id]?.notes || [];
           notes.forEach(note => {
             if (note.isUserNote) {
               userNotes.push({ bookId: book.id, bookTitle: book.title, bookAuthor: book.author, catId: cat.id, catTitle: cat.title, note });
-              totalUpvotes += note.votes || 0;
+              // Stored note upvotes include one baseline point for the author.
+              noteHelpfulVotes += Math.max(0, (Number(note.votes) || 1) - 1);
             }
           });
         });
-        (book.recommendations || []).forEach(rec => {
-          if (rec.isUserRec) {
-            totalUpvotes += rec.votes || 0;
-          }
-        });
       });
-      return { ratedBookIds, userNotes, totalUpvotes };
+
+      const genreCounts = {};
+      ratedBookIds.forEach(bookId => {
+        const genre = BOOKS[bookId]?.genre;
+        if (genre) genreCounts[genre] = (genreCounts[genre] || 0) + 1;
+      });
+      const topGenreCount = Math.max(0, ...Object.values(genreCounts));
+      const topGenres = topGenreCount
+        ? Object.keys(genreCounts).filter(genre => genreCounts[genre] === topGenreCount).sort()
+        : [];
+
+      return { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount };
+    }
+
+    function getUserRatingTendency() {
+      if (!currentSupabaseUserId || !Array.isArray(communityCategoryVotes)) {
+        return { ready: false, comparisons: 0, books: 0 };
+      }
+
+      const severityRank = Object.fromEntries(SEVERITY_ORDER.map((level, index) => [level, index]));
+      const votesByBookCategory = new Map();
+      communityCategoryVotes.forEach(vote => {
+        if (!vote.user_id || !vote.book_id || !vote.category || !Object.prototype.hasOwnProperty.call(severityRank, vote.severity)) return;
+        const key = `${vote.book_id}\u0000${vote.category}`;
+        if (!votesByBookCategory.has(key)) votesByBookCategory.set(key, []);
+        votesByBookCategory.get(key).push(vote);
+      });
+
+      let totalDifference = 0;
+      let comparisons = 0;
+      const booksCompared = new Set();
+      communityCategoryVotes.forEach(vote => {
+        if (vote.user_id !== currentSupabaseUserId || !Object.prototype.hasOwnProperty.call(severityRank, vote.severity)) return;
+        const key = `${vote.book_id}\u0000${vote.category}`;
+        const peerVotes = (votesByBookCategory.get(key) || [])
+          .filter(peer => peer.user_id !== currentSupabaseUserId && Object.prototype.hasOwnProperty.call(severityRank, peer.severity));
+        if (peerVotes.length < 2) return;
+
+        const peerMean = peerVotes.reduce((sum, peer) => sum + severityRank[peer.severity], 0) / peerVotes.length;
+        totalDifference += severityRank[vote.severity] - peerMean;
+        comparisons += 1;
+        booksCompared.add(vote.book_id);
+      });
+
+      const meanDifference = comparisons ? totalDifference / comparisons : 0;
+      return {
+        ready: comparisons >= 10 && booksCompared.size >= 5,
+        comparisons,
+        books: booksCompared.size,
+        meanDifference
+      };
+    }
+
+    function renderRatingTendencyCard(tendency) {
+      const ready = tendency.ready;
+      const meanDifference = ready ? tendency.meanDifference : 0;
+      const position = Math.max(5, Math.min(95, 50 + (meanDifference / 1.5) * 45));
+      const tendencyLabel = !ready
+        ? 'Building a useful sample'
+        : meanDifference < -0.3
+          ? 'Usually rates less severely'
+          : meanDifference > 0.3
+            ? 'Usually rates more severely'
+            : 'Usually near consensus';
+      const sampleCopy = ready
+        ? `Based on ${tendency.comparisons} book and category comparisons across ${tendency.books} books.`
+        : `We’ll show this after 10 matched ratings across 5 books. So far: ${tendency.comparisons} matched ratings across ${tendency.books} books.`;
+
+      return `
+        <section class="p-4 sm:p-5 rounded-xl border border-stone-200 bg-white space-y-3" aria-label="Private rating tendency">
+          <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1.5">
+            <div>
+              <h2 class="text-sm font-bold text-stone-900">Your rating style</h2>
+              <p class="text-xs text-stone-500 mt-1">How your content ratings compare with other readers on the same books and categories.</p>
+            </div>
+            <span class="text-[11px] font-medium text-stone-500">Private · not a public profile</span>
+          </div>
+          <div role="img" aria-label="${ready ? escapeHtml(tendencyLabel) : 'Rating tendency sample is still building'}" class="pt-1">
+            <div class="relative h-2 rounded-full bg-gradient-to-r from-sky-200 via-stone-200 to-amber-200">
+              <span class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-white bg-stone-900 shadow ${ready ? '' : 'opacity-50'}" style="left:${position}%"></span>
+            </div>
+            <div class="grid grid-cols-3 mt-2 text-[10px] sm:text-[11px] text-stone-500">
+              <span class="text-left">Less severe</span><span class="text-center">Consensus</span><span class="text-right">More severe</span>
+            </div>
+          </div>
+          <p class="text-xs font-semibold text-stone-800">${escapeHtml(tendencyLabel)}</p>
+          <p class="text-[11px] text-stone-500 leading-relaxed">${escapeHtml(sampleCopy)} This describes rating patterns, not personal values.</p>
+        </section>
+      `;
     }
 
     function updateContributionsBadge() {
@@ -2665,7 +2751,8 @@
       document.title = "Should I Read? — My Contributions";
       const area = document.getElementById('contributionsViewArea');
       if (!area) return;
-      const { ratedBookIds, userNotes, totalUpvotes } = getUserContributionsSummary();
+      const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount } = getUserContributionsSummary();
+      const ratingTendency = getUserRatingTendency();
 
       const cloudStatusBadge = db.isLive()
         ? `<span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Database Connected</span>`
@@ -2808,11 +2895,13 @@
 
           ${accountExplainerHtml}
 
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Books Rated</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${ratedBookIds.length}</div></div>
             <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Context Notes</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${userNotes.length}</div></div>
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Helpfulness Score</div><div class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1 tabular-nums">▲ ${totalUpvotes}</div></div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Helpful Note Votes</div><div class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1 tabular-nums">▲ ${noteHelpfulVotes}</div></div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0"><div class="text-xs text-stone-500">Most-Rated Genre</div><div class="text-sm sm:text-base font-bold text-stone-900 mt-1 truncate" title="${escapeHtml(topGenres.join(' / ') || 'No rated books yet')}">${escapeHtml(topGenres.join(' / ') || '—')}</div><div class="text-[11px] text-stone-500 mt-0.5">${topGenreCount ? `${topGenreCount} ${topGenreCount === 1 ? 'book' : 'books'}` : 'No rated books yet'}</div></div>
           </div>
+          ${renderRatingTendencyCard(ratingTendency)}
           <div class="space-y-3"><h2 class="text-sm font-bold text-stone-900">Books You’ve Rated</h2><div class="space-y-2.5">${ratedBooksHtml}</div></div>
           <div class="space-y-3 pt-2 border-t border-stone-100"><h2 class="text-sm font-bold text-stone-900">Your Context Notes</h2><div class="space-y-2.5">${userNotesHtml}</div></div>
         </div>

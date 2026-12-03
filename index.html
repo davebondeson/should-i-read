@@ -262,13 +262,14 @@
         <button type="button" onclick="openStaticPage('guidelines')" class="hover:text-stone-900 transition cursor-pointer">Rating Scale</button>
         <button type="button" onclick="openStaticPage('moderation')" class="hover:text-stone-900 transition cursor-pointer">Verification &amp; Safety</button>
         <button type="button" onclick="openStaticPage('privacy')" class="hover:text-stone-900 transition cursor-pointer">Privacy &amp; Terms</button>
+        <a href="mailto:feedback@should-i-read.com?subject=Feedback%20for%20Should%20I%20Read%3F" class="hover:text-stone-900 transition">Something confusing? Send feedback</a>
         <button type="button" onclick="openSupportModal()" class="font-medium text-stone-700 hover:text-stone-900 transition cursor-pointer">Support the Index</button>
       </nav>
     </div>
   </footer>
 
   <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-stone-700 transition-opacity"></div>
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-stone-700 transition-opacity"></div>
 
   <!-- Supporter Tip Jar Modal -->
   <div id="supportModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -369,7 +370,7 @@
       <div class="p-5 overflow-y-auto space-y-4">
         <div class="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2.5">
           <div class="flex items-start justify-between gap-2 text-xs text-stone-600 leading-relaxed">
-            <span id="rateModalInstructionText">Choose what you know. Each vote counts.</span>
+            <span id="rateModalInstructionText">Rate what you remember. Your saved ratings help other readers.</span>
             <button
               type="button"
               id="toggleInlineScaleBtn"
@@ -514,12 +515,13 @@
             <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onRateCaptchaSuccess" data-expired-callback="onRateCaptchaExpired"></div>
           </div>
           <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
+          <div class="text-[11px] text-stone-400">Saved ratings appear on this shared book page.</div>
         </div>
         <div class="flex items-center justify-end gap-2">
           <button type="button" onclick="closeRateModal()" class="px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
             Cancel
           </button>
-          <button id="submitRatingBtn" type="button" onclick="submitRating()" class="px-5 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+          <button id="submitRatingBtn" type="button" onclick="submitRating()" class="px-5 py-2 bg-stone-900 hover:bg-stone-800 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-semibold rounded-lg transition cursor-pointer">
             Submit Rating
           </button>
         </div>
@@ -1399,19 +1401,17 @@
     let communityCategoryVotes = [];
 
     function getCategoryStats(votes) {
-      let total = 0;
-      let maxCount = -1;
-      let consensus = 'None';
-      SEVERITY_ORDER.forEach(level => {
-        const count = votes[level] || 0;
-        total += count;
-        if (count >= maxCount) {
-          maxCount = count;
-          consensus = level;
-        }
-      });
-      const ratio = total > 0 ? Math.round((maxCount / total) * 100) : 0;
-      return { total, consensus, ratio };
+      const counts = SEVERITY_ORDER.map(level => Number(votes?.[level]) || 0);
+      const total = counts.reduce((sum, count) => sum + count, 0);
+      if (total === 0) return { total: 0, consensus: null, ratio: 0, rank: 99 };
+      const maxCount = Math.max(...counts);
+      const leaders = SEVERITY_ORDER.filter(level => (Number(votes?.[level]) || 0) === maxCount);
+      const consensus = leaders.length === 1 ? leaders[0] : 'Split';
+      const ratio = Math.round((maxCount / total) * 100);
+      const rank = leaders.length === 1
+        ? SEVERITY_ORDER.indexOf(consensus)
+        : Math.max(...SEVERITY_ORDER.map((level, index) => counts[index] > 0 ? index : -1));
+      return { total, consensus, ratio, rank };
     }
 
     function getReaderStatusBadges(book, compact = false) {
@@ -1672,7 +1672,7 @@
       if (book.status === 'verified') {
         const highlights = CATEGORIES.map(cat => {
           const stats = getCategoryStats(book.ratings[cat.id].votes);
-          return `${cat.title.split(' ')[0]}: ${stats.consensus}`;
+          return `${cat.title.split(' ')[0]}: ${stats.total > 0 ? stats.consensus : 'No ratings'}`;
         }).join(' · ');
         summaryLine = `${book.title} (${book.author}) Content Guide — ${highlights}`;
       }
@@ -1851,8 +1851,8 @@
         const stats = getCategoryStats(book.ratings[catId].votes);
         if (stats.total > 0) {
           return {
-            level: stats.consensus,
-            rank: SEVERITY_ORDER.indexOf(stats.consensus),
+            level: stats.consensus || 'Unrated',
+            rank: stats.rank,
             subtext: `${stats.ratio}%`
           };
         }
@@ -2401,13 +2401,14 @@
               ${verifiedBooks.map(book => {
                 const badgesHtml = CATEGORIES.map(cat => {
                   const stats = getCategoryStats(book.ratings[cat.id].votes);
-                  const style = SEVERITY_LEVELS[stats.consensus];
+                  const style = SEVERITY_LEVELS[stats.consensus] || SEVERITY_LEVELS.None;
+                  const resultLabel = stats.total > 0 ? stats.consensus : 'No ratings';
                   return `
                     <div class="flex items-center justify-between text-xs py-1">
                       <span class="text-stone-600">${escapeHtml(cat.title)}</span>
                       <span class="inline-flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md border ${style.badgeBg}">
                         <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-                        ${stats.consensus}<span class="ml-1 text-[10px] font-medium text-stone-500">${stats.total} ${stats.total === 1 ? 'vote' : 'votes'}</span>
+                        ${resultLabel}<span class="ml-1 text-[10px] font-medium text-stone-500">${stats.total} ${stats.total === 1 ? 'vote' : 'votes'}</span>
                       </span>
                     </div>
                   `;
@@ -3117,11 +3118,13 @@
 
       const summaryItems = CATEGORIES.map(cat => {
         let level = 'Unrated';
-        let subtext = 'No votes';
+        let subtext = 'No reader data';
         if (book.status === 'verified') {
           const stats = getCategoryStats(book.ratings[cat.id].votes);
-          level = stats.consensus;
-          subtext = `${stats.ratio}% agree`;
+          level = stats.total > 0 ? stats.consensus : 'No ratings';
+          subtext = stats.total > 0
+            ? `${stats.total} ${stats.total === 1 ? 'vote' : 'votes'} · ${stats.ratio}% agree`
+            : 'No reader data';
         }
         const style = SEVERITY_LEVELS[level] || { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200', dot: 'bg-stone-300', cardTint: 'bg-stone-50/70 border-stone-200' };
         return `
@@ -3221,7 +3224,7 @@
             <div class="max-w-md mx-auto space-y-2">
               <h2 class="text-base font-bold text-stone-900">No reader ratings yet</h2>
               <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                Have you read <em>${escapeHtml(book.title)}</em>? Add the first rating to help the next reader.
+                No reader data yet — this doesn’t mean “None.” Have you read <em>${escapeHtml(book.title)}</em>? Add the first rating to help the next reader.
               </p>
             </div>
             <div class="flex items-center justify-center pt-1">
@@ -3240,6 +3243,7 @@
         const catData = book.ratings[cat.id];
         const stats = getCategoryStats(catData.votes);
         const style = SEVERITY_LEVELS[stats.consensus] || SEVERITY_LEVELS.None;
+        const resultLabel = stats.total > 0 ? stats.consensus : 'No ratings yet';
 
         const breakdownBars = SEVERITY_ORDER.map(lvl => {
           const count = catData.votes[lvl] || 0;
@@ -3271,10 +3275,10 @@
           <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
               <div class="flex items-center gap-2.5"><h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2><span class="text-xs text-stone-400">· ${stats.total} votes</span></div>
-              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${stats.consensus}</span>
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${resultLabel}</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">${breakdownBars}</div>
+              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">${stats.total > 0 ? breakdownBars : '<p class="text-xs text-stone-500">No reader data for this category yet.</p>'}</div>
               <div class="md:col-span-7 space-y-2.5"><div class="text-xs font-semibold text-stone-500">Reader Context Notes</div>${notesHtml}</div>
             </div>
           </article>
@@ -4387,6 +4391,24 @@
     }
 
     async function submitRating() {
+      const submitBtn = document.getElementById('submitRatingBtn');
+      if (!submitBtn || submitBtn.disabled) return;
+      submitBtn.disabled = true;
+      submitBtn.setAttribute('aria-busy', 'true');
+      submitBtn.textContent = 'Saving…';
+      try {
+        await saveRatingSubmission();
+      } catch (error) {
+        console.error('Rating submission failed:', error);
+        showToast('Could not save your changes. Please try again.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.removeAttribute('aria-busy');
+        submitBtn.textContent = userSubmittedRatings[currentBookId] ? 'Update Rating' : 'Submit Rating';
+      }
+    }
+
+    async function saveRatingSubmission() {
       flushOpenModalCategoryNotesFromDom();
       const selectedCats = Object.keys(modalDraftVotes);
       const enteredNotes = [];
@@ -4616,9 +4638,19 @@
       // saving any other edits, so a failure cannot leave a false local success.
       let duplicateRecVoteSaved = false;
       if (duplicateRecToUpvote) {
-        const voteRes = await db.toggleRecommendationUpvote(duplicateRecToUpvote.id, true);
+        let voteRes;
+        try {
+          voteRes = await db.toggleRecommendationUpvote(duplicateRecToUpvote.id, true);
+        } catch (error) {
+          voteRes = { ok: false, reason: error?.message || 'Could not save recommendation vote' };
+        }
         if (!voteRes.ok) {
           BOOKS[book.id] = bookSnapshot;
+          if (prevUserRatingSnapshot) userSubmittedRatings[currentBookId] = prevUserRatingSnapshot;
+          else delete userSubmittedRatings[currentBookId];
+          guestRatingsUsedToday = prevGuestQuota;
+          saveGuestQuotaToday(prevGuestQuota);
+          updateContributionsBadge();
           showToast(`Database error: ${voteRes.reason || 'Could not save recommendation vote'}`);
           return;
         }
@@ -4664,10 +4696,11 @@
       closeRateModal();
       renderBook();
       triggerAuthorQueueAfterRating(book);
+      const recommendationOnly = hasSuggestion && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesNote && !hasGenreChange;
       if (duplicateRecAlreadyUpvoted && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesNote && !hasGenreChange) {
         showToast('You already supported this recommendation');
       } else {
-        showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation saved!' : 'Rating saved successfully');
+        showToast(recommendationOnly ? 'Book recommendation saved!' : 'Saved to the shared book page.');
       }
     }
 

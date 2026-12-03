@@ -123,37 +123,49 @@
     .rich-text-render blockquote { border-left: 2px solid #d6d3d1; padding-left: 0.65rem; color: #57534e; font-style: italic; margin: 0.25rem 0; }
     .rich-text-render a { color: #1c1917; text-decoration: underline; }
     .rich-text-render pre, .rich-text-render code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; background: #f5f5f4; padding: 0.1rem 0.25rem; border-radius: 0.25rem; }
-    #contributionsViewArea.my-content-dark { color: #e7e5e4; }
-    #contributionsViewArea.my-content-dark > div,
-    #contributionsViewArea.my-content-dark .bg-white,
-    #contributionsViewArea.my-content-dark .bg-stone-50,
-    #contributionsViewArea.my-content-dark .bg-stone-50\/60,
-    #contributionsViewArea.my-content-dark .bg-stone-50\/70,
-    #contributionsViewArea.my-content-dark .bg-stone-50\/40,
-    #contributionsViewArea.my-content-dark .bg-stone-100 { background-color: #292524 !important; }
-    #contributionsViewArea.my-content-dark .hover\:bg-stone-100:hover,
-    #contributionsViewArea.my-content-dark .hover\:bg-stone-200:hover { background-color: #44403c !important; }
-    #contributionsViewArea.my-content-dark .border-stone-100,
-    #contributionsViewArea.my-content-dark .border-stone-200,
-    #contributionsViewArea.my-content-dark .border-stone-200\/80,
-    #contributionsViewArea.my-content-dark .border-stone-300,
-    #contributionsViewArea.my-content-dark .border-stone-400 { border-color: #57534e !important; }
-    #contributionsViewArea.my-content-dark .text-stone-900,
-    #contributionsViewArea.my-content-dark .text-stone-800,
-    #contributionsViewArea.my-content-dark .text-stone-700 { color: #f5f5f4 !important; }
-    #contributionsViewArea.my-content-dark .text-stone-600,
-    #contributionsViewArea.my-content-dark .text-stone-500,
-    #contributionsViewArea.my-content-dark .text-stone-400 { color: #d6d3d1 !important; }
-    #contributionsViewArea.my-content-dark .text-emerald-800 { color: #6ee7b7 !important; }
-    #contributionsViewArea.my-content-dark .text-rose-700 { color: #fda4af !important; }
-    #contributionsViewArea.my-content-dark .text-amber-800 { color: #fcd34d !important; }
-    #contributionsViewArea.my-content-dark input,
-    #contributionsViewArea.my-content-dark textarea,
-    #contributionsViewArea.my-content-dark trix-editor { background-color: #1c1917 !important; color: #f5f5f4 !important; border-color: #57534e !important; }
-    #contributionsViewArea.my-content-dark .rich-text-render strong,
-    #contributionsViewArea.my-content-dark .rich-text-render b { color: #f5f5f4; }
-    #contributionsViewArea.my-content-dark .rich-text-render code,
-    #contributionsViewArea.my-content-dark .rich-text-render pre { background-color: #1c1917; color: #e7e5e4; }
+    body.site-dark { background-color: #1c1917; color: #e7e5e4; color-scheme: dark; }
+    body.site-dark .bg-white,
+    body.site-dark .bg-stone-50,
+    body.site-dark .bg-stone-50\/40,
+    body.site-dark .bg-stone-50\/50,
+    body.site-dark .bg-stone-50\/60,
+    body.site-dark .bg-stone-50\/70,
+    body.site-dark .bg-stone-50\/80,
+    body.site-dark .bg-stone-50\/90,
+    body.site-dark .bg-stone-100 { background-color: #292524 !important; }
+    body.site-dark .bg-stone-200,
+    body.site-dark .hover\:bg-stone-100:hover,
+    body.site-dark .hover\:bg-stone-200:hover,
+    body.site-dark .hover\:bg-stone-50:hover { background-color: #44403c !important; }
+    body.site-dark .bg-white\/95 { background-color: rgb(41 37 36 / 95%) !important; }
+    body.site-dark .border-stone-100,
+    body.site-dark .border-stone-200,
+    body.site-dark .border-stone-200\/80,
+    body.site-dark .border-stone-200\/90,
+    body.site-dark .border-stone-300,
+    body.site-dark .border-stone-400 { border-color: #57534e !important; }
+    body.site-dark .text-stone-950,
+    body.site-dark .text-stone-900,
+    body.site-dark .text-stone-800,
+    body.site-dark .text-stone-700 { color: #f5f5f4 !important; }
+    body.site-dark .text-stone-600,
+    body.site-dark .text-stone-500,
+    body.site-dark .text-stone-400 { color: #d6d3d1 !important; }
+    body.site-dark .text-emerald-800 { color: #6ee7b7 !important; }
+    body.site-dark .text-rose-700 { color: #fda4af !important; }
+    body.site-dark .text-amber-800 { color: #fcd34d !important; }
+    body.site-dark input:not([type="checkbox"]):not([type="radio"]),
+    body.site-dark textarea,
+    body.site-dark select,
+    body.site-dark trix-editor { background-color: #1c1917 !important; color: #f5f5f4 !important; border-color: #57534e !important; }
+    body.site-dark input::placeholder,
+    body.site-dark textarea::placeholder { color: #a8a29e !important; }
+    body.site-dark .rich-text-render strong,
+    body.site-dark .rich-text-render b { color: #f5f5f4; }
+    body.site-dark .rich-text-render a { color: #e7e5e4; }
+    body.site-dark .rich-text-render blockquote { border-color: #78716c; color: #d6d3d1; }
+    body.site-dark .rich-text-render code,
+    body.site-dark .rich-text-render pre { background-color: #1c1917; color: #e7e5e4; }
     .book-pill {
       display: inline-flex;
       align-items: center;
@@ -193,7 +205,7 @@
         </button>
 
         <!-- Right-Aligned Navigation -->
-        <nav class="flex items-center gap-1.5 ml-auto">
+        <nav class="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
           <button id="pill-browse" type="button" onclick="openBrowsePage()" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
             Browse
           </button>
@@ -207,6 +219,7 @@
             <span>My Content</span>
             <span id="contributionsCountBadge" class="hidden text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-stone-200 text-stone-800">0</span>
           </button>
+          <button id="globalThemeToggle" type="button" onclick="toggleSiteTheme()" class="hidden text-xs font-medium px-2.5 py-1.5 rounded-md border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 transition cursor-pointer" aria-label="Turn on dark mode" aria-pressed="false">Dark</button>
         </nav>
       </div>
 
@@ -261,7 +274,7 @@
     <!-- Static Info Pages Container (About, Rating Guidelines, Privacy & Terms) -->
     <section id="staticViewArea" class="hidden space-y-6"></section>
 
-    <!-- My Contributions Profile Container -->
+    <!-- My Content Profile Container -->
     <section id="contributionsViewArea" class="hidden space-y-6"></section>
 
     <!-- Book Detail View Container -->
@@ -836,6 +849,7 @@
         verifiedUserEmail = '';
       }
       updateGuestQuotaBanner();
+      syncSiteTheme();
       if (currentView === 'contributions') renderContributionsPage();
     }
 
@@ -2726,7 +2740,6 @@
       const area = document.getElementById('contributionsViewArea');
       if (!area) return;
       if (!isVerifiedUser) {
-        area.classList.remove('my-content-dark');
         area.innerHTML = `
           <div class="max-w-2xl mx-auto bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-sm space-y-4 text-center">
             <div class="w-11 h-11 mx-auto rounded-full bg-stone-100 flex items-center justify-center text-stone-700" aria-hidden="true">▤</div>
@@ -2824,7 +2837,6 @@
               </p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button id="myContentThemeToggle" type="button" onclick="toggleMyContentDarkMode()" class="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer" aria-pressed="false">Dark mode</button>
               <button type="button" onclick="signOutUser()" class="px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 text-xs font-medium rounded-lg transition shrink-0 cursor-pointer">Sign Out</button>
             </div>
           </div>
@@ -2840,13 +2852,6 @@
           <div class="space-y-3 pt-2 border-t border-stone-100"><h2 class="text-sm font-bold text-stone-900">Your Context Notes</h2><div class="space-y-2.5">${userNotesHtml}</div></div>
         </div>
       `;
-      const darkMode = getMyContentDarkModePreference();
-      area.classList.toggle('my-content-dark', darkMode);
-      const themeToggle = document.getElementById('myContentThemeToggle');
-      if (themeToggle) {
-        themeToggle.textContent = darkMode ? 'Light mode' : 'Dark mode';
-        themeToggle.setAttribute('aria-pressed', String(darkMode));
-      }
     }
 
     function getMyContentDarkModePreference() {
@@ -2858,22 +2863,27 @@
       }
     }
 
-    function toggleMyContentDarkMode() {
+    function syncSiteTheme() {
+      const darkMode = isVerifiedUser && Boolean(currentSupabaseUserId) && getMyContentDarkModePreference();
+      document.body.classList.toggle('site-dark', darkMode);
+      const themeToggle = document.getElementById('globalThemeToggle');
+      if (!themeToggle) return;
+      themeToggle.classList.toggle('hidden', !isVerifiedUser || !currentSupabaseUserId);
+      themeToggle.textContent = darkMode ? 'Light' : 'Dark';
+      themeToggle.setAttribute('aria-label', darkMode ? 'Turn off dark mode' : 'Turn on dark mode');
+      themeToggle.setAttribute('aria-pressed', String(darkMode));
+    }
+
+    function toggleSiteTheme() {
       if (!isVerifiedUser || !currentSupabaseUserId) return;
       const key = `sir_my_content_dark_${currentSupabaseUserId}`;
-      const area = document.getElementById('contributionsViewArea');
-      const enableDarkMode = !area?.classList.contains('my-content-dark');
+      const enableDarkMode = !document.body.classList.contains('site-dark');
       try {
         localStorage.setItem(key, String(enableDarkMode));
       } catch (error) {
-        // Keep the in-page toggle usable even if browser storage is unavailable.
+        // Keep the theme toggle usable even if browser storage is unavailable.
       }
-      area?.classList.toggle('my-content-dark', enableDarkMode);
-      const themeToggle = document.getElementById('myContentThemeToggle');
-      if (themeToggle) {
-        themeToggle.textContent = enableDarkMode ? 'Light mode' : 'Dark mode';
-        themeToggle.setAttribute('aria-pressed', String(enableDarkMode));
-      }
+      syncSiteTheme();
     }
 
     function openRecommendedBook(rec) {
@@ -3380,6 +3390,7 @@
       isVerifiedUser = false;
       verifiedUserEmail = '';
       currentSupabaseUserId = null;
+      syncSiteTheme();
       userSubmittedRatings = {};
       updateContributionsBadge();
       updateGuestQuotaBanner();

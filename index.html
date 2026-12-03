@@ -48,9 +48,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- Trix Rich-Text WYSIWYG Editor -->
-  <link rel="stylesheet" href="https://unpkg.com/trix@2.1.4/dist/trix.css">
-  <script src="https://unpkg.com/trix@2.1.4/dist/trix.umd.min.js" defer></script>
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <style>
     body {
@@ -77,52 +74,7 @@
       font-size: 11px !important;
       color: #78716C !important;
     }
-    /* Trix WYSIWYG Editor Harmonization */
-    trix-toolbar [data-trix-button-group="file-tools"] {
-      display: none !important;
-    }
-    trix-toolbar .trix-button-row {
-      flex-wrap: wrap;
-      gap: 2px;
-      margin-bottom: 4px;
-    }
-    trix-toolbar .trix-button {
-      background: #ffffff !important;
-      border-color: #e7e5e4 !important;
-      border-radius: 6px !important;
-      height: 1.7rem !important;
-      padding: 0 0.45rem !important;
-      font-size: 11px !important;
-    }
-    trix-toolbar .trix-button.trix-active {
-      background: #1c1917 !important;
-      border-color: #1c1917 !important;
-    }
-    trix-toolbar .trix-button.trix-active::before {
-      filter: invert(1);
-    }
-    trix-editor {
-      background: #ffffff;
-      border: 1px solid #e7e5e4 !important;
-      border-radius: 0.5rem !important;
-      padding: 0.5rem 0.65rem !important;
-      font-size: 0.8125rem !important;
-      line-height: 1.5 !important;
-      min-height: 4.5rem !important;
-      color: #1c1917;
-    }
-    trix-editor:focus {
-      outline: none !important;
-      border-color: #a8a29e !important;
-    }
-    .rich-text-render strong, .rich-text-render b { font-weight: 700; color: #1c1917; }
-    .rich-text-render em, .rich-text-render i { font-style: italic; }
-    .rich-text-render del, .rich-text-render s { text-decoration: line-through; }
-    .rich-text-render ul { list-style-type: disc; padding-left: 1.25rem; margin: 0.25rem 0; }
-    .rich-text-render ol { list-style-type: decimal; padding-left: 1.25rem; margin: 0.25rem 0; }
-    .rich-text-render blockquote { border-left: 2px solid #d6d3d1; padding-left: 0.65rem; color: #57534e; font-style: italic; margin: 0.25rem 0; }
-    .rich-text-render a { color: #1c1917; text-decoration: underline; }
-    .rich-text-render pre, .rich-text-render code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.75rem; background: #f5f5f4; padding: 0.1rem 0.25rem; border-radius: 0.25rem; }
+    .plain-text-content { white-space: pre-wrap; overflow-wrap: anywhere; }
     body.site-dark { background-color: #1c1917; color: #e7e5e4; color-scheme: dark; }
     body.site-dark .bg-white,
     body.site-dark .bg-stone-50,
@@ -197,36 +149,9 @@
     body.site-dark .text-red-950 { color: #fca5a5 !important; }
     body.site-dark input:not([type="checkbox"]):not([type="radio"]),
     body.site-dark textarea,
-    body.site-dark select,
-    body.site-dark trix-editor { background-color: #1c1917 !important; color: #f5f5f4 !important; border-color: #57534e !important; }
+    body.site-dark select { background-color: #1c1917 !important; color: #f5f5f4 !important; border-color: #57534e !important; }
     body.site-dark input::placeholder,
     body.site-dark textarea::placeholder { color: #a8a29e !important; }
-    body.site-dark .rich-text-render strong,
-    body.site-dark .rich-text-render b { color: #f5f5f4; }
-    body.site-dark .rich-text-render a { color: #e7e5e4; }
-    body.site-dark .rich-text-render blockquote { border-color: #78716c; color: #d6d3d1; }
-    body.site-dark .rich-text-render code,
-    body.site-dark .rich-text-render pre { background-color: #1c1917; color: #e7e5e4; }
-    .book-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      background-color: #f5f5f4;
-      border: 1px solid #d6d3d1;
-      border-radius: 9999px;
-      padding: 0.05rem 0.55rem;
-      font-size: 0.8em;
-      font-weight: 600;
-      color: #1c1917;
-      text-decoration: none !important;
-      transition: background-color 0.15s, border-color 0.15s;
-      vertical-align: baseline;
-      cursor: pointer;
-    }
-    .book-pill:hover {
-      background-color: #e7e5e4;
-      border-color: #a8a29e;
-    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-stone-200 selection:text-stone-900">
@@ -502,22 +427,6 @@
         <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
         <div id="modalCategoryPickers" class="space-y-3"></div>
 
-        <!-- Book Reference Linker Popover for Trix Editors -->
-        <div id="trixBookLinkPopover" class="hidden p-3 rounded-xl border border-stone-300 bg-white shadow-lg space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-stone-900">Insert Book Reference Pill</span>
-            <button type="button" onclick="closeTrixBookLinkPopover()" class="text-xs text-stone-400 hover:text-stone-800 px-1 cursor-pointer">✕</button>
-          </div>
-          <input
-            id="trixBookLinkSearchInput"
-            type="text"
-            placeholder="Search book title or author to link..."
-            class="w-full text-xs bg-stone-50 border border-stone-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:bg-white focus:border-stone-400"
-            oninput="handleTrixBookLinkSearch(this.value)"
-          />
-          <div id="trixBookLinkResults" class="max-h-40 overflow-y-auto divide-y divide-stone-100 text-xs"></div>
-        </div>
-
         <!-- Primary Genre Confirmation / Override -->
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
@@ -539,21 +448,12 @@
           </label>
 
           <div id="modalSeriesNotesWrap" class="hidden space-y-2 pt-1">
-            <input id="modalSeriesInput" type="hidden" value="" />
-            <trix-editor
-              id="modalSeriesTrixEditor"
-              input="modalSeriesInput"
-              placeholder="How does the tone, content, or severity shift across the wider series? (e.g. Gardens of the Moon is relatively straightforward, but the Malazan series as a whole gets significantly grittier and darker...)"
-              ontrix-change="updateModalSeriesNoteText(this.value)"
-            ></trix-editor>
+            <textarea id="modalSeriesInput" rows="3" maxlength="1000" oninput="updateModalSeriesNoteText(this.value)" placeholder="How does the series change in tone or content?" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400"></textarea>
             <div class="flex items-center justify-between gap-2">
               <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer">
                 <input id="modalSeriesSpoilerCheckbox" type="checkbox" onchange="toggleModalSeriesSpoiler(this.checked)" class="rounded border-stone-300" />
                 <span>Contains series spoiler</span>
               </label>
-              <button type="button" onclick="openTrixBookLinkPopover('modalSeriesTrixEditor')" class="text-[11px] font-medium text-stone-700 hover:text-stone-950 bg-white border border-stone-200 hover:border-stone-300 px-2 py-0.5 rounded transition cursor-pointer">
-                📖 Link a book
-              </button>
             </div>
           </div>
         </div>
@@ -767,122 +667,26 @@
         .replace(/'/g, '&#39;');
     }
 
-    function stripHtmlTags(htmlStr) {
-      if (!htmlStr) return '';
-      const tmp = document.createElement('div');
-      tmp.innerHTML = String(htmlStr);
-      return (tmp.textContent || tmp.innerText || '').trim();
+    function plainTextFromHtml(value) {
+      if (value === null || value === undefined || value === '') return '';
+      const doc = new DOMParser().parseFromString(String(value), 'text/html');
+      doc.querySelectorAll('script, style, iframe, object').forEach(el => el.remove());
+      doc.querySelectorAll('br').forEach(el => el.replaceWith(doc.createTextNode('\n')));
+      doc.querySelectorAll('p, div, li, blockquote, h1, h2, h3').forEach(el => {
+        el.before(doc.createTextNode('\n'));
+        el.after(doc.createTextNode('\n'));
+      });
+      return (doc.body.textContent || '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     }
 
-    function sanitizeRichHtml(dirtyHtml) {
-      if (!dirtyHtml) return '';
-      const raw = String(dirtyHtml);
-      // Fast path for plain text without HTML tags
-      if (!/[<>]/.test(raw)) {
-        return escapeHtml(raw);
-      }
-      const allowedTags = new Set(['DIV', 'P', 'BR', 'STRONG', 'B', 'EM', 'I', 'DEL', 'S', 'U', 'A', 'SPAN', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'CODE', 'H1']);
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(raw, 'text/html');
-
-      function cleanNode(node) {
-        Array.from(node.childNodes).forEach(child => {
-          if (child.nodeType === Node.ELEMENT_NODE) {
-            if (!allowedTags.has(child.tagName)) {
-              if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE' || child.tagName === 'IFRAME') {
-                child.remove();
-              } else {
-                cleanNode(child);
-                while (child.firstChild) {
-                  node.insertBefore(child.firstChild, child);
-                }
-                child.remove();
-              }
-            } else {
-              const isBookPill = (child.tagName === 'A' || child.tagName === 'SPAN') && (
-                child.hasAttribute('data-book-id') ||
-                (child.getAttribute('href') || '').startsWith('/book/') ||
-                (child.getAttribute('class') || '').includes('book-pill')
-              );
-
-              if (isBookPill) {
-                const bId = child.getAttribute('data-book-id') || '';
-                const bTitle = child.getAttribute('data-book-title') || child.textContent.replace(/^📖\s*/, '').trim();
-                const hrefVal = child.getAttribute('href') || (bId ? `/book/${encodeURIComponent(bId)}` : '#');
-                Array.from(child.attributes).forEach(attr => child.removeAttribute(attr.name));
-                child.setAttribute('class', 'book-pill');
-                child.setAttribute('data-book-pill', '1');
-                if (bId) child.setAttribute('data-book-id', bId);
-                if (bTitle) child.setAttribute('data-book-title', bTitle);
-                if (child.tagName === 'A') {
-                  child.setAttribute('href', hrefVal);
-                }
-              } else {
-                Array.from(child.attributes).forEach(attr => {
-                  if (child.tagName === 'A' && attr.name.toLowerCase() === 'href') {
-                    const val = attr.value.trim();
-                    if (!/^(https?:\/\/|mailto:|\/book\/)/i.test(val)) {
-                      child.removeAttribute(attr.name);
-                    }
-                  } else {
-                    child.removeAttribute(attr.name);
-                  }
-                });
-                if (child.tagName === 'A' && child.hasAttribute('href')) {
-                  const href = child.getAttribute('href');
-                  if (!href.startsWith('/book/')) {
-                    child.setAttribute('target', '_blank');
-                    child.setAttribute('rel', 'noopener noreferrer');
-                  }
-                }
-              }
-              cleanNode(child);
-            }
-          }
-        });
-      }
-
-      cleanNode(doc.body);
-      return doc.body.innerHTML.trim();
+    function stripHtmlTags(value) {
+      return plainTextFromHtml(value);
     }
 
-    async function openBookFromPill(bookId, bookTitle) {
-      if (bookId && BOOKS[bookId]) {
-        selectBook(bookId);
-        return;
-      }
-      if (bookId && liveSearchResultsCache[bookId]) {
-        const b = findOrCreateBook(liveSearchResultsCache[bookId]);
-        selectBook(b.id);
-        enrichBookMetadata(b);
-        return;
-      }
-      const existingByTitle = Object.values(BOOKS).find(
-        b => b.title.toLowerCase() === (bookTitle || '').toLowerCase()
-      );
-      if (existingByTitle) {
-        selectBook(existingByTitle.id);
-        return;
-      }
-      if (bookTitle) {
-        showToast(`Looking up "${bookTitle}"...`);
-        try {
-          const results = await fetchCatalogResults(bookTitle, 1);
-          if (results && results.length > 0) {
-            const b = findOrCreateBook(results[0]);
-            selectBook(b.id);
-            enrichBookMetadata(b);
-            return;
-          }
-        } catch (e) {}
-      }
-      showToast('Book not found in index');
+    // Keep older saved HTML readable while storing/rendering user text safely.
+    function normalizePlainText(value) {
+      return plainTextFromHtml(value);
     }
-
-    // Prevent file drag-and-drop attachments inside Trix editors
-    document.addEventListener('trix-file-accept', function(e) {
-      e.preventDefault();
-    });
 
     // Production Supabase Configuration
     const SUPABASE_URL = 'https://swymoaixqfjzmysdrdlk.supabase.co';
@@ -1281,17 +1085,17 @@
             p_votes: Object.entries(votesMap).map(([category, severity]) => ({ category, severity })),
             p_notes: notesEntries.map(([category, noteObj]) => ({
               category,
-              note_text: sanitizeRichHtml(noteObj.text),
+              note_text: noteObj.text,
               spoiler: Boolean(noteObj.spoiler)
             })),
             p_updated_notes: updatedNotes.map(note => ({
               noteId: note.noteId,
-              text: sanitizeRichHtml(note.text),
+              text: note.text,
               spoiler: Boolean(note.spoiler)
             })),
             p_deleted_note_ids: deletedNotes.map(note => note.noteId).filter(isUuid),
             p_series_note: seriesNoteObj ? {
-              note_text: sanitizeRichHtml(seriesNoteObj.text),
+              note_text: seriesNoteObj.text,
               spoiler: Boolean(seriesNoteObj.spoiler)
             } : null,
             p_recommendation: recommendationObj ? {
@@ -1701,13 +1505,6 @@
       }
       editingBookSynopsis = true;
       renderBook();
-      setTimeout(() => {
-        const book = BOOKS[currentBookId];
-        const editorEl = document.getElementById('bookSynopsisTrixEditor');
-        if (editorEl && editorEl.editor && book) {
-          editorEl.editor.loadHTML(sanitizeRichHtml(book.description || ''));
-        }
-      }, 30);
     }
 
     function cancelEditBookSynopsis() {
@@ -1722,10 +1519,9 @@
         return;
       }
       const book = BOOKS[currentBookId];
-      const editorEl = document.getElementById('bookSynopsisTrixEditor');
+      const editorEl = document.getElementById('bookSynopsisInput');
       if (!book || !editorEl) return;
-      const cleanedHtml = sanitizeRichHtml(editorEl.value || '');
-      const nextDescription = stripHtmlTags(cleanedHtml).length > 0 ? cleanedHtml : '';
+      const nextDescription = editorEl.value.trim();
 
       if (supabaseClient && book.status === 'verified') {
         const { error } = await supabaseClient
@@ -2840,13 +2636,6 @@
     function startEditContributionNote(noteId) {
       editingContributionNoteId = noteId;
       renderContributionsPage();
-      setTimeout(() => {
-        const editorEl = document.getElementById(`edit-contrib-trix-${noteId}`);
-        const hiddenEl = document.getElementById(`edit-contrib-input-${noteId}`);
-        if (editorEl && editorEl.editor && hiddenEl) {
-          editorEl.editor.loadHTML(sanitizeRichHtml(hiddenEl.value || ''));
-        }
-      }, 30);
     }
 
     function cancelEditContributionNote() {
@@ -2857,12 +2646,11 @@
     async function saveEditedContributionNote(bookId, catId, noteId) {
       const book = BOOKS[bookId];
       const note = book?.ratings?.[catId]?.notes?.find(n => n.id === noteId);
-      const editorEl = document.getElementById(`edit-contrib-trix-${noteId}`);
-      const inputEl = document.getElementById(`edit-contrib-input-${noteId}`);
+      const editorEl = document.getElementById(`edit-contrib-input-${noteId}`);
       const spoilerEl = document.getElementById(`edit-contrib-spoiler-${noteId}`);
-      if (!note || (!editorEl && !inputEl)) return;
-      const rawVal = editorEl ? editorEl.value : inputEl.value;
-      const updatedHtml = sanitizeRichHtml(rawVal);
+      if (!note || !editorEl) return;
+      const rawVal = editorEl.value;
+      const updatedHtml = rawVal.trim();
       if (!stripHtmlTags(updatedHtml)) {
         showToast('Context note cannot be empty');
         return;
@@ -2964,8 +2752,7 @@
               return `
                 <div class="p-4 rounded-xl border border-stone-400 bg-white space-y-3 shadow-sm">
                   <div class="flex items-center justify-between gap-2 text-xs"><span class="font-semibold text-stone-900">${escapeHtml(bookTitle)} · ${escapeHtml(catTitle)}</span></div>
-                  <input id="edit-contrib-input-${escapeHtml(note.id)}" type="hidden" value="${escapeHtml(note.text)}" />
-                  <trix-editor id="edit-contrib-trix-${escapeHtml(note.id)}" input="edit-contrib-input-${escapeHtml(note.id)}" placeholder="Edit your context note..."></trix-editor>
+                  <textarea id="edit-contrib-input-${escapeHtml(note.id)}" rows="3" maxlength="1000" placeholder="Edit your context note..." class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(note.text || ''))}</textarea>
                   <div class="flex items-center justify-between gap-2">
                     <label class="inline-flex items-center gap-1.5 text-xs text-stone-600 cursor-pointer"><input id="edit-contrib-spoiler-${escapeHtml(note.id)}" type="checkbox" ${note.spoiler ? 'checked' : ''} class="rounded border-stone-300" /><span>Spoiler</span></label>
                     <div class="flex items-center gap-2">
@@ -2990,7 +2777,7 @@
                     <button type="button" onclick="deleteContributionNote('${escapeHtml(bookId)}', '${escapeHtml(catId)}', '${escapeHtml(note.id)}')" class="text-xs text-rose-700 hover:text-rose-900 px-2 py-1 rounded cursor-pointer">Delete</button>
                   </div>
                 </div>
-                <div class="rich-text-render text-xs sm:text-sm text-stone-700 leading-relaxed">${sanitizeRichHtml(note.text)}</div>
+                <div class="plain-text-content text-xs sm:text-sm text-stone-700 leading-relaxed">${escapeHtml(plainTextFromHtml(note.text))}</div>
               </div>
             `;
           }).join('')
@@ -3180,7 +2967,7 @@
                     <span class="tabular-nums">${note.votes || 1}</span>
                   </button>
                 </div>
-                <div id="series-note-text-${escapeHtml(note.id)}" class="rich-text-render text-xs sm:text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">${sanitizeRichHtml(note.text)}</div>
+                <div id="series-note-text-${escapeHtml(note.id)}" class="plain-text-content text-xs sm:text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">${escapeHtml(plainTextFromHtml(note.text))}</div>
               </div>
             `).join('')}
           </div>
@@ -3348,19 +3135,15 @@
             <div class="pt-2.5 border-t border-stone-100">
               ${editingBookSynopsis ? `
                 <div class="space-y-2.5 bg-stone-50/80 p-3 rounded-xl border border-stone-200">
-                  <div class="flex items-center justify-between">
-                    <span class="text-xs font-semibold text-stone-800">Edit Synopsis (WYSIWYG)</span>
-                    <span class="text-[11px] text-stone-400">Rich text formatting enabled</span>
-                  </div>
-                  <input id="bookSynopsisTrixInput" type="hidden" value="${escapeHtml(book.description || '')}">
-                  <trix-editor id="bookSynopsisTrixEditor" input="bookSynopsisTrixInput" placeholder="Write or format the book synopsis..."></trix-editor>
+                  <label for="bookSynopsisInput" class="text-xs font-semibold text-stone-800">Edit Synopsis</label>
+                  <textarea id="bookSynopsisInput" rows="5" maxlength="3000" placeholder="Write a short book synopsis..." class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(book.description || ''))}</textarea>
                   <div class="flex items-center justify-end gap-2">
                     <button type="button" onclick="cancelEditBookSynopsis()" class="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">Cancel</button>
                     <button type="button" onclick="saveBookSynopsis()" class="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Save Synopsis</button>
                   </div>
                 </div>
               ` : `
-                <div class="rich-text-render text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">${sanitizeRichHtml(descriptionText)}</div>
+                <div class="plain-text-content text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">${escapeHtml(plainTextFromHtml(descriptionText))}</div>
                 <div class="mt-1.5 flex items-center gap-3">
                   ${showReadMore ? `<button type="button" onclick="toggleSynopsis()" class="text-xs font-medium text-stone-700 hover:text-stone-900 underline cursor-pointer">${synopsisExpanded ? 'Show less' : 'Read full synopsis'}</button>` : ''}
                   ${isVerifiedUser ? `<button type="button" onclick="startEditBookSynopsis()" class="text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer">✎ Edit synopsis</button>` : ''}
@@ -3424,7 +3207,7 @@
               <div class="flex items-start justify-between gap-3 p-3.5 rounded-lg bg-stone-50/80 border border-stone-200/80">
                 <div class="flex-1 space-y-1.5">
                   ${note.spoiler ? `<div class="flex items-center gap-2"><span class="text-[11px] font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Spoiler</span><button type="button" onclick="toggleSpoiler('${escapeHtml(note.id)}')" class="text-xs text-stone-600 underline cursor-pointer">Reveal</button></div>` : ''}
-                  <div id="note-text-${escapeHtml(note.id)}" class="rich-text-render text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">${sanitizeRichHtml(note.text)}</div>
+                  <div id="note-text-${escapeHtml(note.id)}" class="plain-text-content text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">${escapeHtml(plainTextFromHtml(note.text))}</div>
                 </div>
                 <button type="button" onclick="upvoteNote('${escapeHtml(cat.id)}', '${escapeHtml(note.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition shrink-0 cursor-pointer ${note.upvoted ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'}"><span>▲</span><span class="tabular-nums">${note.votes}</span></button>
               </div>
@@ -3726,19 +3509,9 @@
       modalIsPartOfSeries = checked;
       const wrap = document.getElementById('modalSeriesNotesWrap');
       if (wrap) wrap.classList.toggle('hidden', !checked);
-      if (checked) {
-        setTimeout(() => {
-          const ed = document.getElementById('modalSeriesTrixEditor');
-          if (ed && ed.editor && modalSeriesNoteText) {
-            ed.editor.loadHTML(sanitizeRichHtml(modalSeriesNoteText));
-          }
-        }, 30);
-      }
     }
 
-    function updateModalSeriesNoteText(val) {
-      modalSeriesNoteText = sanitizeRichHtml(val);
-    }
+    function updateModalSeriesNoteText(val) { modalSeriesNoteText = val; }
 
     function toggleModalSeriesSpoiler(checked) {
       modalSeriesNoteSpoiler = checked;
@@ -3790,7 +3563,7 @@
           .map(n => ({
             id: n.id,
             existingNoteId: n.id,
-            text: sanitizeRichHtml(n.text || ''),
+            text: normalizePlainText(n.text || ''),
             spoiler: Boolean(n.spoiler)
           }));
         modalDraftNotes[c.id] = {
@@ -3809,12 +3582,10 @@
       const sWrap = document.getElementById('modalSeriesNotesWrap');
       const sSpoil = document.getElementById('modalSeriesSpoilerCheckbox');
       const sInput = document.getElementById('modalSeriesInput');
-      const sTrix = document.getElementById('modalSeriesTrixEditor');
       if (sCheck) sCheck.checked = false;
       if (sWrap) sWrap.classList.add('hidden');
       if (sSpoil) sSpoil.checked = false;
       if (sInput) sInput.value = '';
-      if (sTrix && sTrix.editor) sTrix.editor.loadHTML('');
       const normalizedCurrentGenre = existing?.genre
         ? normalizeGenre(existing.genre)
         : normalizeGenre(book.genre, book.subjects, book.title, book.description);
@@ -3855,7 +3626,6 @@
     }
 
     function closeRateModal() {
-      closeTrixBookLinkPopover();
       document.getElementById('rateModal').classList.add('hidden');
     }
 
@@ -3881,7 +3651,7 @@
 
     function updateModalCategoryNoteText(catId, value) {
       const current = ensureModalCatNoteState(catId);
-      current.text = sanitizeRichHtml(value);
+      current.text = value;
       updateModalNoteButtonState(catId);
     }
 
@@ -3898,7 +3668,7 @@
       const target = current.staged[targetIdx];
 
       // If there's already text in the editor, stage it first so nothing is lost
-      const currentClean = sanitizeRichHtml(current.text || '');
+      const currentClean = (current.text || '').trim();
       if (stripHtmlTags(currentClean)) {
         current.staged.push({
           id: current.editingExistingNoteId || ('staged-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
@@ -3909,17 +3679,15 @@
       }
 
       current.staged.splice(targetIdx, 1);
-      current.text = sanitizeRichHtml(target.text || '');
+      current.text = normalizePlainText(target.text || '');
       current.spoiler = Boolean(target.spoiler);
       current.editingExistingNoteId = target.existingNoteId || null;
       current.open = true;
 
-      const inp = document.getElementById(`trix-note-input-${catId}`);
-      const ed = document.getElementById(`trix-note-editor-${catId}`);
+      const ed = document.getElementById(`modal-note-editor-${catId}`);
       const spoilerBox = document.getElementById(`modal-note-spoiler-${catId}`);
       const addBtn = document.getElementById(`modal-note-stage-btn-${catId}`);
-      if (inp) inp.value = current.text;
-      if (ed && ed.editor) ed.editor.loadHTML(current.text);
+      if (ed) ed.value = current.text;
       if (spoilerBox) spoilerBox.checked = current.spoiler;
       if (addBtn) addBtn.textContent = current.editingExistingNoteId ? '✓ Save Note' : '✓ Add Note';
 
@@ -3931,7 +3699,7 @@
     function stageModalCategoryNote(catId) {
       flushOpenModalCategoryNotesFromDom();
       const current = ensureModalCatNoteState(catId);
-      const cleanHtml = sanitizeRichHtml(current.text || '');
+      const cleanHtml = (current.text || '').trim();
       if (!stripHtmlTags(cleanHtml)) {
         showToast('Write a context note first before staging');
         return;
@@ -3947,12 +3715,10 @@
       current.spoiler = false;
       current.editingExistingNoteId = null;
 
-      const inp = document.getElementById(`trix-note-input-${catId}`);
-      const ed = document.getElementById(`trix-note-editor-${catId}`);
+      const ed = document.getElementById(`modal-note-editor-${catId}`);
       const spoilerBox = document.getElementById(`modal-note-spoiler-${catId}`);
       const addBtn = document.getElementById(`modal-note-stage-btn-${catId}`);
-      if (inp) inp.value = '';
-      if (ed && ed.editor) ed.editor.loadHTML('');
+      if (ed) ed.value = '';
       if (spoilerBox) spoilerBox.checked = false;
       if (addBtn) addBtn.textContent = '✓ Add Note';
 
@@ -3993,7 +3759,7 @@
                   ${item.existingNoteId ? `<span class="inline-block text-[10px] font-medium text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded">Saved</span>` : `<span class="inline-block text-[10px] font-medium text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">New</span>`}
                   ${item.spoiler ? `<span class="inline-block text-[10px] font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Spoiler</span>` : ''}
                 </div>
-                <div class="rich-text-render text-stone-700 leading-snug">${sanitizeRichHtml(item.text)}</div>
+                <div class="plain-text-content text-stone-700 leading-snug">${escapeHtml(plainTextFromHtml(item.text))}</div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <button type="button" onclick="editStagedModalCategoryNote('${escapeHtml(catId)}', '${escapeHtml(String(item.id))}')" class="text-stone-500 hover:text-stone-900 text-[11px] font-medium px-1.5 py-0.5 rounded hover:bg-stone-100 cursor-pointer" title="Edit note">✎ Edit</button>
@@ -4007,20 +3773,8 @@
 
     function flushOpenModalCategoryNotesFromDom() {
       CATEGORIES.forEach(cat => {
-        const ed = document.getElementById(`trix-note-editor-${cat.id}`);
-        const inp = document.getElementById(`trix-note-input-${cat.id}`);
-        let liveVal = null;
-        if (ed && ed.editor) {
-          liveVal = ed.value || ed.innerHTML || '';
-        } else if (ed && typeof ed.value === 'string') {
-          liveVal = ed.value;
-        } else if (inp && typeof inp.value === 'string') {
-          liveVal = inp.value;
-        }
-        if (liveVal !== null) {
-          const current = ensureModalCatNoteState(cat.id);
-          current.text = sanitizeRichHtml(liveVal);
-        }
+        const editor = document.getElementById(`modal-note-editor-${cat.id}`);
+        if (editor) ensureModalCatNoteState(cat.id).text = editor.value;
       });
     }
 
@@ -4065,16 +3819,8 @@
       if (noteWrap) {
         noteWrap.classList.toggle('hidden', !noteState.open);
         if (noteState.open) {
-          const ed = document.getElementById(`trix-note-editor-${catId}`);
-          const inp = document.getElementById(`trix-note-input-${catId}`);
-          const sanitized = sanitizeRichHtml(noteState.text || '');
-          if (inp) inp.value = sanitized;
-          if (ed && ed.editor) {
-            const currentEdHtml = sanitizeRichHtml(ed.value || '');
-            if (currentEdHtml !== sanitized) {
-              ed.editor.loadHTML(sanitized);
-            }
-          }
+          const ed = document.getElementById(`modal-note-editor-${catId}`);
+          if (ed && ed.value !== noteState.text) ed.value = noteState.text || '';
           renderStagedNotesList(catId);
         }
       }
@@ -4101,17 +3847,10 @@
             <div class="grid grid-cols-4 gap-1.5">${buttons}</div>
             <div id="modal-note-wrap-${escapeHtml(cat.id)}" class="${noteState.open ? '' : 'hidden'} pt-1.5 space-y-2.5">
               <div id="modal-staged-notes-${escapeHtml(cat.id)}" class="${noteState.staged.length > 0 ? '' : 'hidden'} space-y-1.5"></div>
-              <input id="trix-note-input-${escapeHtml(cat.id)}" type="hidden" value="${escapeHtml(noteState.text)}">
-              <trix-editor
-                id="trix-note-editor-${escapeHtml(cat.id)}"
-                input="trix-note-input-${escapeHtml(cat.id)}"
-                data-cat-id="${escapeHtml(cat.id)}"
-                placeholder="What should readers know?"
-              ></trix-editor>
+              <textarea id="modal-note-editor-${escapeHtml(cat.id)}" rows="3" maxlength="1000" oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)" placeholder="What should readers know?" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(noteState.text))}</textarea>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input id="modal-note-spoiler-${escapeHtml(cat.id)}" type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
                 <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="openTrixBookLinkPopover('trix-note-editor-${escapeHtml(cat.id)}')" class="text-[11px] font-medium text-stone-700 hover:text-stone-950 bg-white border border-stone-200 hover:border-stone-300 px-2 py-1 rounded transition cursor-pointer">📖 Link a book</button>
                   <button id="modal-note-stage-btn-${escapeHtml(cat.id)}" type="button" onclick="stageModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-semibold text-white bg-stone-800 hover:bg-stone-950 px-2.5 py-1 rounded transition cursor-pointer">✓ Add Note</button>
                 </div>
               </div>
@@ -4120,26 +3859,7 @@
         `;
       }).join('');
 
-      CATEGORIES.forEach(cat => {
-        const noteState = modalDraftNotes[cat.id];
-        renderStagedNotesList(cat.id);
-        updateModalNoteButtonState(cat.id);
-        const ed = document.getElementById(`trix-note-editor-${cat.id}`);
-        if (!ed) return;
-        ed.addEventListener('trix-change', () => {
-          updateModalCategoryNoteText(cat.id, ed.value);
-        });
-        if (noteState && noteState.text) {
-          const sanitized = sanitizeRichHtml(noteState.text);
-          if (ed.editor) {
-            ed.editor.loadHTML(sanitized);
-          } else {
-            ed.addEventListener('trix-initialize', () => {
-              if (ed.editor) ed.editor.loadHTML(sanitized);
-            }, { once: true });
-          }
-        }
-      });
+      CATEGORIES.forEach(cat => { renderStagedNotesList(cat.id); updateModalNoteButtonState(cat.id); });
     }
 
     function selectModalSeverity(catId, level) {
@@ -4459,102 +4179,6 @@
       `;
     }
 
-    let activeTrixTargetEditorId = null;
-    let trixBookSearchTimer = null;
-
-    function openTrixBookLinkPopover(editorId) {
-      activeTrixTargetEditorId = editorId;
-      const popover = document.getElementById('trixBookLinkPopover');
-      const input = document.getElementById('trixBookLinkSearchInput');
-      const results = document.getElementById('trixBookLinkResults');
-      if (!popover || !input || !results) return;
-      popover.classList.remove('hidden');
-      input.value = '';
-      results.innerHTML = '<div class="py-2 text-stone-400">Type a title or author to insert a clickable book pill...</div>';
-      popover.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      setTimeout(() => input.focus(), 40);
-    }
-
-    function closeTrixBookLinkPopover() {
-      activeTrixTargetEditorId = null;
-      const popover = document.getElementById('trixBookLinkPopover');
-      if (popover) popover.classList.add('hidden');
-    }
-
-    function handleTrixBookLinkSearch(rawQuery) {
-      const q = rawQuery.trim();
-      const resultsEl = document.getElementById('trixBookLinkResults');
-      if (!resultsEl) return;
-      if (!q) {
-        resultsEl.innerHTML = '<div class="py-2 text-stone-400">Type a title or author...</div>';
-        return;
-      }
-      const lower = q.toLowerCase();
-      const local = Object.values(BOOKS).filter(
-        b => b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower)
-      );
-      renderTrixBookLinkResults(local, [], q.length >= 3);
-
-      clearTimeout(trixBookSearchTimer);
-      if (q.length < 3) return;
-      trixBookSearchTimer = setTimeout(async () => {
-        try {
-          const remote = await fetchCatalogResults(q, 5);
-          remote.forEach(b => { liveSearchResultsCache[b.id] = b; });
-          renderTrixBookLinkResults(local, remote, false);
-        } catch (e) {
-          renderTrixBookLinkResults(local, [], false);
-        }
-      }, 400);
-    }
-
-    function renderTrixBookLinkResults(localList, remoteList, isLoading) {
-      const resultsEl = document.getElementById('trixBookLinkResults');
-      if (!resultsEl) return;
-      const seen = new Set();
-      const combined = [];
-      [...localList, ...remoteList].forEach(b => {
-        const key = `${b.title.toLowerCase()}|${b.author.toLowerCase()}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          combined.push(b);
-        }
-      });
-
-      if (combined.length === 0 && isLoading) {
-        resultsEl.innerHTML = '<div class="py-2 text-stone-400">Searching catalog...</div>';
-        return;
-      }
-      if (combined.length === 0) {
-        resultsEl.innerHTML = '<div class="py-2 text-stone-500">No matching books found.</div>';
-        return;
-      }
-
-      resultsEl.innerHTML = combined.slice(0, 6).map(b => `
-        <button type="button" onclick="insertBookPillIntoTrix('${escapeHtml(b.id)}')" class="w-full py-2 px-2 text-left hover:bg-stone-50 flex items-center justify-between gap-2 cursor-pointer">
-          <div class="min-w-0">
-            <div class="font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div>
-            <div class="text-[11px] text-stone-500 truncate">${escapeHtml(b.author)}</div>
-          </div>
-          <span class="text-[11px] font-medium bg-stone-100 text-stone-700 px-2 py-0.5 rounded shrink-0">+ Insert</span>
-        </button>
-      `).join('');
-    }
-
-    function insertBookPillIntoTrix(bookId) {
-      const bookObj = BOOKS[bookId] || liveSearchResultsCache[bookId];
-      const editorEl = activeTrixTargetEditorId ? document.getElementById(activeTrixTargetEditorId) : null;
-      if (!bookObj || !editorEl || !editorEl.editor) {
-        closeTrixBookLinkPopover();
-        return;
-      }
-      const slug = getBookSlugPath(bookObj);
-      const pillHtml = `<a href="${escapeHtml(slug)}" class="book-pill" data-book-id="${escapeHtml(bookObj.id)}" data-book-title="${escapeHtml(bookObj.title)}">📖 ${escapeHtml(bookObj.title)}</a>&nbsp;`;
-      editorEl.editor.insertHTML(pillHtml);
-      closeTrixBookLinkPopover();
-      editorEl.focus();
-    }
-
     async function submitRating() {
       const submitBtn = document.getElementById('submitRatingBtn');
       if (!submitBtn || submitBtn.disabled) return;
@@ -4594,7 +4218,7 @@
                 updatedExistingNotes.push({
                   catId: cat.id,
                   noteId: sItem.existingNoteId,
-                  text: sanitizeRichHtml(sItem.text),
+                  text: normalizePlainText(sItem.text),
                   spoiler: Boolean(sItem.spoiler)
                 });
               } else {
@@ -4608,7 +4232,7 @@
             updatedExistingNotes.push({
               catId: cat.id,
               noteId: state.editingExistingNoteId,
-              text: sanitizeRichHtml(state.text),
+              text: normalizePlainText(state.text),
               spoiler: Boolean(state.spoiler)
             });
           } else {
@@ -4619,10 +4243,8 @@
       const hasNoteMutations = enteredNotes.length > 0 || updatedExistingNotes.length > 0 || deletedExistingNoteIds.length > 0;
       const hasSuggestion = Boolean(modalSuggestedBook && modalSuggestedBook.title);
 
-      const sTrixEl = document.getElementById('modalSeriesTrixEditor');
-      const rawSeriesHtml = sTrixEl ? sTrixEl.value : modalSeriesNoteText;
-      const cleanSeriesHtml = sanitizeRichHtml(rawSeriesHtml);
-      const hasSeriesNote = Boolean(modalIsPartOfSeries && stripHtmlTags(cleanSeriesHtml).length > 0);
+      const cleanSeriesHtml = modalSeriesNoteText.trim();
+      const hasSeriesNote = Boolean(modalIsPartOfSeries && cleanSeriesHtml.length > 0);
 
       const book = BOOKS[currentBookId];
       const previousSubmission = userSubmittedRatings[currentBookId];
@@ -4697,7 +4319,7 @@
         });
 
         enteredNotes.forEach(([catId, noteObj], idx) => {
-          const cleanHtml = sanitizeRichHtml(noteObj.text);
+          const cleanHtml = noteObj.text;
           const localNote = {
             id: 'note-' + Date.now() + '-' + idx + '-' + catId,
             text: cleanHtml,
@@ -5244,12 +4866,6 @@
     });
 
     document.addEventListener('click', (e) => {
-      const pill = e.target.closest?.('[data-book-pill="1"]');
-      if (pill) {
-        e.preventDefault();
-        openBookFromPill(pill.getAttribute('data-book-id') || '', pill.getAttribute('data-book-title') || '');
-        return;
-      }
       if (!document.getElementById('searchDropdown')?.contains(e.target) && e.target !== document.getElementById('searchInput')) {
         document.getElementById('searchDropdown')?.classList.add('hidden');
       }

@@ -369,7 +369,7 @@
       <div class="p-5 overflow-y-auto space-y-4">
         <div class="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2.5">
           <div class="flex items-start justify-between gap-2 text-xs text-stone-600 leading-relaxed">
-            <span id="rateModalInstructionText">Select a severity level for any category you recall. Your submission replaces any unverified AI preview with reader-verified consensus.</span>
+            <span id="rateModalInstructionText">Choose what you know. Each vote counts.</span>
             <button
               type="button"
               id="toggleInlineScaleBtn"
@@ -531,16 +531,14 @@
   <div id="authModal" class="hidden fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
       <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
-        <span class="text-xs font-semibold text-stone-900">Verify Reader Account</span>
+        <span class="text-xs font-semibold text-stone-900">Free account or sign in</span>
         <button type="button" onclick="closeAuthModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
       </div>
 
       <div class="p-5 space-y-4">
         <div class="space-y-1.5">
-          <h3 class="text-base font-bold text-stone-900">Sign in to sync your reader profile</h3>
-          <p class="text-xs text-stone-600 leading-relaxed">
-            Sign in once to unlock unlimited contributions, keep your rating history synced across devices, and help prevent automated spam.
-          </p>
+          <h3 class="text-base font-bold text-stone-900">Save your ratings across devices.</h3>
+          <p class="text-xs text-stone-600 leading-relaxed">Contribute without the guest limit.</p>
         </div>
 
         <!-- 1-Click Google Sign-In -->
@@ -2313,7 +2311,7 @@
               Know what’s inside a book before you read.
             </h1>
             <p class="text-sm text-stone-600 leading-relaxed">
-              Should I Read? is a spoiler-safe content guide for readers, parents, and book clubs. Look up any book to see reader-verified ratings across five core areas—<strong>Violence &amp; Gore, Sex &amp; Nudity, Profanity, Alcohol, Drugs &amp; Smoking, and Frightening &amp; Intense Scenes</strong>—plus instant AI content previews when a title hasn’t been rated yet.
+              Spoiler-free ratings, reader notes, and quick AI previews.
             </p>
           </div>
 
@@ -2329,7 +2327,8 @@
                 <input
                   id="homeSearchInput"
                   type="text"
-                  placeholder="Search by book title, author, or 13-digit ISBN..."
+                  placeholder="Look up a book you'd like to read"
+                  aria-label="Look up a book you'd like to read"
                   class="w-full pl-11 pr-4 py-3.5 text-base bg-white border-2 border-stone-300 rounded-xl shadow-sm focus:outline-none focus:border-stone-900 focus:ring-4 focus:ring-stone-900/10 transition placeholder:text-stone-400"
                   oninput="handleSearch(this.value, 'homeSearchDropdown')"
                   onfocus="handleSearch(this.value, 'homeSearchDropdown')"
@@ -2363,41 +2362,19 @@
             </div>
           </div>
 
-          <!-- Compact 3-Step How It Works Strip -->
-          <div class="max-w-3xl mx-auto pt-4 border-t border-stone-100 grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
-            <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
-              <div class="text-xs font-bold text-stone-900">1. Search or Scan</div>
-              <p class="text-xs text-stone-600 leading-relaxed">Look up any title by name, author, or ISBN—or scan a physical book’s barcode in a store or library.</p>
+          <div class="max-w-3xl mx-auto pt-3 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+            <p class="text-stone-600">Reader votes add up. Notes add context.</p>
+            <div class="flex items-center gap-3">
+              <button type="button" onclick="focusHomeSearch()" class="text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Read it already? Add a rating.</button>
+              <button type="button" onclick="openAuthModal()" class="text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Create a free account</button>
             </div>
-            <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
-              <div class="text-xs font-bold text-stone-900">2. Check Content Levels</div>
-              <p class="text-xs text-stone-600 leading-relaxed">Review spoiler-safe severity ratings (None to Severe), optional context notes, and automated AI previews.</p>
-            </div>
-            <div class="p-3 rounded-xl bg-stone-50/80 border border-stone-200/70 space-y-1">
-              <div class="text-xs font-bold text-stone-900">3. Rate Books You’ve Read</div>
-              <p class="text-xs text-stone-600 leading-relaxed">Log your own ratings in seconds to replace AI estimates with real reader consensus.</p>
-            </div>
-          </div>
-
-          <!-- Crowdsourced Database Callout -->
-          <div class="max-w-3xl mx-auto px-4 py-3 rounded-xl bg-amber-50/80 border border-amber-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-            <p class="text-amber-950 leading-relaxed">
-              <strong class="font-semibold">We’re actively building this database together:</strong> Crowdsourced is the name of the game. If you’ve read a book—even one with zero ratings yet—search it above and add your rating to help the next reader!
-            </p>
-            <button
-              type="button"
-              onclick="focusHomeSearch()"
-              class="px-3 py-1.5 bg-amber-900 hover:bg-amber-800 text-white font-semibold rounded-lg transition shrink-0 cursor-pointer self-start sm:self-center"
-            >
-              Rate a Book
-            </button>
           </div>
         </div>
 
         <!-- Recently Verified Books Grid -->
         <div class="space-y-3">
           <div class="flex items-center justify-between px-0.5">
-            <h2 class="text-xs font-semibold text-stone-500">Recently Verified Titles</h2>
+            <h2 class="text-xs font-semibold text-stone-500">Recent reader ratings</h2>
             <div class="flex items-center gap-3 text-xs">
               <span class="text-stone-400 hidden sm:inline">${totalVotesLogged} reader ${totalVotesLogged === 1 ? 'contribution' : 'contributions'} logged</span>
               <button type="button" onclick="openBrowsePage()" class="font-semibold text-stone-700 hover:text-stone-900 hover:underline cursor-pointer">
@@ -2417,7 +2394,7 @@
                       <span class="text-stone-600">${escapeHtml(cat.title)}</span>
                       <span class="inline-flex items-center gap-1.5 font-semibold px-2 py-0.5 rounded-md border ${style.badgeBg}">
                         <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-                        ${stats.consensus}
+                        ${stats.consensus}<span class="ml-1 text-[10px] font-medium text-stone-500">${stats.total} ${stats.total === 1 ? 'vote' : 'votes'}</span>
                       </span>
                     </div>
                   `;
@@ -2451,7 +2428,7 @@
             <div class="bg-white border border-dashed border-stone-200 rounded-xl p-8 text-center space-y-2">
               <p class="text-sm font-semibold text-stone-800">No verified titles yet</p>
               <p class="text-xs text-stone-500 max-w-md mx-auto leading-relaxed">
-                Search for any book above or scan a 13-digit ISBN barcode to pull catalog metadata, generate a comprehensive AI preview, or add the first reader rating.
+                Search a book. Rate it if you’ve read it.
               </p>
             </div>
           `}
@@ -4004,11 +3981,11 @@
       const totalCount = stagedCount + (hasDraftContent ? 1 : 0);
 
       if (noteState.open) {
-        btn.textContent = stagedCount > 0 ? `− Hide notes (${stagedCount} staged)` : '− Hide note';
+        btn.textContent = stagedCount > 0 ? `− Hide context (${stagedCount})` : '− Hide context';
       } else if (totalCount > 0) {
-        btn.textContent = `✎ Notes (${totalCount})`;
+        btn.textContent = `✎ Context (${totalCount})`;
       } else {
-        btn.textContent = '+ Add note';
+        btn.textContent = '+ Add context';
       }
 
       btn.className = `text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${
@@ -4067,7 +4044,7 @@
           <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold text-stone-900">${escapeHtml(cat.title)}</span>
-              <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${noteState.open || totalCount > 0 ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide note' : (totalCount > 0 ? `✎ Notes (${totalCount})` : '+ Add note')}</button>
+              <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${noteState.open || totalCount > 0 ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide context' : (totalCount > 0 ? `✎ Context (${totalCount})` : '+ Add context')}</button>
             </div>
             <div class="grid grid-cols-4 gap-1.5">${buttons}</div>
             <div id="modal-note-wrap-${escapeHtml(cat.id)}" class="${noteState.open ? '' : 'hidden'} pt-1.5 space-y-2.5">
@@ -4077,7 +4054,7 @@
                 id="trix-note-editor-${escapeHtml(cat.id)}"
                 input="trix-note-input-${escapeHtml(cat.id)}"
                 data-cat-id="${escapeHtml(cat.id)}"
-                placeholder="Write a context note (bold, italics, lists, or book links)..."
+                placeholder="What should readers know?"
               ></trix-editor>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input id="modal-note-spoiler-${escapeHtml(cat.id)}" type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
@@ -4708,17 +4685,25 @@
       }
 
       let createdRecObj = null;
+      let duplicateRecToUpvote = null;
+      let duplicateRecAlreadyUpvoted = false;
       if (hasSuggestion) {
         if (!Array.isArray(book.recommendations)) book.recommendations = [];
         const reasonText = (document.getElementById('suggestBookReasonInput')?.value || '').trim();
         const existingRec = book.recommendations.find(
           r => r.title.toLowerCase() === modalSuggestedBook.title.toLowerCase() && r.author.toLowerCase() === modalSuggestedBook.author.toLowerCase()
         );
-        if (existingRec) {
-          existingRec.votes = (existingRec.votes || 1) + 1;
-          existingRec.upvoted = true;
-          if (reasonText && !existingRec.reason) existingRec.reason = reasonText;
+        if (existingRec && isVerifiedUser && isUuid(existingRec.id)) {
+          if (existingRec.upvoted) {
+            duplicateRecAlreadyUpvoted = true;
+          } else {
+            duplicateRecToUpvote = existingRec;
+            existingRec.votes = (existingRec.votes || 1) + 1;
+            existingRec.upvoted = true;
+          }
         } else {
+          // Guests cannot upvote recommendation rows. Keep their suggestion as
+          // its own persisted contribution instead of pretending a local vote saved.
           createdRecObj = {
             id: 'rec-' + Date.now(),
             recommendedBookId: modalSuggestedBook.id,
@@ -4748,6 +4733,20 @@
         book.seriesNotes.unshift(createdSeriesNoteObj);
       }
 
+      // Persist a duplicate suggestion as a real recommendation upvote before
+      // saving any other edits, so a failure cannot leave a false local success.
+      let duplicateRecVoteSaved = false;
+      if (duplicateRecToUpvote) {
+        const voteRes = await db.toggleRecommendationUpvote(duplicateRecToUpvote.id, true);
+        if (!voteRes.ok) {
+          BOOKS[book.id] = bookSnapshot;
+          showToast(`Database error: ${voteRes.reason || 'Could not save recommendation vote'}`);
+          return;
+        }
+        duplicateRecVoteSaved = true;
+        if (typeof voteRes.exactTotal === 'number') duplicateRecToUpvote.votes = voteRes.exactTotal;
+      }
+
       // Check sync response and roll back local state if database write fails
       if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || createdSeriesNoteObj || hasGenreChange) {
         const syncRes = await db.syncRating(
@@ -4761,6 +4760,12 @@
           createdLocalNotes
         );
         if (!syncRes.ok) {
+          if (duplicateRecVoteSaved) {
+            const rollbackVoteRes = await db.toggleRecommendationUpvote(duplicateRecToUpvote.id, false);
+            if (!rollbackVoteRes.ok) {
+              console.error('Failed to roll back recommendation upvote after submission failure:', rollbackVoteRes.reason);
+            }
+          }
           BOOKS[book.id] = bookSnapshot;
           if (prevUserRatingSnapshot) userSubmittedRatings[currentBookId] = prevUserRatingSnapshot;
           else delete userSubmittedRatings[currentBookId];
@@ -4780,7 +4785,11 @@
       closeRateModal();
       renderBook();
       triggerAuthorQueueAfterRating(book);
-      showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation added!' : 'Rating saved successfully');
+      if (duplicateRecAlreadyUpvoted && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesNote && !hasGenreChange) {
+        showToast('You already supported this recommendation');
+      } else {
+        showToast(hasSuggestion && selectedCats.length === 0 ? 'Book recommendation saved!' : 'Rating saved successfully');
+      }
     }
 
     function isValidIsbn(val) {

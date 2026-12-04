@@ -1924,7 +1924,9 @@
     function updateSeoMetadata(book) {
       if (!book) return;
       const titleText = `${book.title} by ${book.author} — Content Guide | Should I Read?`;
-      const descText = `Reader ratings and spoiler-free context notes for violence, sex, profanity, substances, and intense scenes in ${book.title} by ${book.author}. Compare general and under-12 reader views.`;
+      const subject = `${book.title} by ${book.author}`;
+      const subjectSnippet = subject.length > 70 ? `${subject.slice(0, 67).trimEnd()}…` : subject;
+      const descText = `Content ratings and spoiler-free notes for ${subjectSnippet}. Compare general and under-12 readers.`;
       const fullBookUrl = `https://should-i-read.com${getBookSlugPath(book)}`;
       const bookEntity = {
         '@type': 'Book',

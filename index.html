@@ -1250,7 +1250,7 @@
     const catalogResultCache = new Map();
     const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
 
-    async function fetchJsonWithTimeout(url, timeoutMs = 2200, signal = null) {
+    async function fetchJsonWithTimeout(url, timeoutMs = 8000, signal = null) {
       const controller = new AbortController();
       const abortFromCaller = () => controller.abort();
       if (signal?.aborted) controller.abort();
@@ -4962,54 +4962,14 @@
       if (cached) return cached;
       const digitsOnly = trimmed.replace(/[-\s]/g, '');
       const isIsbn = /^(97(8|9))?\d{9}(\d|X)$/i.test(digitsOnly);
-      const olFields = 'key,title,author_name,first_publish_year,isbn,cover_i,cover_edition_key,edition_key,subject';
-      const olUrl = isIsbn
-        ? `https://openlibrary.org/search.json?isbn=${encodeURIComponent(digitsOnly)}&fields=${olFields}&limit=${limit}`
-        : `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&fields=${olFields}&limit=${limit}`;
-      const gbQuery = isIsbn ? `isbn:${digitsOnly}` : trimmed;
-      const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(gbQuery)}&maxResults=${limit}`;
-
-      const providers = [
-        fetchJsonWithTimeout(olUrl, 2200, signal).then(data => ({
-          books: (data?.docs || []).map(doc => normalizeOpenLibraryDoc(doc, isIsbn ? digitsOnly : null)), failed: false
-        })).catch(error => ({ books: [], failed: true, error })),
-        fetchJsonWithTimeout(gbUrl, 2200, signal).then(data => ({
-          books: (data?.items || []).map(normalizeGoogleVolume), failed: false
-        })).catch(error => ({ books: [], failed: true, error }))
+      const params = new URLSearchParams({ query: trimmed, limit: String(limit) });
+      const data = await fetchJsonWithTimeout(`/api/book-search?${params}`, 8000, signal);
+      const providerResults = [
+        (data?.openLibrary?.docs || []).map(doc => normalizeOpenLibraryDoc(doc, isIsbn ? digitsOnly : null)),
+        (data?.googleBooks?.items || []).map(normalizeGoogleVolume)
       ];
-      const trackedProviders = providers.map(provider => {
-        let tracked;
-        tracked = provider.then(result => ({ tracked, result }));
-        return tracked;
-      });
-      const pending = new Set(trackedProviders);
-      const providerResults = [];
-      let firstUsefulResults = false;
-
-      while (pending.size) {
-        if (signal?.aborted) throw new DOMException('Search cancelled', 'AbortError');
-        const settled = await Promise.race(pending);
-        pending.delete(settled.tracked);
-        providerResults.push(settled.result);
-        if (settled.result.books.length && !firstUsefulResults && pending.size) {
-          firstUsefulResults = true;
-          const grace = new Promise(resolve => setTimeout(() => resolve(null), 180));
-          const second = await Promise.race([...pending, grace]);
-          if (second) {
-            pending.delete(second.tracked);
-            providerResults.push(second.result);
-          }
-          break;
-        }
-      }
-      if (!providerResults.length || providerResults.every(result => result.failed)) {
-        throw new Error('Catalog providers are unavailable');
-      }
       if (signal?.aborted) throw new DOMException('Search cancelled', 'AbortError');
-      const results = mergeCatalogResults(providerResults.map(result => result.books), limit);
-      if (!results.length && providerResults.some(result => result.failed)) {
-        throw new Error('Catalog providers are unavailable');
-      }
+      const results = mergeCatalogResults(providerResults, limit);
       cacheCatalogResults(cacheKey, results);
       return results;
     }

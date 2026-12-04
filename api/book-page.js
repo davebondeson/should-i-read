@@ -97,10 +97,10 @@ async function findBook(slug) {
   return null;
 }
 
-function summarizeRating(rows, bookId, lens, categoryId) {
+function summarizeRating(rows, bookId, categoryId) {
   const votes = Object.fromEntries(SEVERITIES.map(level => [level, 0]));
-  rows.filter(row => row.book_id === bookId && row.rating_lens === lens && row.category === categoryId)
-    .forEach(row => { votes[row.severity] = Number(row.vote_count) || 0; });
+  rows.filter(row => row.book_id === bookId && row.category === categoryId)
+    .forEach(row => { votes[row.severity] += Number(row.vote_count) || 0; });
   const total = Object.values(votes).reduce((sum, value) => sum + value, 0);
   if (!total) return { label: 'No ratings yet', total };
   const average = SEVERITIES.reduce((sum, level, index) => sum + index * votes[level], 0) / total;
@@ -108,17 +108,11 @@ function summarizeRating(rows, bookId, lens, categoryId) {
 }
 
 function ratingMarkup(rows, book) {
-  const lenses = [
-    ['general', 'General readers'],
-    ['under_12', 'Younger readers · under 12']
-  ];
-  return lenses.map(([lens, label]) => {
-    const ratings = CATEGORIES.map(([id, title]) => {
-      const result = summarizeRating(rows, book.id, lens, id);
-      return `<li><strong>${escapeHtml(title)}:</strong> ${escapeHtml(result.label)}${result.total ? ` · ${result.total} ${result.total === 1 ? 'rating' : 'ratings'}` : ''}</li>`;
-    }).join('');
-    return `<section aria-label="${escapeHtml(label)}"><h3>${escapeHtml(label)}</h3><ul>${ratings}</ul></section>`;
+  const ratings = CATEGORIES.map(([id, title]) => {
+    const result = summarizeRating(rows, book.id, id);
+    return `<li><strong>${escapeHtml(title)}:</strong> ${escapeHtml(result.label)}${result.total ? ` · ${result.total} ${result.total === 1 ? 'rating' : 'ratings'}` : ''}</li>`;
   }).join('');
+  return `<section aria-label="Reader ratings"><h3>Reader ratings</h3><ul>${ratings}</ul></section>`;
 }
 
 function buildStructuredData(book, description, url, image) {
@@ -160,7 +154,7 @@ async function renderBookPage(book, shell) {
   const title = `${book.title} by ${book.author} — Content Guide | Should I Read?`;
   const subject = `${book.title} by ${book.author}`;
   const subjectSnippet = subject.length > 70 ? `${subject.slice(0, 67).trimEnd()}…` : subject;
-  const description = `Content ratings and spoiler-free notes for ${subjectSnippet}. Compare general and under-12 readers.`;
+  const description = `Content ratings and spoiler-free notes for ${subjectSnippet}.`;
   const path = bookPath(book);
   const url = `${SITE_ORIGIN}${path}`;
   const coverUrl = /^https:\/\//i.test(book.cover_url || '') ? book.cover_url : '';
@@ -198,7 +192,7 @@ async function renderBookPage(book, shell) {
         </div>
       </div>
     </div>`;
-  const contentMarkup = `<div class="space-y-4"><h2 class="text-base font-bold text-stone-900">Reader content ratings</h2><p class="text-sm text-stone-600">Compare community ratings from general readers and younger readers under 12.</p><div class="grid grid-cols-1 md:grid-cols-2 gap-4">${ratingMarkup(ratingRows, book)}</div><p class="text-sm text-stone-600">Spoiler-free context notes add detail behind each rating.</p></div>`;
+  const contentMarkup = `<div class="space-y-4"><h2 class="text-base font-bold text-stone-900">Reader content ratings</h2><p class="text-sm text-stone-600">Community ratings give a shared picture of each content category.</p>${ratingMarkup(ratingRows, book)}<p class="text-sm text-stone-600">Spoiler-free context notes add detail behind each rating.</p></div>`;
   html = html.replace(
     '<section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-3 sm:p-6 shadow-sm"></section>',
     `<section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-3 sm:p-6 shadow-sm">${headerMarkup}</section>`

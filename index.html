@@ -271,22 +271,21 @@
 
   <!-- Footer -->
   <footer class="border-t border-stone-200 bg-white mt-12">
-    <div class="max-w-4xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
-      <div class="flex items-center gap-2">
-        <span class="font-semibold text-stone-800">Should I Read?</span>
-        <span>·</span>
-        <span>Reader-Built Content Index</span>
+    <div class="max-w-4xl mx-auto px-4 py-6 grid grid-cols-1 sm:grid-cols-3 sm:items-center gap-5 text-xs text-stone-500">
+      <div class="text-center sm:text-left">
+        <div class="font-semibold text-stone-800">Should I Read?</div>
+        <div class="mt-1">Reader-Built Content Index</div>
       </div>
       <nav class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
         <a href="/about" onclick="event.preventDefault(); openStaticPage('about')" class="hover:text-stone-900 transition">About</a>
         <a href="/guidelines" onclick="event.preventDefault(); openStaticPage('guidelines')" class="hover:text-stone-900 transition">Rating Scale</a>
         <a href="/privacy" onclick="event.preventDefault(); openStaticPage('privacy')" class="hover:text-stone-900 transition">Privacy</a>
         <a href="mailto:feedback@should-i-read.com?subject=Feedback%20for%20Should%20I%20Read%3F" class="hover:text-stone-900 transition">Feedback</a>
-        <div class="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950">
-          <span class="hidden sm:inline">Tips help keep this free and ad-free.</span>
-          <a href="https://ko-fi.com/davebondeson" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-700 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition">Support on Ko-fi ↗</a>
-        </div>
       </nav>
+      <div class="flex flex-col items-center gap-2 sm:items-end">
+        <span class="text-center sm:text-right">Tips help keep this free and ad-free.</span>
+        <a href="https://ko-fi.com/davebondeson" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-700 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition">Support on Ko-fi ↗</a>
+      </div>
     </div>
   </footer>
 

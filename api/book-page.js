@@ -142,9 +142,7 @@ function buildStructuredData(book, description, url, image) {
 }
 
 async function getAppShell() {
-  const deploymentHost = process.env.VERCEL_URL;
-  const origin = deploymentHost ? `https://${deploymentHost}` : SITE_ORIGIN;
-  const response = await fetch(`${origin}/index.html`);
+  const response = await fetch(`${SITE_ORIGIN}/index.html`);
   if (!response.ok) throw new Error(`App shell returned ${response.status}`);
   return response.text();
 }

@@ -229,7 +229,7 @@
   </header>
 
   <!-- Main Content Container -->
-  <main class="max-w-4xl w-full mx-auto px-4 py-7 flex-1 space-y-6">
+  <main class="max-w-4xl w-full mx-auto px-4 py-4 sm:py-7 flex-1 space-y-6">
     <!-- Homepage View Container -->
     <section id="homeViewArea" class="space-y-6"></section>
 
@@ -246,12 +246,12 @@
     <section id="moderationViewArea" class="hidden space-y-6"></section>
 
     <!-- Book Detail View Container -->
-    <div id="bookViewArea" class="hidden space-y-5">
+    <div id="bookViewArea" class="hidden !mt-0 space-y-5">
       <!-- Post-Rating Author Queue Banner (Rapid-fire content triage for same author) -->
       <section id="authorQueueArea" class="hidden"></section>
 
       <!-- Book Metadata & Consensus Header Card -->
-      <section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-sm"></section>
+      <section id="bookHeaderCard" class="bg-white border border-stone-200 rounded-xl p-3 sm:p-6 shadow-sm"></section>
 
       <!-- 5 Category Cards or Unrated State -->
       <section id="bookContentArea" class="space-y-4"></section>
@@ -3234,31 +3234,32 @@
         ? `https://www.amazon.com/dp/${encodeURIComponent(book.isbn)}`
         : `https://www.amazon.com/s?k=${searchQueryEncoded}&i=stripbooks`;
       const libraryUrl = `https://search.worldcat.org/search?q=${searchQueryEncoded}`;
+      const reportLinkHtml = `<div class="flex justify-end"><button type="button" onclick="openBookReportModal()" class="min-h-10 px-2 text-xs text-stone-500 underline underline-offset-2 hover:text-stone-800 cursor-pointer" aria-label="Report a problem with this book page or its notes">Report a problem with this book or its notes</button></div>`;
 
       headerCard.innerHTML = `
-      <div class="flex items-start gap-3 sm:gap-5">
-          <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-16 sm:w-28 h-24 sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
-          <div class="flex-1 min-w-0 space-y-3">
-            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-              <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">${statusBadgeHtml}${isValidIsbn(book.isbn) ? `<span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>` : ''}</div>
+      <div class="space-y-2">
+          <div class="flex items-center justify-start">${statusBadgeHtml}</div>
+          <div class="flex items-start gap-3 sm:gap-5">
+            <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-14 sm:w-28 h-[84px] sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
+            <div class="flex-1 min-w-0 space-y-1.5">
+                ${isValidIsbn(book.isbn) ? `<span class="block text-[10px] sm:text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>` : ''}
                 <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">${escapeHtml(book.title)}</h1>
                 <p class="text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span><span class="text-stone-400 mx-1">·</span><span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)}${(() => {
   const gv = book.genreVotes && typeof book.genreVotes === 'object' ? book.genreVotes : {};
   const totalGv = Object.values(gv).reduce((s, n) => s + (Number(n) || 0), 0);
   if (totalGv > 1 && gv[book.genre]) {
     const pct = Math.round((gv[book.genre] / totalGv) * 100);
-    return ` <span class="text-xs text-stone-400" title="${Object.entries(gv).map(([k,v]) => `${k}: ${v}`).join(', ')}">(${pct}% genre agree)</span>`;
+    return ` <span class="hidden sm:inline text-xs text-stone-400" title="${Object.entries(gv).map(([k,v]) => `${k}: ${v}`).join(', ')}">(${pct}% genre agree)</span>`;
   }
   return '';
 })()}</span></p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="openBookReportModal()" class="min-h-11 inline-flex items-center justify-center px-3 py-2 text-stone-600 border border-stone-200 hover:bg-stone-50 text-xs font-medium rounded-lg transition cursor-pointer" aria-label="Report this book page">Report</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
                 <button
                   type="button"
                   onclick="shareCurrentBook()"
-                  class="min-h-11 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
+                  class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
                   title="Share this book's content guide"
                 >
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -3266,14 +3267,12 @@
                   </svg>
                   <span>Share</span>
                 </button>
-                <button type="button" onclick="openRateModal()" class="min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+                <button type="button" onclick="openRateModal()" class="min-h-10 inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
                   <span>${userSubmittedRatings[book.id] ? '✎ Update Your Rating' : '+ Rate Content'}</span>
                 </button>
-              </div>
-            </div>
           </div>
         </div>
-        <div class="mt-4 pt-3 border-t border-stone-200 grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 sm:gap-2.5">${summaryItems}</div>
+        <div class="mt-3 pt-2 border-t border-stone-200 grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 sm:gap-2.5">${summaryItems}</div>
         <div class="mt-4 pt-3 border-t border-stone-100 space-y-3">
           ${editingBookSynopsis ? `
             <div class="space-y-2.5 bg-stone-50/80 p-3 rounded-xl border border-stone-200">
@@ -3315,6 +3314,7 @@
               </button>
             </div>
           </div>
+          ${reportLinkHtml}
         `;
         renderSeriesNotesSection(book);
         renderRecommendationsSection(book);
@@ -3378,7 +3378,7 @@
           </div>
         </div>
       `;
-      contentArea.innerHTML = `${lensControlHtml}${categoryCardsHtml}`;
+      contentArea.innerHTML = `${lensControlHtml}${categoryCardsHtml}${reportLinkHtml}`;
       renderSeriesNotesSection(book);
       renderRecommendationsSection(book);
       renderAuthorQueueBanner();

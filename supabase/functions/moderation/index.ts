@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
       admin.from('context_notes').select('id,user_id,book_id,category,note_text,spoiler,created_at,books!context_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(40),
       admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,books!series_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('book_recommendations').select('id,user_id,book_id,recommended_title,recommended_author,reason,created_at,books!book_recommendations_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
-      admin.from('category_votes').select('id,user_id,book_id,category,severity,created_at,books!category_votes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(40),
+      admin.from('category_votes').select('id,user_id,book_id,category,severity,created_at,books!category_votes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(100),
       admin.from('context_notes').select('id,user_id,book_id,category,note_text,spoiler,created_at,books!context_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(500),
     ]);
     const asFeedItem = (item: Record<string, any>, kind: string, content: string) => {
@@ -112,11 +112,19 @@ Deno.serve(async (req) => {
         book_author: books?.author || '',
       };
     };
+    const ratingGroups = new Map<string, { item: Record<string, any>; content: string }>();
+    for (const vote of recentVotes.data || []) {
+      const key = `${vote.user_id || 'deleted'}:${vote.book_id}:${vote.created_at}`;
+      const group = ratingGroups.get(key);
+      const detail = `${vote.category}: ${vote.severity}`;
+      if (group) group.content += ` · ${detail}`;
+      else ratingGroups.set(key, { item: vote, content: detail });
+    }
     const recent = [
       ...(recentNotes.data || []).map((item) => asFeedItem(item, 'Context note', item.note_text)),
       ...(seriesNotes.data || []).map((item) => asFeedItem(item, 'Series note', item.note_text)),
       ...(recommendations.data || []).map((item) => asFeedItem(item, 'Book suggestion', [item.recommended_title, item.recommended_author, item.reason].filter(Boolean).join(' — '))),
-      ...(recentVotes.data || []).map((item) => asFeedItem(item, 'Rating', `${item.category}: ${item.severity}`)),
+      ...Array.from(ratingGroups.values()).map(({ item, content }) => asFeedItem(item, 'Rating', content)),
     ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 60);
     const flaggedNotes = (reviewNotes.data || []).map((item) => ({
       id: item.id,

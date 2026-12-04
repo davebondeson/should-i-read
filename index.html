@@ -1367,7 +1367,7 @@
 
     function getRatingCountBadge(book) {
       const count = Math.max(0, Math.floor(Number(book?.contributorCount) || 0));
-      const colors = count >= 10
+      const colors = count >= 5
         ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
         : 'border-amber-200 bg-amber-50 text-amber-900';
       return `<span class="inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${colors}">${count} ${count === 1 ? 'rating' : 'ratings'}</span>`;
@@ -1380,7 +1380,7 @@
       let statusColors = 'text-stone-500 bg-stone-100 border-stone-200';
       let dotColor = 'bg-stone-400';
 
-      if (readerCount >= 10) {
+      if (readerCount >= 5) {
         statusLabel = `Reader verified · ${readerCount} ${readerCount === 1 ? 'reader' : 'readers'}`;
         statusColors = 'text-emerald-900 bg-emerald-50 border-emerald-200';
         dotColor = 'bg-emerald-600';
@@ -1463,7 +1463,7 @@
         .sort((a, b) => (b.note.votes - a.note.votes) || a.bookTitle.localeCompare(b.bookTitle))[0] || null;
       const readerVerifiedBook = ratedBookIds
         .map(bookId => BOOKS[bookId])
-        .filter(book => book?.status === 'verified' && getBookRatingReaderCount(book) >= 10)
+        .filter(book => book?.status === 'verified' && getBookRatingReaderCount(book) >= 5)
         .sort((a, b) => getBookRatingReaderCount(b) - getBookRatingReaderCount(a) || a.title.localeCompare(b.title))[0] || null;
 
       const genreCounts = {};

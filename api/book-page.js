@@ -159,8 +159,8 @@ async function renderBookPage(book, shell) {
   const ratingRows = await summaryResponse.json();
   const title = `${book.title} by ${book.author} — Content Guide | Should I Read?`;
   const subject = `${book.title} by ${book.author}`;
-  const subjectSnippet = subject.length > 90 ? `${subject.slice(0, 87).trimEnd()}…` : subject;
-  const description = `Content ratings and spoiler-free notes for ${subjectSnippet}. Compare general and under-12 reader views.`;
+  const subjectSnippet = subject.length > 70 ? `${subject.slice(0, 67).trimEnd()}…` : subject;
+  const description = `Content ratings and spoiler-free notes for ${subjectSnippet}. Compare general and under-12 readers.`;
   const path = bookPath(book);
   const url = `${SITE_ORIGIN}${path}`;
   const coverUrl = /^https:\/\//i.test(book.cover_url || '') ? book.cover_url : '';
@@ -175,14 +175,16 @@ async function renderBookPage(book, shell) {
   html = replaceMeta(html, 'property=og:url', url);
   html = replaceMeta(html, 'property=og:type', 'website');
   html = replaceMeta(html, 'property=og:image', coverUrl || `${SITE_ORIGIN}/og-cover.jpg`);
+  html = replaceMeta(html, 'property=og:image:alt', `Cover of ${book.title} by ${book.author}`);
   html = replaceMeta(html, 'name=twitter:title', title);
   html = replaceMeta(html, 'name=twitter:description', description);
   html = replaceMeta(html, 'name=twitter:image', coverUrl || `${SITE_ORIGIN}/og-cover.jpg`);
+  html = replaceMeta(html, 'name=twitter:image:alt', `Cover of ${book.title} by ${book.author}`);
   html = html.replace(/<link\s+rel="canonical"[^>]*>/i, `<link rel="canonical" href="${escapeHtml(url)}" />`);
   html = html.replace(/<script\s+type="application\/ld\+json"\s+id="jsonLdSchema">[\s\S]*?<\/script>/i,
     `<script type="application/ld+json" id="jsonLdSchema">${xmlSafeJson(buildStructuredData(book, description, url, coverUrl))}</script>`);
 
-  html = html.replace('<section id="homeViewArea" class="space-y-6">', '<section id="homeViewArea" class="hidden space-y-6">');
+  html = html.replace(/<section id="homeViewArea" class="space-y-6">[\s\S]*?<\/section>/i, '<section id="homeViewArea" class="hidden space-y-6"></section>');
   html = html.replace('<div id="bookViewArea" class="hidden !mt-0 space-y-5">', '<div id="bookViewArea" class="!mt-0 space-y-5">');
   const headerMarkup = `
     <div class="space-y-2">
@@ -211,7 +213,7 @@ async function renderBookPage(book, shell) {
 async function renderFallback(shell, slug) {
   const title = 'Book Content Guide | Should I Read?';
   const path = `/book/${encodeURIComponent(slug)}`;
-  let html = shell.replace('<section id="homeViewArea" class="space-y-6">', '<section id="homeViewArea" class="hidden space-y-6">');
+  let html = shell.replace(/<section id="homeViewArea" class="space-y-6">[\s\S]*?<\/section>/i, '<section id="homeViewArea" class="hidden space-y-6"></section>');
   html = replaceMeta(html, 'name=robots', 'noindex, follow');
   html = replaceMeta(html, 'name=description', 'Open this book page to view reader-built content ratings and spoiler-free context notes.');
   html = html.replace(/<title[^>]*>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);

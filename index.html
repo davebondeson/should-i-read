@@ -1450,6 +1450,22 @@
       });
       const noteHelpfulVotes = userNotes.reduce((sum, item) => sum + Math.max(0, item.note.votes - 1), 0);
 
+      const categoryCounts = {};
+      userNotes.forEach(item => {
+        const key = item.catId || item.catTitle;
+        if (!categoryCounts[key]) categoryCounts[key] = { title: item.catTitle, count: 0 };
+        categoryCounts[key].count += 1;
+      });
+      const mostCommentedCategory = Object.values(categoryCounts)
+        .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title))[0] || null;
+      const mostHelpfulNote = userNotes
+        .filter(item => item.note.votes > 1)
+        .sort((a, b) => (b.note.votes - a.note.votes) || a.bookTitle.localeCompare(b.bookTitle))[0] || null;
+      const readerVerifiedBook = ratedBookIds
+        .map(bookId => BOOKS[bookId])
+        .filter(book => book?.status === 'verified' && getBookRatingReaderCount(book) >= 10)
+        .sort((a, b) => getBookRatingReaderCount(b) - getBookRatingReaderCount(a) || a.title.localeCompare(b.title))[0] || null;
+
       const genreCounts = {};
       ratedBookIds.forEach(bookId => {
         const genre = BOOKS[bookId]?.genre;
@@ -1460,7 +1476,7 @@
         ? Object.keys(genreCounts).filter(genre => genreCounts[genre] === topGenreCount).sort()
         : [];
 
-      return { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount };
+      return { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook };
     }
 
     function getUserAchievementSummary(noteHelpfulVotes) {
@@ -3066,7 +3082,7 @@
         syncSiteTheme();
         return;
       }
-      const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount } = getUserContributionsSummary();
+      const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook } = getUserContributionsSummary();
       const achievementSummary = getUserAchievementSummary(noteHelpfulVotes);
       const ratingTendency = getUserRatingTendency();
 
@@ -3159,11 +3175,11 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Books Rated</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${ratedBookIds.length}</div></div>
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Context Notes</div><div class="text-xl sm:text-2xl font-bold text-stone-900 mt-1 tabular-nums">${userNotes.length}</div></div>
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80"><div class="text-xs text-stone-500">Helpful Note Votes</div><div class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1 tabular-nums">▲ ${noteHelpfulVotes}</div></div>
-            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0"><div class="text-xs text-stone-500">Most-Rated Genre</div><div class="text-sm sm:text-base font-bold text-stone-900 mt-1 truncate" title="${escapeHtml(topGenres.join(' / ') || 'No rated books yet')}">${escapeHtml(topGenres.join(' / ') || '—')}</div><div class="text-[11px] text-stone-500 mt-0.5">${topGenreCount ? `${topGenreCount} ${topGenreCount === 1 ? 'book' : 'books'}` : 'No rated books yet'}</div></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0"><div class="text-xs text-stone-500">Most-rated genre</div><div class="text-base font-bold text-stone-900 mt-1 truncate" title="${escapeHtml(topGenres.join(' / ') || 'No rated books yet')}">${escapeHtml(topGenres.join(' / ') || 'Taking shape')}</div><div class="text-[11px] text-stone-500 mt-0.5">${topGenreCount ? `Most often rated · ${topGenreCount} ${topGenreCount === 1 ? 'book' : 'books'}` : 'Rate a book to see your genre'}</div></div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0"><div class="text-xs text-stone-500">Most-commented category</div><div class="text-base font-bold text-stone-900 mt-1 truncate">${escapeHtml(mostCommentedCategory?.title || 'Taking shape')}</div><div class="text-[11px] text-stone-500 mt-0.5">${mostCommentedCategory ? `${mostCommentedCategory.count} ${mostCommentedCategory.count === 1 ? 'note' : 'notes'}` : 'Add a context note to get started'}</div></div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0"><div class="text-xs text-stone-500">A note readers found helpful</div>${mostHelpfulNote ? `<div class="text-sm font-semibold text-stone-900 mt-1">${escapeHtml(mostHelpfulNote.bookTitle)}</div><p class="text-xs text-stone-600 mt-1 leading-relaxed">“${escapeHtml(plainTextFromHtml(mostHelpfulNote.note.text || '').replace(/\s+/g, ' ').trim().slice(0, 140))}${plainTextFromHtml(mostHelpfulNote.note.text || '').replace(/\s+/g, ' ').trim().length > 140 ? '…' : ''}”</p><div class="text-[11px] text-stone-500 mt-1">${mostHelpfulNote.note.votes - 1} helpful ${mostHelpfulNote.note.votes - 1 === 1 ? 'vote' : 'votes'}</div>` : `<div class="text-sm font-semibold text-stone-700 mt-1">Your notes are getting started</div><div class="text-[11px] text-stone-500 mt-1">Helpful votes will show here</div>`}</div>
+            <div class="p-4 rounded-xl bg-stone-50 border border-stone-200/80 min-w-0"><div class="text-xs text-stone-500">A book you helped verify</div>${readerVerifiedBook ? `<div class="text-base font-bold text-stone-900 mt-1 truncate" title="${escapeHtml(readerVerifiedBook.title)}">${escapeHtml(readerVerifiedBook.title)}</div><div class="text-[11px] text-stone-500 mt-0.5">Your rating adds to its reader picture</div>` : `<div class="text-sm font-semibold text-stone-700 mt-1">Still taking shape</div><div class="text-[11px] text-stone-500 mt-1">A book you rated will show here once verified</div>`}</div>
           </div>
           ${renderAchievementsCard(achievementSummary)}
           ${renderRatingTendencyCard(ratingTendency)}

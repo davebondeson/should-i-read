@@ -424,6 +424,18 @@
           </div>
         </div>
 
+        <div class="rounded-xl border border-stone-200 bg-white p-3.5 space-y-2">
+          <div>
+            <p class="text-xs font-semibold text-stone-900">Who are you rating for?</p>
+            <p class="mt-0.5 text-[11px] leading-relaxed text-stone-500">Rate for general readers or consider how the content may feel to readers under 12. You can add either or both perspectives.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2" role="group" aria-label="Rating perspective">
+            <button id="ratingLens-general" type="button" onclick="setModalRatingLens('general')" aria-pressed="true" class="rounded-lg border border-stone-900 bg-stone-900 px-3 py-2 text-xs font-semibold text-white">General readers</button>
+            <button id="ratingLens-under12" type="button" onclick="setModalRatingLens('under_12')" aria-pressed="false" class="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700">Younger readers · under 12</button>
+          </div>
+          <p class="text-[11px] text-stone-500">Context notes are shared across both perspectives.</p>
+        </div>
+
         <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
         <div id="modalCategoryPickers" class="space-y-3"></div>
 
@@ -910,6 +922,7 @@
                 subjects,
                 status: row.status === 'verified' ? 'verified' : 'unrated',
                 contributorCount: row.contributor_count || 0,
+                readerCounts: { general: row.contributor_count || 0, under_12: 0 },
                 seriesNotes: [],
                 recommendations: [],
                 ratings: {
@@ -934,6 +947,7 @@
               if (typeof row.contributor_count === 'number' && row.contributor_count > 0) {
                 BOOKS[row.id].contributorCount = row.contributor_count;
               }
+              BOOKS[row.id].readerCounts = { general: row.contributor_count || 0, under_12: 0 };
               BOOKS[row.id].seriesNotes = [];
               BOOKS[row.id].recommendations = [];
             }
@@ -949,9 +963,13 @@
 
               if (currentSupabaseUserId && v.user_id === currentSupabaseUserId) {
                 if (!userSubmittedRatings[v.book_id]) {
-                  userSubmittedRatings[v.book_id] = { votes: {} };
+                  userSubmittedRatings[v.book_id] = { votes: {}, votesByLens: { general: {}, under_12: {} } };
                 }
-                userSubmittedRatings[v.book_id].votes[v.category] = v.severity;
+                const lens = v.rating_lens === 'under_12' ? 'under_12' : 'general';
+                const submission = userSubmittedRatings[v.book_id];
+                if (!submission.votesByLens) submission.votesByLens = { general: { ...(submission.votes || {}) }, under_12: {} };
+                submission.votesByLens[lens][v.category] = v.severity;
+                if (lens === 'general') submission.votes[v.category] = v.severity;
               }
             });
 
@@ -961,15 +979,23 @@
               const uniqueUsers = new Set(rows.map(r => r.user_id));
               book.status = 'verified';
               book.contributorCount = Math.max(book.contributorCount || 0, uniqueUsers.size);
+              const usersByLens = { general: new Set(), under_12: new Set() };
+              book.readerCounts = { general: 0, under_12: 0 };
 
               CATEGORIES.forEach(c => {
-                book.ratings[c.id].votes = { None: 0, Mild: 0, Moderate: 0, Severe: 0 };
+                book.ratings[c.id].votes = emptySeverityVotes();
+                book.ratings[c.id].under12Votes = emptySeverityVotes();
               });
               rows.forEach(r => {
                 if (book.ratings[r.category]) {
-                  book.ratings[r.category].votes[r.severity] = (book.ratings[r.category].votes[r.severity] || 0) + 1;
+                  const lens = r.rating_lens === 'under_12' ? 'under_12' : 'general';
+                  const votes = lens === 'under_12' ? book.ratings[r.category].under12Votes : book.ratings[r.category].votes;
+                  votes[r.severity] = (votes[r.severity] || 0) + 1;
+                  if (r.user_id) usersByLens[lens].add(r.user_id);
                 }
               });
+              book.readerCounts.general = usersByLens.general.size;
+              book.readerCounts.under_12 = usersByLens.under_12.size;
             });
           }
 
@@ -1083,7 +1109,11 @@
           };
           const { data, error } = await supabaseClient.rpc('submit_rating', {
             p_book: bookPayload,
-            p_votes: Object.entries(votesMap).map(([category, severity]) => ({ category, severity })),
+            p_votes: RATING_LENS_OPTIONS.flatMap(lens => Object.entries(votesMap[lens.id] || {}).map(([category, severity]) => ({
+              category,
+              severity,
+              rating_lens: lens.id
+            }))),
             p_notes: notesEntries.map(([category, noteObj]) => ({
               category,
               note_text: noteObj.text,
@@ -1233,6 +1263,11 @@
     };
 
     const SEVERITY_ORDER = ['None', 'Mild', 'Moderate', 'Severe'];
+    const RATING_LENS_OPTIONS = [
+      { id: 'general', label: 'General readers' },
+      { id: 'under_12', label: 'Younger readers · under 12' }
+    ];
+    const emptySeverityVotes = () => ({ None: 0, Mild: 0, Moderate: 0, Severe: 0 });
 
     // Live Book Index
     const BOOKS = {};
@@ -1252,10 +1287,14 @@
         substances: 'any',
         intense: 'any'
       },
+      ratingLens: 'general',
       sortBy: 'recent',
       page: 1,
       pageSize: 15
     };
+    let activeBookRatingLens = 'general';
+    let modalRatingLens = 'general';
+    let modalDraftVotesByLens = { general: {}, under_12: {} };
     let modalDraftVotes = {};
     let modalDraftNotes = {};
     let modalDraftGenre = '';
@@ -1310,6 +1349,18 @@
       return { total, consensus, ratio, rank };
     }
 
+    function getBookRatingVotes(book, catId, ratingLens = 'general') {
+      const category = book?.ratings?.[catId];
+      if (!category) return emptySeverityVotes();
+      return ratingLens === 'under_12' ? (category.under12Votes || emptySeverityVotes()) : category.votes;
+    }
+
+    function getBookRatingReaderCount(book, ratingLens = 'general') {
+      const count = book?.readerCounts?.[ratingLens];
+      if (typeof count === 'number') return count;
+      return ratingLens === 'general' ? Math.max(0, Number(book?.contributorCount) || 0) : 0;
+    }
+
     function getRatingCountBadge(book) {
       const count = Math.max(0, Math.floor(Number(book?.contributorCount) || 0));
       const colors = count >= 10
@@ -1318,19 +1369,25 @@
       return `<span class="inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${colors}">${count} ${count === 1 ? 'rating' : 'ratings'}</span>`;
     }
 
-    function getReaderStatusBadges(book, compact = false) {
-      const readerCount = Math.max(0, Math.floor(Number(book?.contributorCount) || 0));
+    function getReaderStatusBadges(book, compact = false, ratingLens = 'general') {
+      const readerCount = Math.max(0, Math.floor(getBookRatingReaderCount(book, ratingLens)));
       const badgeSize = compact ? 'text-[10px]' : 'text-xs';
       let statusLabel = 'No reader ratings yet';
       let statusColors = 'text-stone-500 bg-stone-100 border-stone-200';
       let dotColor = 'bg-stone-400';
 
+      if (ratingLens === 'under_12') statusLabel = 'No under-12 ratings yet';
+
       if (readerCount >= 10) {
-        statusLabel = `Reader verified · ${readerCount} ${readerCount === 1 ? 'reader' : 'readers'}`;
+        statusLabel = ratingLens === 'under_12'
+          ? `Under-12 ratings established · ${readerCount} ${readerCount === 1 ? 'reader' : 'readers'}`
+          : `Reader verified · ${readerCount} ${readerCount === 1 ? 'reader' : 'readers'}`;
         statusColors = 'text-emerald-900 bg-emerald-50 border-emerald-200';
         dotColor = 'bg-emerald-600';
       } else if (readerCount > 0) {
-        statusLabel = `Reader ratings in progress · ${readerCount} ${readerCount === 1 ? 'reader' : 'readers'}`;
+        statusLabel = ratingLens === 'under_12'
+          ? `Under-12 ratings in progress · ${readerCount} ${readerCount === 1 ? 'reader' : 'readers'}`
+          : `Reader ratings in progress · ${readerCount} ${readerCount === 1 ? 'reader' : 'readers'}`;
         statusColors = 'text-amber-900 bg-amber-50 border-amber-200';
         dotColor = 'bg-amber-600';
       }
@@ -1418,7 +1475,8 @@
       const votesByBookCategory = new Map();
       communityCategoryVotes.forEach(vote => {
         if (!vote.user_id || !vote.book_id || !vote.category || !Object.prototype.hasOwnProperty.call(severityRank, vote.severity)) return;
-        const key = `${vote.book_id}\u0000${vote.category}`;
+        const lens = vote.rating_lens === 'under_12' ? 'under_12' : 'general';
+        const key = `${vote.book_id}\u0000${vote.category}\u0000${lens}`;
         if (!votesByBookCategory.has(key)) votesByBookCategory.set(key, []);
         votesByBookCategory.get(key).push(vote);
       });
@@ -1428,7 +1486,8 @@
       const booksCompared = new Set();
       communityCategoryVotes.forEach(vote => {
         if (vote.user_id !== currentSupabaseUserId || !Object.prototype.hasOwnProperty.call(severityRank, vote.severity)) return;
-        const key = `${vote.book_id}\u0000${vote.category}`;
+        const lens = vote.rating_lens === 'under_12' ? 'under_12' : 'general';
+        const key = `${vote.book_id}\u0000${vote.category}\u0000${lens}`;
         const peerVotes = (votesByBookCategory.get(key) || [])
           .filter(peer => peer.user_id !== currentSupabaseUserId && Object.prototype.hasOwnProperty.call(severityRank, peer.severity));
         if (peerVotes.length < 2) return;
@@ -1467,8 +1526,8 @@
         <section class="p-4 sm:p-5 rounded-xl border border-stone-200 bg-white space-y-3" aria-label="Private rating tendency">
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1.5">
             <div>
-              <h2 class="text-sm font-bold text-stone-900">Your rating style</h2>
-              <p class="text-xs text-stone-500 mt-1">How your content ratings compare with other readers on the same books and categories.</p>
+          <h2 class="text-sm font-bold text-stone-900">Your rating style</h2>
+          <p class="text-xs text-stone-500 mt-1">How your ratings compare with other readers on the same books, categories, and perspective.</p>
             </div>
             <span class="text-[11px] font-medium text-stone-500">Private · not a public profile</span>
           </div>
@@ -1758,8 +1817,10 @@
 
     function selectBook(id, focusCategoryId = null, skipPushState = false, preserveAuthorQueue = false) {
       if (!BOOKS[id]) return;
+      const nextRatingLens = currentView === 'browse' ? browseState.ratingLens : 'general';
       currentView = 'book';
       currentBookId = id;
+      activeBookRatingLens = nextRatingLens;
       synopsisExpanded = false;
       editingBookSynopsis = false;
       if (!preserveAuthorQueue) {
@@ -1839,10 +1900,10 @@
     }
 
 
-    function getBookEffectiveCategoryRating(book, catId) {
+    function getBookEffectiveCategoryRating(book, catId, ratingLens = 'general') {
       if (!book) return { level: 'Unrated', rank: 99, subtext: '—' };
       if (book.status === 'verified' && book.ratings?.[catId]) {
-        const stats = getCategoryStats(book.ratings[catId].votes);
+        const stats = getCategoryStats(getBookRatingVotes(book, catId, ratingLens));
         if (stats.total > 0) {
           return {
             level: stats.consensus || 'Unrated',
@@ -1887,6 +1948,7 @@
       browseState = {
         query: '',
         genreFilter: 'all',
+        ratingLens: 'general',
         maxSeverity: {
           violence: 'any',
           sex: 'any',
@@ -1961,7 +2023,7 @@
           const maxAllowed = browseState.maxSeverity[cat.id];
           if (maxAllowed && maxAllowed !== 'any') {
             const maxRank = SEVERITY_ORDER.indexOf(maxAllowed);
-            const effective = getBookEffectiveCategoryRating(book, cat.id);
+            const effective = getBookEffectiveCategoryRating(book, cat.id, browseState.ratingLens);
             if (effective.rank === 99 || effective.rank > maxRank) {
               return false;
             }
@@ -1995,14 +2057,14 @@
           return ya - yb;
         }
         if (s === 'contributors-desc') {
-          return (b.contributorCount || 0) - (a.contributorCount || 0);
+          return getBookRatingReaderCount(b, browseState.ratingLens) - getBookRatingReaderCount(a, browseState.ratingLens);
         }
 
         const catMatch = s.match(/^(violence|sex|profanity|substances|intense)-(asc|desc)$/);
         if (catMatch) {
           const [, catId, dir] = catMatch;
-          const ra = getBookEffectiveCategoryRating(a, catId).rank;
-          const rb = getBookEffectiveCategoryRating(b, catId).rank;
+          const ra = getBookEffectiveCategoryRating(a, catId, browseState.ratingLens).rank;
+          const rb = getBookEffectiveCategoryRating(b, catId, browseState.ratingLens).rank;
           if (ra === 99 && rb === 99) return (a.title || '').localeCompare(b.title || '');
           if (ra === 99) return 1;
           if (rb === 99) return -1;
@@ -2023,6 +2085,7 @@
       const hasActiveFilters = Boolean(
         browseState.query.trim() ||
         browseState.genreFilter !== 'all' ||
+        browseState.ratingLens !== 'general' ||
         Object.values(browseState.maxSeverity).some(v => v !== 'any')
       );
 
@@ -2042,11 +2105,11 @@
 
       const rowsHtml = pageSlice.length > 0
         ? pageSlice.map(book => {
-            const count = Math.max(0, Math.floor(Number(book.contributorCount) || 0));
+            const count = Math.max(0, Math.floor(getBookRatingReaderCount(book, browseState.ratingLens)));
             const ratingCountText = `${count} ${count === 1 ? 'reader' : 'readers'}`;
 
             const catCellsDesktop = CATEGORIES.map(cat => {
-              const eff = getBookEffectiveCategoryRating(book, cat.id);
+              const eff = getBookEffectiveCategoryRating(book, cat.id, browseState.ratingLens);
               const style = SEVERITY_LEVELS[eff.level] || { badgeBg: 'bg-stone-50 text-stone-400 border-stone-200', dot: 'bg-stone-300' };
               return `
                 <td class="px-2.5 py-3 text-center whitespace-nowrap">
@@ -2059,7 +2122,7 @@
             }).join('');
 
             const catPillsMobile = CATEGORIES.map(cat => {
-              const eff = getBookEffectiveCategoryRating(book, cat.id);
+              const eff = getBookEffectiveCategoryRating(book, cat.id, browseState.ratingLens);
               const style = SEVERITY_LEVELS[eff.level] || { badgeBg: 'bg-stone-50 text-stone-400 border-stone-200', dot: 'bg-stone-300' };
               return `
                 <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${style.badgeBg}">
@@ -2138,7 +2201,7 @@
             <div class="space-y-1">
               <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Browse Reader-Rated Books</h1>
               <p class="text-xs text-stone-600">
-                Explore reader-rated books filtered by genre, publication date, and maximum content severity in each category.
+                Filter by reader perspective, genre, or content level.
               </p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -2204,16 +2267,26 @@
               </div>
             </div>
 
+            <div class="max-w-sm">
+              <label for="browseRatingLens" class="block text-[11px] font-semibold text-stone-500 mb-1">Ratings for</label>
+              <select id="browseRatingLens" onchange="updateBrowseFilter('ratingLens', this.value)" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400 cursor-pointer">
+                <option value="general" ${browseState.ratingLens === 'general' ? 'selected' : ''}>General readers</option>
+                <option value="under_12" ${browseState.ratingLens === 'under_12' ? 'selected' : ''}>Younger readers · under 12</option>
+              </select>
+              <p class="mt-1 text-[11px] text-stone-500">Severity filters below use this perspective.</p>
+            </div>
+
             <!-- 5 Category Ceiling Filters -->
             <div class="pt-2.5 border-t border-stone-200/80 space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-semibold text-stone-600">Maximum Content Severity Allowed (per category):</span>
+                <span class="text-[11px] font-semibold text-stone-600">Maximum content level by category</span>
                 ${hasActiveFilters ? `
                   <button type="button" onclick="resetBrowseFilters()" class="text-[11px] font-semibold text-rose-700 hover:text-rose-900 underline cursor-pointer">
                     Reset filters
                   </button>
                 ` : ''}
               </div>
+              <p class="text-[11px] text-stone-500">Books without ratings for this perspective won’t match a selected limit.</p>
               <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                 ${CATEGORIES.map(cat => {
                   const curVal = browseState.maxSeverity[cat.id] || 'any';
@@ -2514,9 +2587,27 @@
             <div class="space-y-2">
               <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">Content Categories &amp; Severity Scale</h1>
               <p class="text-sm text-stone-600 leading-relaxed">
-                To keep ratings consistent across genres—from middle-grade fantasy to literary fiction and thrillers—every title is evaluated across five standardized categories using a four-tier severity rubric.
+                Readers rate five content categories on the same four-level scale. Separate perspectives help the ratings make sense for different readers.
               </p>
             </div>
+
+            <section class="rounded-xl border border-stone-200 bg-stone-50/70 p-4 space-y-3">
+              <div class="space-y-1">
+                <h2 class="text-sm font-bold text-stone-900">Two reader perspectives</h2>
+                <p class="text-xs text-stone-600 leading-relaxed">The same content can feel different at different ages. Each perspective has its own reader consensus; compare books within the same one.</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="rounded-lg border border-stone-200 bg-white p-3 space-y-1">
+                  <h3 class="text-xs font-bold text-stone-900">General readers</h3>
+                  <p class="text-xs text-stone-600 leading-relaxed">Rate the content as it would generally register for readers. Consider how often it appears, how directly it is described, and how central it is to the book.</p>
+                </div>
+                <div class="rounded-lg border border-stone-200 bg-white p-3 space-y-1">
+                  <h3 class="text-xs font-bold text-stone-900">Younger readers · under 12</h3>
+                  <p class="text-xs text-stone-600 leading-relaxed">Consider how the content may feel to a reader age 11 or younger. A brief fantasy battle may feel more intense at this age than it does to general readers; judge its detail and impact for this group.</p>
+                </div>
+              </div>
+              <p class="text-[11px] text-stone-500 leading-relaxed">These are reader perspectives, not age recommendations or guarantees. Children differ. Context notes explain what appears in the book and are shared across both perspectives.</p>
+            </section>
 
             <div class="space-y-3">
               <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500">Severity Tiers</h2>
@@ -2745,11 +2836,13 @@
             const book = BOOKS[bookId];
             if (!book) return '';
             const submission = userSubmittedRatings[bookId];
-            const pills = Object.entries(submission.votes || {}).map(([catId, lvl]) => {
+            const votesByLens = submission.votesByLens || { general: submission.votes || {}, under_12: {} };
+            const pills = RATING_LENS_OPTIONS.flatMap(lens => Object.entries(votesByLens[lens.id] || {}).map(([catId, lvl]) => {
               const catObj = CATEGORIES.find(c => c.id === catId);
               const style = SEVERITY_LEVELS[lvl] || SEVERITY_LEVELS.None;
-              return `<span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${style.badgeBg}"><span>${escapeHtml(catObj ? catObj.title.split(' ')[0] : catId)}:</span><strong>${escapeHtml(lvl)}</strong></span>`;
-            }).join('');
+              const lensPrefix = lens.id === 'under_12' ? 'Under 12 · ' : '';
+              return `<span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border ${style.badgeBg}"><span>${lensPrefix}${escapeHtml(catObj ? catObj.title.split(' ')[0] : catId)}:</span><strong>${escapeHtml(lvl)}</strong></span>`;
+            })).join('');
 
             return `
               <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -3092,13 +3185,13 @@
       const headerCard = document.getElementById('bookHeaderCard');
       const contentArea = document.getElementById('bookContentArea');
 
-      const statusBadgeHtml = getReaderStatusBadges(book);
+      const statusBadgeHtml = getReaderStatusBadges(book, false, activeBookRatingLens);
 
       const summaryItems = CATEGORIES.map(cat => {
         let level = 'Unrated';
         let subtext = 'No reader data';
         if (book.status === 'verified') {
-          const stats = getCategoryStats(book.ratings[cat.id].votes);
+          const stats = getCategoryStats(getBookRatingVotes(book, cat.id, activeBookRatingLens));
           level = stats.total > 0 ? stats.consensus : 'No ratings';
           subtext = stats.total > 0
             ? `${stats.total} ${stats.total === 1 ? 'vote' : 'votes'} · ${stats.ratio}% agree`
@@ -3214,12 +3307,13 @@
 
       const categoryCardsHtml = CATEGORIES.map(cat => {
         const catData = book.ratings[cat.id];
-        const stats = getCategoryStats(catData.votes);
+        const categoryVotes = getBookRatingVotes(book, cat.id, activeBookRatingLens);
+        const stats = getCategoryStats(categoryVotes);
         const style = SEVERITY_LEVELS[stats.consensus] || SEVERITY_LEVELS.None;
         const resultLabel = stats.total > 0 ? stats.consensus : 'No ratings yet';
 
         const breakdownBars = SEVERITY_ORDER.map(lvl => {
-          const count = catData.votes[lvl] || 0;
+          const count = categoryVotes[lvl] || 0;
           const pct = stats.total > 0 ? Math.round((count / stats.total) * 100) : 0;
           const lvlStyle = SEVERITY_LEVELS[lvl];
           return `
@@ -3247,21 +3341,37 @@
         return `
           <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
-              <div class="flex items-center gap-2.5"><h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2><span class="text-xs text-stone-400">· ${stats.total} votes</span></div>
+              <div class="flex items-center gap-2.5"><h2 class="font-bold text-stone-900 text-base">${escapeHtml(cat.title)}</h2><span class="text-xs text-stone-400">· ${stats.total} ${stats.total === 1 ? 'rating' : 'ratings'}</span></div>
               <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${resultLabel}</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">${stats.total > 0 ? breakdownBars : '<p class="text-xs text-stone-500">No reader data for this category yet.</p>'}</div>
+              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">${stats.total > 0 ? breakdownBars : '<p class="text-xs text-stone-500">No ratings for this perspective yet.</p>'}</div>
               <div class="md:col-span-7 space-y-2.5"><div class="text-xs font-semibold text-stone-500">Reader Context Notes</div>${notesHtml}</div>
             </div>
           </article>
         `;
       }).join('');
 
-      contentArea.innerHTML = categoryCardsHtml;
+      const perspectiveLabel = activeBookRatingLens === 'under_12' ? 'Younger readers · under 12' : 'General readers';
+      const lensControlHtml = `
+        <div class="rounded-xl border border-stone-200 bg-white p-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div><p class="text-xs font-semibold text-stone-900">Ratings for ${perspectiveLabel}</p><p class="mt-0.5 text-[11px] text-stone-500">Each perspective has its own reader consensus.</p></div>
+          <div class="inline-flex rounded-lg border border-stone-200 p-0.5 bg-stone-50" role="group" aria-label="Book rating perspective">
+            <button type="button" onclick="setBookRatingLens('general')" aria-pressed="${activeBookRatingLens === 'general'}" class="rounded-md px-3 py-1.5 text-xs font-medium ${activeBookRatingLens === 'general' ? 'bg-stone-900 text-white' : 'text-stone-600 hover:text-stone-900'}">General</button>
+            <button type="button" onclick="setBookRatingLens('under_12')" aria-pressed="${activeBookRatingLens === 'under_12'}" class="rounded-md px-3 py-1.5 text-xs font-medium ${activeBookRatingLens === 'under_12' ? 'bg-stone-900 text-white' : 'text-stone-600 hover:text-stone-900'}">Under 12</button>
+          </div>
+        </div>
+      `;
+      contentArea.innerHTML = `${lensControlHtml}${categoryCardsHtml}`;
       renderSeriesNotesSection(book);
       renderRecommendationsSection(book);
       renderAuthorQueueBanner();
+    }
+
+    function setBookRatingLens(ratingLens) {
+      if (!['general', 'under_12'].includes(ratingLens)) return;
+      activeBookRatingLens = ratingLens;
+      renderBook();
     }
 
     function toggleSpoiler(noteId) {
@@ -3586,7 +3696,12 @@
       const book = BOOKS[currentBookId];
       if (!book) return;
       const existing = userSubmittedRatings[currentBookId];
-      modalDraftVotes = existing ? { ...existing.votes } : {};
+      modalRatingLens = activeBookRatingLens;
+      modalDraftVotesByLens = {
+        general: { ...(existing?.votesByLens?.general || existing?.votes || {}) },
+        under_12: { ...(existing?.votesByLens?.under_12 || {}) }
+      };
+      modalDraftVotes = { ...modalDraftVotesByLens[modalRatingLens] };
       modalDraftNotes = {};
       CATEGORIES.forEach(c => {
         const existingUserNotes = (book.ratings?.[c.id]?.notes || [])
@@ -3628,6 +3743,7 @@
       document.getElementById('rateModalBookTitle').textContent = `${book.title} — ${book.author}`;
       document.getElementById('submitRatingBtn').textContent = existing ? 'Update Rating' : 'Submit Rating';
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
+      setModalRatingLens(modalRatingLens);
       renderModalCategories();
       updateGuestQuotaBanner();
       const captchaBox = document.getElementById('rateModalCaptchaContainer');
@@ -3896,7 +4012,27 @@
     function selectModalSeverity(catId, level) {
       if (modalDraftVotes[catId] === level) delete modalDraftVotes[catId];
       else modalDraftVotes[catId] = level;
+      modalDraftVotesByLens[modalRatingLens] = { ...modalDraftVotes };
       updateModalCategoryUI(catId);
+    }
+
+    function setModalRatingLens(ratingLens) {
+      if (!Object.prototype.hasOwnProperty.call(modalDraftVotesByLens, ratingLens)) return;
+      modalDraftVotesByLens[modalRatingLens] = { ...modalDraftVotes };
+      modalRatingLens = ratingLens;
+      modalDraftVotes = { ...modalDraftVotesByLens[ratingLens] };
+      const generalButton = document.getElementById('ratingLens-general');
+      const under12Button = document.getElementById('ratingLens-under12');
+      [[generalButton, ratingLens === 'general'], [under12Button, ratingLens === 'under_12']].forEach(([button, isActive]) => {
+        if (!button) return;
+        button.setAttribute('aria-pressed', String(isActive));
+        button.className = isActive
+          ? 'rounded-lg border border-stone-900 bg-stone-900 px-3 py-2 text-xs font-semibold text-white'
+          : 'rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700';
+      });
+      renderModalCategories();
+      const submitBtn = document.getElementById('submitRatingBtn');
+      if (submitBtn) submitBtn.textContent = userSubmittedRatings[currentBookId] ? 'Update Rating' : 'Submit Rating';
     }
 
     function normalizeTitleKey(title) {
@@ -4230,7 +4366,8 @@
 
     async function saveRatingSubmission() {
       flushOpenModalCategoryNotesFromDom();
-      const selectedCats = Object.keys(modalDraftVotes);
+      modalDraftVotesByLens[modalRatingLens] = { ...modalDraftVotes };
+      const selectedCats = [...new Set(Object.values(modalDraftVotesByLens).flatMap(votes => Object.keys(votes || {})))];
       const enteredNotes = [];
       const updatedExistingNotes = [];
       const deletedExistingNoteIds = [];
@@ -4279,7 +4416,11 @@
 
       const book = BOOKS[currentBookId];
       const previousSubmission = userSubmittedRatings[currentBookId];
-      const isUpdate = Boolean(previousSubmission);
+      const previousVotesByLens = previousSubmission?.votesByLens || {
+        general: previousSubmission?.votes || {},
+        under_12: {}
+      };
+      const isUpdate = RATING_LENS_OPTIONS.some(lens => Object.keys(previousVotesByLens[lens.id] || {}).length > 0);
       const currentCleanGenre = normalizeGenre(book.genre, book.subjects, book.title, book.description);
       const chosenGenre = modalDraftGenre ? normalizeGenre(modalDraftGenre) : currentCleanGenre;
       const previousVotedGenre = previousSubmission?.genre || null;
@@ -4324,15 +4465,16 @@
         delete BOOKS[book.id];
         BOOKS[book.id] = book;
 
-        if (previousSubmission && previousSubmission.votes) {
-          Object.entries(previousSubmission.votes).forEach(([catId, prevLevel]) => {
-            if (book.ratings[catId]?.votes[prevLevel] > 0) book.ratings[catId].votes[prevLevel] -= 1;
+        RATING_LENS_OPTIONS.forEach(lens => {
+          const voteKey = lens.id === 'under_12' ? 'under12Votes' : 'votes';
+          Object.entries(previousVotesByLens[lens.id] || {}).forEach(([catId, prevLevel]) => {
+            if (book.ratings[catId]?.[voteKey]?.[prevLevel] > 0) book.ratings[catId][voteKey][prevLevel] -= 1;
           });
-        }
-
-        selectedCats.forEach(catId => {
-          const chosenLevel = modalDraftVotes[catId];
-          book.ratings[catId].votes[chosenLevel] = (book.ratings[catId].votes[chosenLevel] || 0) + 1;
+          Object.entries(modalDraftVotesByLens[lens.id] || {}).forEach(([catId, chosenLevel]) => {
+            if (!book.ratings[catId]) return;
+            if (!book.ratings[catId][voteKey]) book.ratings[catId][voteKey] = emptySeverityVotes();
+            book.ratings[catId][voteKey][chosenLevel] = (book.ratings[catId][voteKey][chosenLevel] || 0) + 1;
+          });
         });
 
         deletedExistingNoteIds.forEach(({ catId, noteId }) => {
@@ -4369,9 +4511,21 @@
           if (!isVerifiedUser) { guestRatingsUsedToday += 1; saveGuestQuotaToday(guestRatingsUsedToday); }
         }
 
+        if (!book.readerCounts) book.readerCounts = { general: 0, under_12: 0 };
+        RATING_LENS_OPTIONS.forEach(lens => {
+          const hadLensVotes = Object.keys(previousVotesByLens[lens.id] || {}).length > 0;
+          const hasLensVotes = Object.keys(modalDraftVotesByLens[lens.id] || {}).length > 0;
+          if (!hadLensVotes && hasLensVotes) book.readerCounts[lens.id] += 1;
+        });
+
+        const nextVotesByLens = {
+          general: { ...(modalDraftVotesByLens.general || {}) },
+          under_12: { ...(modalDraftVotesByLens.under_12 || {}) }
+        };
         userSubmittedRatings[currentBookId] = {
           ...(userSubmittedRatings[currentBookId] || {}),
-          votes: { ...modalDraftVotes }
+          votes: { ...nextVotesByLens.general },
+          votesByLens: nextVotesByLens
         };
       }
 
@@ -4480,7 +4634,7 @@
       if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || createdSeriesNoteObj || hasGenreChange) {
         const syncRes = await db.syncRating(
           book,
-          modalDraftVotes,
+          modalDraftVotesByLens,
           enteredNotes,
           createdRecObj,
           createdSeriesNoteObj,

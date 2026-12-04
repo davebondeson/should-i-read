@@ -239,7 +239,7 @@ module.exports = async function bookPageHandler(req, res) {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', book ? 'public, max-age=0, s-maxage=900, stale-while-revalidate=86400' : 'public, max-age=0, s-maxage=60');
+    res.setHeader('Cache-Control', book ? 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600' : 'public, max-age=0, s-maxage=60');
     res.end(html);
   } catch (error) {
     console.error('Book page rendering failed:', error);

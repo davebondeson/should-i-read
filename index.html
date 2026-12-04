@@ -733,6 +733,7 @@
       }
       updateGuestQuotaBanner();
       syncSiteTheme();
+      document.getElementById('homeCreateAccountLink')?.classList.toggle('hidden', isVerifiedUser);
       if (currentView === 'contributions') renderContributionsPage();
     }
 
@@ -2373,7 +2374,7 @@
             <p class="text-stone-600">Reader votes add up. Notes add context.</p>
             <div class="flex items-center gap-3">
               <button type="button" onclick="focusHomeSearch()" class="text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Read it already? Add a rating.</button>
-              <button type="button" onclick="openAuthModal()" class="text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Create a free account</button>
+              <button id="homeCreateAccountLink" type="button" onclick="openAuthModal()" class="${isVerifiedUser ? 'hidden' : ''} text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Create a free account</button>
             </div>
           </div>
         </div>
@@ -3400,6 +3401,7 @@
       userSubmittedRatings = {};
       updateContributionsBadge();
       updateGuestQuotaBanner();
+      document.getElementById('homeCreateAccountLink')?.classList.remove('hidden');
       if (supabaseClient) await db.hydrateFromSupabase();
       if (currentView === 'contributions') renderContributionsPage();
       showToast('Signed out');

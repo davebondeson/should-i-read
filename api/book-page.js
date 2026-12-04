@@ -159,20 +159,13 @@ async function renderBookPage(book, shell) {
   const url = `${SITE_ORIGIN}${path}`;
   const rawCoverUrl = /^https:\/\//i.test(book.cover_url || '') ? book.cover_url : '';
   const resizedCoverUrl = rawCoverUrl.replace(/-L\.jpg(?=([?#]|$)/i, '-M.jpg');
-  let coverUrl = resizedCoverUrl;
+  const coverUrl = resizedCoverUrl;
+  let coverFallbackUrl = '';
   try {
     const parsedCover = new URL(resizedCoverUrl);
     if (parsedCover.hostname === 'covers.openlibrary.org') {
-      const idMatch = parsedCover.pathname.match(/^\/b\/id\/(\d+)-[SML]\.jpg$/i);
-      const isbnMatch = parsedCover.pathname.match(/^\/b\/isbn\/([\dX-]+)-[SML]\.jpg$/i);
-      const olidMatch = parsedCover.pathname.match(/^\/b\/olid\/(OL\d+[MW])-[SML]\.jpg$/i);
       const isbn = normalizeIsbn(book.isbn);
-      const lookupIsbn = isbn || (isbnMatch ? normalizeIsbn(isbnMatch[1]) : '');
-      if (lookupIsbn && (idMatch || isbnMatch || olidMatch)) {
-        coverUrl = `${SITE_ORIGIN}/api/book-cover?isbn=${encodeURIComponent(lookupIsbn)}`;
-      } else if (idMatch || isbnMatch || olidMatch) {
-        coverUrl = `${SITE_ORIGIN}/book-cover-placeholder.svg`;
-      }
+      if (isbn) coverFallbackUrl = `${SITE_ORIGIN}/api/book-cover?isbn=${encodeURIComponent(isbn)}`;
     }
   } catch (error) {}
   const robots = book.status === 'verified' ? 'index, follow' : 'noindex, follow';
@@ -201,7 +194,7 @@ async function renderBookPage(book, shell) {
     <div class="space-y-2">
       <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">Reader content guide</p>
       <div class="flex items-start gap-4">
-        ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" alt="${escapeHtml(book.title)} cover" width="112" height="168" class="w-20 h-[120px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0" />` : ''}
+        ${coverUrl ? `<img src="${escapeHtml(coverUrl)}" ${coverFallbackUrl ? `data-fallback="${escapeHtml(coverFallbackUrl)}"` : ''} onerror="handleBookCoverError(this)" alt="${escapeHtml(book.title)} cover" width="112" height="168" class="w-20 h-[120px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0" />` : ''}
         <div>
           <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">${escapeHtml(book.title)}</h1>
           <p class="mt-1 text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span>${book.year ? ` · ${escapeHtml(book.year)}` : ''}</p>

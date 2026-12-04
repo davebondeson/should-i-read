@@ -11,7 +11,7 @@ function sendJson(res, status, body, cacheControl) {
 async function fetchCatalogJson(url) {
   const response = await fetch(url, {
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    headers: { 'User-Agent': `ShouldIRead/1.0 (${SITE_ORIGIN})` }
+    headers: { 'User-Agent': 'Should-I-Read/1.0 (feedback@should-i-read.com)' }
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);

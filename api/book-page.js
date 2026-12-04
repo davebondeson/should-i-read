@@ -166,11 +166,13 @@ async function renderBookPage(book, shell) {
       const idMatch = parsedCover.pathname.match(/^\/b\/id\/(\d+)-[SML]\.jpg$/i);
       const isbnMatch = parsedCover.pathname.match(/^\/b\/isbn\/([\dX-]+)-[SML]\.jpg$/i);
       const olidMatch = parsedCover.pathname.match(/^\/b\/olid\/(OL\d+[MW])-[SML]\.jpg$/i);
-      const params = new URLSearchParams({ size: 'M' });
-      if (idMatch) params.set('id', idMatch[1]);
-      else if (isbnMatch) params.set('isbn', normalizeIsbn(isbnMatch[1]));
-      else if (olidMatch) params.set('olid', olidMatch[1]);
-      if (params.size > 1) coverUrl = `${SITE_ORIGIN}/api/book-cover?${params}`;
+      const isbn = normalizeIsbn(book.isbn);
+      const lookupIsbn = isbn || (isbnMatch ? normalizeIsbn(isbnMatch[1]) : '');
+      if (lookupIsbn && (idMatch || isbnMatch || olidMatch)) {
+        coverUrl = `${SITE_ORIGIN}/api/book-cover?isbn=${encodeURIComponent(lookupIsbn)}`;
+      } else if (idMatch || isbnMatch || olidMatch) {
+        coverUrl = `${SITE_ORIGIN}/book-cover-placeholder.svg`;
+      }
     }
   } catch (error) {}
   const robots = book.status === 'verified' ? 'index, follow' : 'noindex, follow';

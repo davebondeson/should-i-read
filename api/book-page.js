@@ -158,7 +158,21 @@ async function renderBookPage(book, shell) {
   const path = bookPath(book);
   const url = `${SITE_ORIGIN}${path}`;
   const rawCoverUrl = /^https:\/\//i.test(book.cover_url || '') ? book.cover_url : '';
-  const coverUrl = rawCoverUrl.replace(/-L\.jpg(?=([?#]|$)/i, '-M.jpg');
+  const resizedCoverUrl = rawCoverUrl.replace(/-L\.jpg(?=([?#]|$)/i, '-M.jpg');
+  let coverUrl = resizedCoverUrl;
+  try {
+    const parsedCover = new URL(resizedCoverUrl);
+    if (parsedCover.hostname === 'covers.openlibrary.org') {
+      const idMatch = parsedCover.pathname.match(/^\/b\/id\/(\d+)-[SML]\.jpg$/i);
+      const isbnMatch = parsedCover.pathname.match(/^\/b\/isbn\/([\dX-]+)-[SML]\.jpg$/i);
+      const olidMatch = parsedCover.pathname.match(/^\/b\/olid\/(OL\d+[MW])-[SML]\.jpg$/i);
+      const params = new URLSearchParams({ size: 'M' });
+      if (idMatch) params.set('id', idMatch[1]);
+      else if (isbnMatch) params.set('isbn', normalizeIsbn(isbnMatch[1]));
+      else if (olidMatch) params.set('olid', olidMatch[1]);
+      if (params.size > 1) coverUrl = `${SITE_ORIGIN}/api/book-cover?${params}`;
+    }
+  } catch (error) {}
   const robots = book.status === 'verified' ? 'index, follow' : 'noindex, follow';
   let html = shell;
 

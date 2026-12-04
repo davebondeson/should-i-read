@@ -51,6 +51,7 @@ module.exports = async function bookSearchHandler(req, res) {
     return tracked;
   }));
   const results = {};
+  const providerFailures = {};
   let successfulProviders = 0;
   let failedProviders = 0;
 
@@ -60,6 +61,11 @@ module.exports = async function bookSearchHandler(req, res) {
     const { provider, data, failed } = settled.result;
     if (failed) {
       failedProviders += 1;
+      providerFailures[provider] = settled.result.error?.name === 'TimeoutError'
+        ? 'timeout'
+        : (String(settled.result.error?.message || '').match(/Catalog returned (\d{3})/)?.[1]
+          ? `http_${String(settled.result.error.message).match(/Catalog returned (\d{3})/)[1]}`
+          : (settled.result.error?.name || 'network_error'));
       continue;
     }
     successfulProviders += 1;
@@ -71,7 +77,14 @@ module.exports = async function bookSearchHandler(req, res) {
       if (second) {
         pending.delete(second.tracked);
         const { provider: secondProvider, data: secondData, failed: secondFailed } = second.result;
-        if (secondFailed) failedProviders += 1;
+        if (secondFailed) {
+          failedProviders += 1;
+          providerFailures[secondProvider] = second.result.error?.name === 'TimeoutError'
+            ? 'timeout'
+            : (String(second.result.error?.message || '').match(/Catalog returned (\d{3})/)?.[1]
+              ? `http_${String(second.result.error.message).match(/Catalog returned (\d{3})/)[1]}`
+              : (second.result.error?.name || 'network_error'));
+        }
         else {
           successfulProviders += 1;
           results[secondProvider] = secondData;
@@ -83,7 +96,9 @@ module.exports = async function bookSearchHandler(req, res) {
 
   const hasResults = Boolean(results.openLibrary?.docs?.length || results.googleBooks?.items?.length);
   if (!successfulProviders || (!hasResults && failedProviders)) {
-    return sendJson(res, 503, { error: 'Catalog search is temporarily unavailable.' }, 'no-store');
+    const body = { error: 'Catalog search is temporarily unavailable.' };
+    if (req.query.debug === '1') body.providers = providerFailures;
+    return sendJson(res, 503, body, 'no-store');
   }
   return sendJson(res, 200, results, 'public, max-age=30, s-maxage=300, stale-while-revalidate=3600');
 };

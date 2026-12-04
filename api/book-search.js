@@ -1,5 +1,5 @@
 const SITE_ORIGIN = 'https://should-i-read.com';
-const UPSTREAM_TIMEOUT_MS = 5200;
+const UPSTREAM_TIMEOUT_MS = 8000;
 
 function sendJson(res, status, body, cacheControl) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -37,6 +37,7 @@ module.exports = async function bookSearchHandler(req, res) {
   else olParams.set('q', query);
   const gbQuery = isIsbn ? `isbn:${digitsOnly}` : query;
   const googleParams = new URLSearchParams({ q: gbQuery, maxResults: String(limit) });
+  if (process.env.GOOGLE_BOOKS_API_KEY) googleParams.set('key', process.env.GOOGLE_BOOKS_API_KEY);
   const providers = [
     fetchCatalogJson(`https://openlibrary.org/search.json?${olParams}`)
       .then(data => ({ provider: 'openLibrary', data, failed: false }))

@@ -4943,6 +4943,10 @@
         const existing = byTitleAuthor.get(key);
         if (existing) {
           if (!isValidIsbn(existing.isbn) && isValidIsbn(book.isbn)) existing.isbn = book.isbn;
+          if ((!existing.coverUrl || existing.coverUrl.includes('/book-cover-placeholder.svg'))
+            && book.coverUrl && !book.coverUrl.includes('/book-cover-placeholder.svg')) {
+            existing.coverUrl = book.coverUrl;
+          }
           if (!existing.description && book.description) {
             existing.description = book.description;
             existing.genre = normalizeGenre(existing.genre, existing.subjects, existing.title, existing.description);

@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
       admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,books!series_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('book_recommendations').select('id,user_id,book_id,recommended_title,recommended_author,reason,created_at,books!book_recommendations_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('category_votes').select('id,user_id,book_id,category,severity,created_at,books!category_votes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(100),
-      admin.from('moderation_flagged_notes').select('flagged_terms,scanned_at,context_notes!inner(id,user_id,book_id,category,note_text,created_at,books!context_notes_book_id_fkey(title,author))').order('scanned_at', { ascending: false }).limit(100),
+      admin.from('moderation_flagged_notes').select('flagged_count,scanned_at,context_notes!inner(id,user_id,book_id,category,note_text,created_at,books!context_notes_book_id_fkey(title,author))').order('flagged_count', { ascending: false }).order('scanned_at', { ascending: false }).limit(10),
     ]);
     const asFeedItem = (item: Record<string, any>, kind: string, content: string) => {
       const { user_id, books, ...rest } = item;
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
         contributor: item.user_id ? String(item.user_id).replace(/-/g, '').slice(-6) : 'deleted',
         book_title: item.books?.title || item.book_id,
         book_author: item.books?.author || '',
-        flagged_terms_count: Array.isArray(row.flagged_terms) ? row.flagged_terms.length : 0,
+        flagged_terms_count: Number(row.flagged_count) || 0,
       };
     }).filter((item): item is NonNullable<typeof item> => Boolean(item))
       .sort((a, b) => b.flagged_terms_count - a.flagged_terms_count || Date.parse(b.created_at) - Date.parse(a.created_at))

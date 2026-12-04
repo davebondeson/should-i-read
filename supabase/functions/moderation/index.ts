@@ -11,6 +11,56 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, 'Content-Type': 'application/json' },
 });
 
+async function deliverReporterEmail(admin: any, outboxId: string, moderatorId: string) {
+  const { data: notice, error: claimError } = await admin.rpc('moderation_claim_reporter_email', { p_outbox_id: outboxId });
+  if (claimError) return { status: 'failed', error: 'Could not claim email notice.' };
+  if (!notice) {
+    const { data } = await admin.from('reporter_email_outbox').select('status').eq('id', outboxId).maybeSingle();
+    return { status: data?.status || 'missing' };
+  }
+  const finish = async (status: string, error?: string, providerMessageId?: string) => {
+    const { error: finishError } = await admin.rpc('moderation_complete_reporter_email', {
+      p_outbox_id: outboxId, p_status: status, p_moderator_id: moderatorId,
+      p_provider_message_id: providerMessageId || null, p_error: error || null,
+    });
+    return { status: finishError ? 'failed' : status, ...(finishError ? { error: 'Could not save email delivery status.' } : {}) };
+  };
+
+  const apiKey = Deno.env.get('BREVO_API_KEY');
+  const senderEmail = Deno.env.get('BREVO_SENDER_EMAIL');
+  if (!apiKey || !senderEmail) return await finish('failed', 'Brevo email is not configured. Add the required Supabase function secrets.');
+  const { data: authResult, error: userError } = await admin.auth.admin.getUserById(notice.reporter_user_id);
+  const recipientEmail = authResult?.user?.email;
+  if (userError || !recipientEmail) return await finish('unavailable', 'The reporter account no longer has an email address.');
+
+  const htmlEscape = (value: string) => value.replace(/[&<>"']/g, (char: string) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[char] || char));
+  const title = String(notice.book_title || 'the reported book').slice(0, 500);
+  const message = String(notice.message || '').slice(0, 2000);
+  const textContent = `Thanks for helping keep Should I Read? useful. We reviewed your report about “${title}”.\n\n${message}\n\nShould I Read?`;
+  const htmlContent = `<p>Thanks for helping keep Should I Read? useful.</p><p>We reviewed your report about <strong>${htmlEscape(title)}</strong>.</p><p style="white-space:pre-wrap">${htmlEscape(message)}</p><p>Should I Read?</p>`;
+  try {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: 'Should I Read?', email: senderEmail },
+        to: [{ email: recipientEmail }],
+        replyTo: { name: 'Should I Read?', email: 'feedback@should-i-read.com' },
+        subject: `We reviewed your report: ${title}`,
+        textContent, htmlContent,
+      }),
+    });
+    if (!response.ok) return await finish('failed', `Brevo returned HTTP ${response.status}.`);
+    let result: any = {};
+    try { result = await response.json(); } catch { /* a successful response may have no JSON body */ }
+    return await finish('sent', undefined, typeof result.messageId === 'string' ? result.messageId : undefined);
+  } catch {
+    return await finish('failed', 'Could not reach Brevo. Retry the email from moderation.');
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'POST required' }, 405);
@@ -61,8 +111,8 @@ Deno.serve(async (req) => {
   if (action === 'dashboard') {
     const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
     const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
-    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes, reviewFlags, hiddenContextNotes, hiddenSeriesNotes] = await Promise.all([
-      admin.from('book_reports').select('id,book_id,book_title,book_author,reporter_id,reason,details,status,assigned_to,moderator_note,created_at,updated_at', { count: 'exact' }).in('status', ['open', 'reviewing']).order('created_at', { ascending: false }).limit(100),
+    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes, reviewFlags, hiddenContextNotes, hiddenSeriesNotes, emailNotices] = await Promise.all([
+      admin.from('book_reports').select('id,book_id,book_title,book_author,reporter_id,reason,details,status,assigned_to,moderator_note,reporter_message,resolution_count,created_at,updated_at', { count: 'exact' }).in('status', ['open', 'reviewing']).order('created_at', { ascending: false }).limit(100),
       admin.from('user_restrictions').select('user_id,reason,expires_at,created_by,created_at,revoked_at', { count: 'exact' }).is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(100),
       admin.from('books').select('id, title, author, contributor_count, status', { count: 'exact', head: true }),
       admin.from('category_votes').select('id', { count: 'exact', head: true }).gte('created_at', since7),
@@ -77,6 +127,7 @@ Deno.serve(async (req) => {
       admin.from('moderation_flagged_notes').select('flagged_count,scanned_at,context_notes!inner(id,user_id,book_id,category,note_text,created_at,moderation_hidden_at,books!context_notes_book_id_fkey(title,author))').order('flagged_count', { ascending: false }).order('scanned_at', { ascending: false }).limit(20),
       admin.from('context_notes').select('id,user_id,book_id,category,note_text,spoiler,created_at,moderation_hidden_at,moderation_hidden_reason,books!context_notes_book_id_fkey(title,author)').not('moderation_hidden_at', 'is', null).order('moderation_hidden_at', { ascending: false }).limit(100),
       admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,moderation_hidden_at,moderation_hidden_reason,books!series_notes_book_id_fkey(title,author)').not('moderation_hidden_at', 'is', null).order('moderation_hidden_at', { ascending: false }).limit(100),
+      admin.from('reporter_email_outbox').select('id,report_id,book_title,status,attempts,last_error,updated_at').in('status', ['queued', 'sending', 'failed', 'unavailable']).order('updated_at', { ascending: false }).limit(50),
     ]);
     const asFeedItem = (item: Record<string, any>, kind: string, content: string) => {
       const { user_id, books, ...rest } = item;
@@ -133,7 +184,7 @@ Deno.serve(async (req) => {
       ['activity', activity], ['reader-feed-notes', recentNotes],
       ['reader-feed-series', seriesNotes], ['reader-feed-suggestions', recommendations],
       ['reader-feed-ratings', recentVotes], ['flagged-notes', reviewFlags],
-      ['hidden-context-notes', hiddenContextNotes], ['hidden-series-notes', hiddenSeriesNotes],
+      ['hidden-context-notes', hiddenContextNotes], ['hidden-series-notes', hiddenSeriesNotes], ['reporter-email-notices', emailNotices],
     ].filter(([, result]) => result.error).map(([name, result]) => ({
       name,
       code: result.error.code || 'unknown',
@@ -146,7 +197,7 @@ Deno.serve(async (req) => {
     return json({
       metrics: { openReports: reports.count || 0, activeRestrictions: restrictions.count || 0, books: books.count || 0, votes7d: votes7.count || 0, votes30d: votes30.count || 0, notes7d: notes7.count || 0, notes30d: notes30.count || 0 },
       reports: reports.data || [], restrictions: restrictions.data || [], activity: activity.data || [],
-      reader_feed: recent, flagged_notes: flaggedNotes, hidden_notes: hiddenNotes,
+      reader_feed: recent, flagged_notes: flaggedNotes, hidden_notes: hiddenNotes, email_notices: emailNotices.data || [],
     });
   }
 
@@ -210,12 +261,23 @@ Deno.serve(async (req) => {
     const reportId = String(payload.reportId || '');
     const status = String(payload.status || '');
     const note = String(payload.moderatorNote || '').trim().slice(0, 2000);
+    const reporterMessage = String(payload.reporterMessage || '').trim().slice(0, 2000);
     if (!reportId || !['open', 'reviewing', 'resolved', 'dismissed'].includes(status)) return json({ error: 'Invalid report update.' }, 400);
-    const { data: report, error } = await admin.from('book_reports').update({ status, moderator_note: note || null, assigned_to: status === 'open' ? null : user.id, updated_at: new Date().toISOString() }).eq('id', reportId).select('id').maybeSingle();
-    if (error || !report) return json({ error: 'Could not update report.' }, 500);
-    const { error: auditError } = await admin.from('moderation_actions').insert({ moderator_id: user.id, report_id: reportId, action: 'report_status', details: { status, note: note || null } });
-    if (auditError) return json({ error: 'The report was updated, but the activity log could not be saved.' }, 500);
-    return json({ ok: true });
+    const { data: update, error } = await admin.rpc('moderation_update_report', {
+      p_moderator_id: user.id, p_report_id: reportId, p_status: status,
+      p_moderator_note: note || null, p_reporter_message: reporterMessage || null,
+    });
+    if (error || !update) return json({ error: error?.message || 'Could not update report.' }, 500);
+    let delivery = { status: update.notification_status || null };
+    if (update.notification_id) delivery = await deliverReporterEmail(admin, update.notification_id, user.id);
+    return json({ ok: true, notification_status: delivery.status, notification_error: delivery.error || null });
+  }
+
+  if (action === 'retry-reporter-email') {
+    const outboxId = String(payload.outboxId || '');
+    if (!/^[0-9a-f-]{36}$/i.test(outboxId)) return json({ error: 'Choose a valid email notice.' }, 400);
+    const delivery = await deliverReporterEmail(admin, outboxId, user.id);
+    return json({ ok: delivery.status === 'sent', notification_status: delivery.status, notification_error: delivery.error || null });
   }
 
   if (action === 'restrict-user' || action === 'unrestrict-user') {

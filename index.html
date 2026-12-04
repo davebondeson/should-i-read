@@ -366,17 +366,17 @@
 
   <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes & Similar Book Suggestion) -->
   <!-- Rate Content Modal (Fast Click-Driven Flow with Inline Per-Category Notes & Similar Book Suggestion) -->
-  <div id="rateModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-lg rounded-xl border border-stone-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-      <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
+  <div id="rateModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-xl border border-stone-200 shadow-2xl overflow-hidden max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] min-h-0 flex flex-col">
+      <div class="shrink-0 px-4 py-3 sm:px-5 sm:py-3.5 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
         <div>
           <span class="text-xs font-medium text-stone-500">Rate Content</span>
-          <h3 id="rateModalBookTitle" class="text-sm font-bold text-stone-900">Book Title</h3>
+          <h3 id="rateModalBookTitle" class="text-sm font-bold text-stone-900 leading-snug">Book Title</h3>
         </div>
-        <button type="button" onclick="closeRateModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
+        <button type="button" onclick="closeRateModal()" aria-label="Close rating form" class="shrink-0 w-10 h-10 inline-flex items-center justify-center text-stone-500 hover:text-stone-800 text-sm rounded-lg cursor-pointer">✕</button>
       </div>
 
-      <div class="p-5 overflow-y-auto space-y-4">
+      <div class="flex-1 min-h-0 px-4 py-4 sm:p-5 overflow-y-auto overscroll-contain space-y-4">
         <div class="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2.5">
           <div class="flex items-start justify-between gap-2 text-xs text-stone-600 leading-relaxed">
             <span id="rateModalInstructionText">Rate what you remember. Your saved ratings help other readers.</span>
@@ -384,7 +384,7 @@
               type="button"
               id="toggleInlineScaleBtn"
               onclick="toggleModalScaleGuide()"
-              class="shrink-0 inline-flex items-center gap-1 font-medium text-stone-800 hover:text-stone-950 bg-white border border-stone-200 px-2 py-1 rounded-md shadow-sm transition cursor-pointer"
+              class="shrink-0 min-h-9 inline-flex items-center gap-1 font-medium text-stone-800 hover:text-stone-950 bg-white border border-stone-200 px-2.5 py-1.5 rounded-md shadow-sm transition cursor-pointer"
             >
               <span>Rating scale</span>
               <span id="inlineScaleChevron" class="text-[10px] text-stone-400">▾</span>
@@ -433,13 +433,13 @@
           <select
             id="modalBookGenreSelect"
             onchange="modalDraftGenre = this.value"
-            class="text-xs font-medium text-stone-900 bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400 cursor-pointer sm:w-52 shrink-0"
+            class="min-h-11 text-xs font-medium text-stone-900 bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400 cursor-pointer sm:w-52 shrink-0"
           ></select>
         </div>
 
         <!-- Series Progression / Tone Notes Section -->
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
-          <label class="inline-flex items-center gap-2 text-xs font-semibold text-stone-900 cursor-pointer">
+          <label class="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-stone-900 cursor-pointer">
             <input id="modalSeriesCheckbox" type="checkbox" onchange="toggleModalSeriesCheckbox(this.checked)" class="rounded border-stone-300" />
             <span>This book is part of a series</span>
           </label>
@@ -448,7 +448,7 @@
             <textarea id="modalSeriesInput" rows="3" maxlength="1000" oninput="updateModalSeriesNoteText(this.value)" placeholder="How does the series change in tone or content?" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400"></textarea>
             <div class="flex items-center justify-between gap-2">
               <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer">
-                <input id="modalSeriesSpoilerCheckbox" type="checkbox" onchange="toggleModalSeriesSpoiler(this.checked)" class="rounded border-stone-300" />
+                <input id="modalSeriesSpoilerCheckbox" type="checkbox" onchange="toggleModalSeriesSpoiler(this.checked)" class="w-4 h-4 rounded border-stone-300" />
                 <span>Contains series spoiler</span>
               </label>
             </div>
@@ -461,8 +461,8 @@
             <p class="mt-0.5 text-[11px] leading-relaxed text-stone-500">Rate for general readers or consider how the content may feel to readers under 12. You can add either or both perspectives.</p>
           </div>
           <div class="grid grid-cols-2 gap-2" role="group" aria-label="Rating perspective">
-            <button id="ratingLens-general" type="button" onclick="setModalRatingLens('general')" aria-pressed="true" class="rounded-lg border border-stone-900 bg-stone-900 px-3 py-2 text-xs font-semibold text-white">General readers</button>
-            <button id="ratingLens-under12" type="button" onclick="setModalRatingLens('under_12')" aria-pressed="false" class="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700">Younger readers · under 12</button>
+            <button id="ratingLens-general" type="button" onclick="setModalRatingLens('general')" aria-pressed="true" class="min-h-11 rounded-lg border border-stone-900 bg-stone-900 px-3 py-2 text-xs font-semibold text-white">General readers</button>
+            <button id="ratingLens-under12" type="button" onclick="setModalRatingLens('under_12')" aria-pressed="false" class="min-h-11 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700">Younger readers · under 12</button>
           </div>
           <p class="text-[11px] text-stone-500">Context notes are shared across both perspectives.</p>
         </div>
@@ -481,7 +481,7 @@
 
           <label for="suggestBookReaderLens" class="block text-[11px] font-medium text-stone-600">
             Recommend for
-            <select id="suggestBookReaderLens" onchange="setModalRecommendationLens(this.value)" class="ml-1.5 text-xs bg-white border border-stone-200 rounded-md px-2 py-1.5 text-stone-800">
+            <select id="suggestBookReaderLens" onchange="setModalRecommendationLens(this.value)" class="ml-1.5 min-h-10 text-xs bg-white border border-stone-200 rounded-md px-2 py-1.5 text-stone-800">
               <option value="general">General readers</option>
               <option value="under_12">Younger readers · under 12</option>
             </select>
@@ -494,7 +494,7 @@
               id="suggestBookInput"
               type="text"
               placeholder="Search for a similar book to recommend..."
-              class="w-full text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+              class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
               oninput="handleSuggestBookSearch(this.value)"
               onfocus="handleSuggestBookSearch(this.value)"
             />
@@ -507,13 +507,13 @@
               type="text"
               maxlength="180"
               placeholder="Why recommend this? (e.g., Similar epic scope, but fade-to-black romance)"
-              class="w-full text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+              class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
             />
           </div>
         </div>
       </div>
 
-      <div class="px-5 py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div class="shrink-0 px-4 py-3 sm:px-5 sm:py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div class="space-y-2">
           <div id="rateModalCaptchaContainer" class="hidden">
             <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onRateCaptchaSuccess" data-expired-callback="onRateCaptchaExpired"></div>
@@ -522,10 +522,10 @@
           <div class="text-[11px] text-stone-400">Saved ratings appear on this shared book page.</div>
         </div>
         <div class="flex items-center justify-end gap-2">
-          <button type="button" onclick="closeRateModal()" class="px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
+          <button type="button" onclick="closeRateModal()" class="min-h-11 px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
             Cancel
           </button>
-          <button id="submitRatingBtn" type="button" onclick="submitRating()" class="px-5 py-2 bg-stone-900 hover:bg-stone-800 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+          <button id="submitRatingBtn" type="button" onclick="submitRating()" class="min-h-11 px-5 py-2 bg-stone-900 hover:bg-stone-800 disabled:opacity-60 disabled:cursor-wait text-white text-xs font-semibold rounded-lg transition cursor-pointer">
             Submit Rating
           </button>
         </div>
@@ -3214,9 +3214,9 @@
         }
         const style = SEVERITY_LEVELS[level] || { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200', dot: 'bg-stone-300', cardTint: 'bg-stone-50/70 border-stone-200' };
         return `
-          <button type="button" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="flex flex-col justify-between p-3 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
+          <button type="button" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="min-h-[88px] flex flex-col justify-between p-3 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
             <div class="text-xs font-medium text-stone-600 leading-snug mb-2">${escapeHtml(cat.title)}</div>
-            <div class="flex items-center justify-between gap-1.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${level}</span>
               <span class="text-[11px] text-stone-400">${subtext}</span>
             </div>
@@ -3235,9 +3235,9 @@
       const libraryUrl = `https://search.worldcat.org/search?q=${searchQueryEncoded}`;
 
       headerCard.innerHTML = `
-        <div class="flex flex-col sm:flex-row gap-5 items-start">
-          <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-24 sm:w-28 h-36 sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
-          <div class="flex-1 min-w-0 space-y-3 w-full">
+      <div class="flex items-start gap-3 sm:gap-5">
+          <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-16 sm:w-28 h-24 sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
+          <div class="flex-1 min-w-0 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div class="space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">${statusBadgeHtml}${isValidIsbn(book.isbn) ? `<span class="text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>` : ''}</div>
@@ -3252,12 +3252,12 @@
   return '';
 })()}</span></p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <button type="button" onclick="openBookReportModal()" class="inline-flex items-center justify-center px-3 py-2 text-stone-600 border border-stone-200 hover:bg-stone-50 text-xs font-medium rounded-lg transition cursor-pointer" aria-label="Report this book page">Report</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openBookReportModal()" class="min-h-11 inline-flex items-center justify-center px-3 py-2 text-stone-600 border border-stone-200 hover:bg-stone-50 text-xs font-medium rounded-lg transition cursor-pointer" aria-label="Report this book page">Report</button>
                 <button
                   type="button"
                   onclick="shareCurrentBook()"
-                  class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
+                  class="min-h-11 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 text-xs font-semibold rounded-lg transition cursor-pointer"
                   title="Share this book's content guide"
                 >
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -3265,7 +3265,7 @@
                   </svg>
                   <span>Share</span>
                 </button>
-                <button type="button" onclick="openRateModal()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
+                <button type="button" onclick="openRateModal()" class="min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
                   <span>${userSubmittedRatings[book.id] ? '✎ Update Your Rating' : '+ Rate Content'}</span>
                 </button>
               </div>
@@ -3290,13 +3290,13 @@
             </div>
             <div class="pt-2.5 border-t border-stone-100 flex flex-wrap items-center gap-2 text-xs">
               <span class="text-stone-400 font-medium">Find:</span>
-              <a href="${bookshopUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Bookshop.org ↗</a>
-              <a href="${amazonUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Amazon ↗</a>
-              <a href="${libraryUrl}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 font-medium transition">Library ↗</a>
+              <a href="${bookshopUrl}" target="_blank" rel="noopener noreferrer" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Bookshop.org ↗</a>
+              <a href="${amazonUrl}" target="_blank" rel="noopener noreferrer" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Amazon ↗</a>
+              <a href="${libraryUrl}" target="_blank" rel="noopener" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 font-medium transition">Library ↗</a>
             </div>
           </div>
         </div>
-        <div class="mt-5 pt-4 border-t border-stone-200 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">${summaryItems}</div>
+        <div class="mt-5 pt-4 border-t border-stone-200 grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">${summaryItems}</div>
       `;
 
       if (book.status === 'unrated') {
@@ -3969,7 +3969,7 @@
         btn.textContent = '+ Add context';
       }
 
-      btn.className = `text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${
+        btn.className = `min-h-9 text-[11px] font-medium px-2 py-1 rounded border transition cursor-pointer ${
         noteState.open || totalCount > 0
           ? 'border-stone-400 bg-stone-200 text-stone-900'
           : 'border-stone-200 bg-white text-stone-600'
@@ -3982,7 +3982,7 @@
         const btn = document.getElementById(`modal-sev-btn-${catId}-${lvl}`);
         if (!btn) return;
         const isSelected = selected === lvl;
-        btn.className = `py-1.5 text-xs rounded-md border transition cursor-pointer ${
+        btn.className = `min-h-10 py-2 text-xs rounded-md border transition cursor-pointer ${
           isSelected
             ? 'bg-stone-900 text-white border-stone-900 font-semibold'
             : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
@@ -4010,23 +4010,23 @@
         const totalCount = noteState.staged.length + (stripHtmlTags(noteState.text).length > 0 ? 1 : 0);
         const buttons = SEVERITY_ORDER.map(lvl => {
           const isSelected = selected === lvl;
-          return `<button id="modal-sev-btn-${escapeHtml(cat.id)}-${lvl}" type="button" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="py-1.5 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
+          return `<button id="modal-sev-btn-${escapeHtml(cat.id)}-${lvl}" type="button" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="min-h-10 py-2 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
         }).join('');
 
         return `
           <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold text-stone-900">${escapeHtml(cat.title)}</span>
-              <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-medium px-2 py-0.5 rounded border transition cursor-pointer ${noteState.open || totalCount > 0 ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide context' : (totalCount > 0 ? `✎ Context (${totalCount})` : '+ Add context')}</button>
+              <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="min-h-9 text-[11px] font-medium px-2 py-1 rounded border transition cursor-pointer ${noteState.open || totalCount > 0 ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide context' : (totalCount > 0 ? `✎ Context (${totalCount})` : '+ Add context')}</button>
             </div>
             <div class="grid grid-cols-4 gap-1.5">${buttons}</div>
             <div id="modal-note-wrap-${escapeHtml(cat.id)}" class="${noteState.open ? '' : 'hidden'} pt-1.5 space-y-2.5">
               <div id="modal-staged-notes-${escapeHtml(cat.id)}" class="${noteState.staged.length > 0 ? '' : 'hidden'} space-y-1.5"></div>
-              <textarea id="modal-note-editor-${escapeHtml(cat.id)}" rows="3" maxlength="1000" oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)" placeholder="What should readers know?" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(noteState.text))}</textarea>
+              <textarea id="modal-note-editor-${escapeHtml(cat.id)}" rows="3" maxlength="1000" oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)" placeholder="What should readers know?" class="w-full min-h-20 text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(noteState.text))}</textarea>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input id="modal-note-spoiler-${escapeHtml(cat.id)}" type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
                 <div class="flex items-center gap-1.5">
-                  <button id="modal-note-stage-btn-${escapeHtml(cat.id)}" type="button" onclick="stageModalCategoryNote('${escapeHtml(cat.id)}')" class="text-[11px] font-semibold text-white bg-stone-800 hover:bg-stone-950 px-2.5 py-1 rounded transition cursor-pointer">✓ Add Note</button>
+                  <button id="modal-note-stage-btn-${escapeHtml(cat.id)}" type="button" onclick="stageModalCategoryNote('${escapeHtml(cat.id)}')" class="min-h-9 text-[11px] font-semibold text-white bg-stone-800 hover:bg-stone-950 px-2.5 py-1 rounded transition cursor-pointer">✓ Add Note</button>
                 </div>
               </div>
             </div>

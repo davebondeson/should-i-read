@@ -1,5 +1,18 @@
 {
+  "headers": [
+    {
+      "source": "/contributions",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/moderation",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    }
+  ],
   "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/sitemap-pages/:page", "destination": "/api/sitemap?page=:page" },
+    { "source": "/book/:slug", "destination": "/api/book-page?slug=:slug" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

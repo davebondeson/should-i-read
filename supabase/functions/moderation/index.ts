@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
   if (action === 'dashboard') {
     const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
     const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
-    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes, reviewNotes] = await Promise.all([
+    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes] = await Promise.all([
       admin.from('book_reports').select('id,book_id,book_title,book_author,reporter_id,reason,details,status,assigned_to,moderator_note,created_at,updated_at', { count: 'exact' }).in('status', ['open', 'reviewing']).order('created_at', { ascending: false }).limit(100),
       admin.from('user_restrictions').select('user_id,reason,expires_at,created_by,created_at,revoked_at', { count: 'exact' }).is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(100),
       admin.from('books').select('id, title, author, contributor_count, status', { count: 'exact', head: true }),
@@ -99,8 +99,31 @@ Deno.serve(async (req) => {
       admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,books!series_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('book_recommendations').select('id,user_id,book_id,recommended_title,recommended_author,reason,created_at,books!book_recommendations_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('category_votes').select('id,user_id,book_id,category,severity,created_at,books!category_votes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(100),
-      admin.from('context_notes').select('id,user_id,book_id,category,note_text,spoiler,created_at,books!context_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(500),
     ]);
+    let reviewNotesError: { code?: string; message: string } | null = null;
+    const flaggedNotes: Array<Record<string, unknown>> = [];
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await admin.from('context_notes')
+        .select('id,user_id,book_id,category,note_text,created_at,books!context_notes_book_id_fkey(title,author)')
+        .order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + 499);
+      if (error) { reviewNotesError = error; break; }
+      for (const item of data || []) {
+        const matches = findReviewTerms(item.note_text || '');
+        if (matches.length === 0) continue;
+        flaggedNotes.push({
+          id: item.id,
+          book_id: item.book_id,
+          category: item.category,
+          note_text: item.note_text,
+          created_at: item.created_at,
+          contributor: item.user_id ? String(item.user_id).replace(/-/g, '').slice(-6) : 'deleted',
+          book_title: item.books?.title || item.book_id,
+          book_author: item.books?.author || '',
+          flagged_terms_count: matches.length,
+        });
+      }
+      if (!data || data.length < 500) break;
+    }
     const asFeedItem = (item: Record<string, any>, kind: string, content: string) => {
       const { user_id, books, ...rest } = item;
       return {
@@ -126,31 +149,21 @@ Deno.serve(async (req) => {
       ...(recommendations.data || []).map((item) => asFeedItem(item, 'Book suggestion', [item.recommended_title, item.recommended_author, item.reason].filter(Boolean).join(' — '))),
       ...Array.from(ratingGroups.values()).map(({ item, content }) => asFeedItem(item, 'Rating', content)),
     ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 60);
-    const flaggedNotes = (reviewNotes.data || []).map((item) => ({
-      id: item.id,
-      book_id: item.book_id,
-      category: item.category,
-      note_text: item.note_text,
-      created_at: item.created_at,
-      contributor: item.user_id ? String(item.user_id).replace(/-/g, '').slice(-6) : 'deleted',
-      book_title: item.books?.title || item.book_id,
-      book_author: item.books?.author || '',
-      flagged_terms_count: findReviewTerms(item.note_text || '').length,
-    })).filter((item) => item.flagged_terms_count > 0)
-      .sort((a, b) => b.flagged_terms_count - a.flagged_terms_count || Date.parse(b.created_at) - Date.parse(a.created_at))
-      .slice(0, 10);
+    flaggedNotes.sort((a, b) => Number(b.flagged_terms_count) - Number(a.flagged_terms_count) || Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)));
+    flaggedNotes.splice(10);
     const failedQueries = [
       ['reports', reports], ['restrictions', restrictions], ['books', books],
       ['ratings-7d', votes7], ['ratings-30d', votes30],
       ['notes-7d', notes7], ['notes-30d', notes30],
       ['activity', activity], ['reader-feed-notes', recentNotes],
       ['reader-feed-series', seriesNotes], ['reader-feed-suggestions', recommendations],
-      ['reader-feed-ratings', recentVotes], ['flagged-notes', reviewNotes],
+      ['reader-feed-ratings', recentVotes],
     ].filter(([, result]) => result.error).map(([name, result]) => ({
       name,
       code: result.error.code || 'unknown',
       message: result.error.message,
     }));
+    if (reviewNotesError) failedQueries.push({ name: 'flagged-notes', code: reviewNotesError.code || 'unknown', message: reviewNotesError.message });
     if (failedQueries.length) {
       console.error('Moderation dashboard query failures:', JSON.stringify(failedQueries));
       return json({ error: 'Could not load moderation data.', failed: failedQueries.map((item) => item.name) }, 500);
@@ -174,7 +187,10 @@ Deno.serve(async (req) => {
       action: 'remove_context_note',
       details: { note_id: note.id, book_id: note.book_id, category: note.category },
     });
-    if (auditError) console.error('Could not record context note removal:', auditError.code || 'unknown');
+    if (auditError) {
+      console.error('Could not record context note removal:', auditError.code || 'unknown');
+      return json({ error: 'The note was removed, but the activity log could not be saved.' }, 500);
+    }
     return json({ ok: true });
   }
 
@@ -185,7 +201,8 @@ Deno.serve(async (req) => {
     if (!reportId || !['open', 'reviewing', 'resolved', 'dismissed'].includes(status)) return json({ error: 'Invalid report update.' }, 400);
     const { data: report, error } = await admin.from('book_reports').update({ status, moderator_note: note || null, assigned_to: status === 'open' ? null : user.id, updated_at: new Date().toISOString() }).eq('id', reportId).select('id').maybeSingle();
     if (error || !report) return json({ error: 'Could not update report.' }, 500);
-    await admin.from('moderation_actions').insert({ moderator_id: user.id, report_id: reportId, action: 'report_status', details: { status, note: note || null } });
+    const { error: auditError } = await admin.from('moderation_actions').insert({ moderator_id: user.id, report_id: reportId, action: 'report_status', details: { status, note: note || null } });
+    if (auditError) return json({ error: 'The report was updated, but the activity log could not be saved.' }, 500);
     return json({ ok: true });
   }
 
@@ -204,15 +221,17 @@ Deno.serve(async (req) => {
       const { error } = await admin.from('user_restrictions').upsert({ user_id: targetUserId, reason, expires_at: expiresAt, created_by: user.id, created_at: new Date().toISOString(), revoked_at: null, revoked_by: null });
       if (error) return json({ error: 'Could not restrict account.' }, 500);
       const { error: authError } = await admin.auth.admin.updateUserById(targetUserId, { ban_duration: permanent ? '876000h' : `${days! * 24}h` });
-      await admin.from('moderation_actions').insert({ moderator_id: user.id, target_user_id: targetUserId, action: 'restrict_user', details: { reason, days, permanent } });
+      const { error: auditError } = await admin.from('moderation_actions').insert({ moderator_id: user.id, target_user_id: targetUserId, action: 'restrict_user', details: { reason, days, permanent } });
       if (authError) return json({ error: 'Restriction saved, but sign-in blocking did not complete. Retry or check the auth user.' }, 500);
+      if (auditError) return json({ error: 'Restriction saved, but the activity log could not be saved.' }, 500);
       return json({ ok: true });
     }
     const { error } = await admin.from('user_restrictions').update({ revoked_at: new Date().toISOString(), revoked_by: user.id }).eq('user_id', targetUserId).is('revoked_at', null);
     if (error) return json({ error: 'Could not lift restriction.' }, 500);
     const { error: authError } = await admin.auth.admin.updateUserById(targetUserId, { ban_duration: 'none' });
-    await admin.from('moderation_actions').insert({ moderator_id: user.id, target_user_id: targetUserId, action: 'unrestrict_user', details: {} });
+    const { error: auditError } = await admin.from('moderation_actions').insert({ moderator_id: user.id, target_user_id: targetUserId, action: 'unrestrict_user', details: {} });
     if (authError) return json({ error: 'Restriction lifted in the site, but sign-in blocking could not be cleared.' }, 500);
+    if (auditError) return json({ error: 'Restriction lifted, but the activity log could not be saved.' }, 500);
     return json({ ok: true });
   }
 

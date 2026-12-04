@@ -274,35 +274,16 @@
         <button type="button" onclick="openStaticPage('guidelines')" class="hover:text-stone-900 transition cursor-pointer">Rating Scale</button>
         <button type="button" onclick="openStaticPage('privacy')" class="hover:text-stone-900 transition cursor-pointer">Privacy</button>
         <a href="mailto:feedback@should-i-read.com?subject=Feedback%20for%20Should%20I%20Read%3F" class="hover:text-stone-900 transition">Feedback</a>
-        <button type="button" onclick="openSupportModal()" class="font-medium text-stone-700 hover:text-stone-900 transition cursor-pointer">Support</button>
+        <div class="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950">
+          <span class="hidden sm:inline">Tips help keep this free and ad-free.</span>
+          <a href="https://ko-fi.com/davebondeson" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-700 bg-white px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition">Support on Ko-fi ↗</a>
+        </div>
       </nav>
     </div>
   </footer>
 
   <!-- Toast Notification -->
   <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-stone-700 transition-opacity"></div>
-
-  <!-- Ko-fi Support Modal -->
-  <div id="supportModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
-        <span class="text-xs font-semibold text-stone-900">Support Should I Read?</span>
-        <button type="button" onclick="closeSupportModal()" class="text-stone-500 hover:text-stone-800 text-xs px-1.5 py-0.5 rounded cursor-pointer">✕</button>
-      </div>
-      <div class="p-5 space-y-4">
-        <div class="space-y-1.5">
-          <h3 class="text-base font-bold text-stone-900">Keep the index free and ad-free</h3>
-          <p class="text-xs text-stone-600 leading-relaxed">
-            Tips help cover hosting. Thank you for supporting the index.
-          </p>
-        </div>
-
-        <a href="https://ko-fi.com/davebondeson" target="_blank" rel="noopener noreferrer" onclick="closeSupportModal()" class="inline-flex w-full items-center justify-center gap-2 py-2.5 px-4 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition">
-          Support on Ko-fi ↗
-        </a>
-      </div>
-    </div>
-  </div>
 
   <!-- ISBN Barcode Scanner Modal (Live Camera Stream via html5-qrcode) -->
   <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -629,7 +610,7 @@
 
       if (/(graphic novel|comic book|comics|manga)/.test(corpus)) return 'Graphic Novels & Comics';
       if (/(juvenile|children|middle grade|picture book|kids)/.test(corpus)) return "Middle Grade & Children's";
-      if (/(young adult|ya|teen fiction)/.test(corpus)) return 'Young Adult';
+      if (/(young adult|\bya\b|teen fiction)/.test(corpus)) return 'Young Adult';
       if (/(fantasy|magic|wizard|dragon|sword and sorcery|cosmere|fae)/.test(corpus)) return 'Fantasy';
       if (/(science fiction|sci-fi|space opera|cyberpunk|dystopian|time travel|alien)/.test(corpus)) return 'Science Fiction';
       if (/(horror|ghost|haunted|slasher|supernatural horror|vampire|zombie)/.test(corpus)) return 'Horror';
@@ -738,7 +719,20 @@
 
     function applySupabaseUserState(user) {
       if (!user) return;
+      const previousUserId = currentSupabaseUserId;
       currentSupabaseUserId = user.id;
+      if (previousUserId && previousUserId !== user.id) {
+        userSubmittedRatings = {};
+        currentUserContributionRows = {};
+        bookContentLoaded.clear();
+        Object.values(BOOKS).forEach(book => {
+          CATEGORIES.forEach(category => {
+            if (book.ratings?.[category.id]) book.ratings[category.id].notes = [];
+          });
+          book.seriesNotes = [];
+          book.recommendations = [];
+        });
+      }
       refreshModeratorAccess();
       const isPermanentAccount = !user.is_anonymous && (
         Boolean(user.email) ||
@@ -864,49 +858,35 @@
 
           const [
             booksRes,
-            votesRes,
-            notesRes,
-            seriesNotesRes,
-            recsRes,
-            myUpvotesRes,
-            mySeriesUpvotesRes,
-            myRecUpvotesRes
+            ratingSummaryRes,
+            myContributionRes
           ] = await Promise.all([
             this.fetchAllRows(() => supabaseClient.from('books').select('*')),
-            this.fetchAllRows(() => supabaseClient.from('category_votes').select('*')),
-            this.fetchAllRows(() => supabaseClient.from('context_notes').select('*').order('upvotes', { ascending: false })),
-            this.fetchAllRows(() => supabaseClient.from('series_notes').select('*').order('upvotes', { ascending: false })),
-            this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('*').order('upvotes', { ascending: false })),
-            (isVerifiedUser && currentSupabaseUserId)
-              ? this.fetchAllRows(() => supabaseClient.from('note_upvotes').select('note_id').eq('user_id', currentSupabaseUserId))
-              : Promise.resolve({ data: [], error: null }),
-            (isVerifiedUser && currentSupabaseUserId)
-              ? this.fetchAllRows(() => supabaseClient.from('series_note_upvotes').select('series_note_id').eq('user_id', currentSupabaseUserId))
-              : Promise.resolve({ data: [], error: null }),
-            (isVerifiedUser && currentSupabaseUserId)
-              ? this.fetchAllRows(() => supabaseClient.from('recommendation_upvotes').select('recommendation_id').eq('user_id', currentSupabaseUserId))
-              : Promise.resolve({ data: [], error: null })
+            supabaseClient.rpc('get_public_rating_summary'),
+            currentSupabaseUserId
+              ? supabaseClient.rpc('get_my_contribution_rows')
+              : Promise.resolve({ data: null, error: null })
           ]);
-          const upvotedNoteIds = new Set(
-            (!myUpvotesRes.error && Array.isArray(myUpvotesRes.data))
-              ? myUpvotesRes.data.map(r => String(r.note_id))
-              : []
-          );
-          const upvotedSeriesNoteIds = new Set(
-            (!mySeriesUpvotesRes.error && Array.isArray(mySeriesUpvotesRes.data))
-              ? mySeriesUpvotesRes.data.map(r => String(r.series_note_id))
-              : []
-          );
-          const upvotedRecIds = new Set(
-            (!myRecUpvotesRes.error && Array.isArray(myRecUpvotesRes.data))
-              ? myRecUpvotesRes.data.map(r => String(r.recommendation_id))
-              : []
-          );
 
           if (booksRes.error) {
             console.error('Failed to load books from Supabase:', booksRes.error.message);
             return;
           }
+
+          const myContributionRows = myContributionRes?.data || {};
+          currentUserContributionRows = myContributionRows;
+          const myVotes = Array.isArray(myContributionRows.votes) ? myContributionRows.votes : [];
+          userSubmittedRatings = {};
+          myVotes.forEach(v => {
+            if (!userSubmittedRatings[v.book_id]) userSubmittedRatings[v.book_id] = { votes: {}, votesByLens: { general: {}, under_12: {} } };
+            const lens = v.rating_lens === 'under_12' ? 'under_12' : 'general';
+            userSubmittedRatings[v.book_id].votesByLens[lens][v.category] = v.severity;
+            if (lens === 'general') userSubmittedRatings[v.book_id].votes[v.category] = v.severity;
+          });
+          (myContributionRows.genre_votes || []).forEach(row => {
+            if (!userSubmittedRatings[row.book_id]) userSubmittedRatings[row.book_id] = { votes: {}, votesByLens: { general: {}, under_12: {} } };
+            userSubmittedRatings[row.book_id].genre = row.genre;
+          });
 
           // Merge cloud books into local BOOKS registry
           (booksRes.data || []).forEach(row => {
@@ -961,122 +941,37 @@
             }
           });
 
-          // Apply real votes from category_votes table
-          communityCategoryVotes = (!votesRes.error && Array.isArray(votesRes.data)) ? votesRes.data : [];
-          if (!votesRes.error && Array.isArray(votesRes.data)) {
-            const votesByBook = {};
-            votesRes.data.forEach(v => {
-              if (!votesByBook[v.book_id]) votesByBook[v.book_id] = [];
-              votesByBook[v.book_id].push(v);
-
-              if (currentSupabaseUserId && v.user_id === currentSupabaseUserId) {
-                if (!userSubmittedRatings[v.book_id]) {
-                  userSubmittedRatings[v.book_id] = { votes: {}, votesByLens: { general: {}, under_12: {} } };
-                }
-                const lens = v.rating_lens === 'under_12' ? 'under_12' : 'general';
-                const submission = userSubmittedRatings[v.book_id];
-                if (!submission.votesByLens) submission.votesByLens = { general: { ...(submission.votes || {}) }, under_12: {} };
-                submission.votesByLens[lens][v.category] = v.severity;
-                if (lens === 'general') submission.votes[v.category] = v.severity;
-              }
-            });
-
-            Object.entries(votesByBook).forEach(([bookId, rows]) => {
-              const book = BOOKS[bookId];
-              if (!book) return;
-              const uniqueUsers = new Set(rows.map(r => r.user_id));
-              book.status = 'verified';
-              book.contributorCount = Math.max(book.contributorCount || 0, uniqueUsers.size);
-              const usersByLens = { general: new Set(), under_12: new Set() };
-              book.readerCounts = { general: 0, under_12: 0 };
-
-              CATEGORIES.forEach(c => {
+          // Public rating data is grouped before it reaches the browser; no
+          // contributor identifiers or individual rating rows are exposed.
+          communityCategoryVotes = (!ratingSummaryRes.error && Array.isArray(ratingSummaryRes.data)) ? ratingSummaryRes.data : [];
+          Object.values(BOOKS).forEach(book => {
+            CATEGORIES.forEach(c => {
+              if (book.ratings?.[c.id]) {
                 book.ratings[c.id].votes = emptySeverityVotes();
                 book.ratings[c.id].under12Votes = emptySeverityVotes();
-              });
-              rows.forEach(r => {
-                if (book.ratings[r.category]) {
-                  const lens = r.rating_lens === 'under_12' ? 'under_12' : 'general';
-                  const votes = lens === 'under_12' ? book.ratings[r.category].under12Votes : book.ratings[r.category].votes;
-                  votes[r.severity] = (votes[r.severity] || 0) + 1;
-                  if (r.user_id) usersByLens[lens].add(r.user_id);
-                }
-              });
-              book.readerCounts.general = usersByLens.general.size;
-              book.readerCounts.under_12 = usersByLens.under_12.size;
+              }
             });
-          }
-
-          // Hydrate context_notes from Supabase
-          if (!notesRes.error && Array.isArray(notesRes.data)) {
-            Object.values(BOOKS).forEach(b => {
-              CATEGORIES.forEach(c => {
-                if (b.ratings?.[c.id]) b.ratings[c.id].notes = [];
-              });
-            });
-            notesRes.data.forEach(n => {
-              const book = BOOKS[n.book_id];
-              if (!book || !book.ratings[n.category]) return;
-              book.ratings[n.category].notes.push({
-                id: n.id,
-                text: n.note_text,
-                votes: typeof n.upvotes === 'number' ? n.upvotes : 1,
-                spoiler: Boolean(n.spoiler),
-                upvoted: upvotedNoteIds.has(String(n.id)),
-                isUserNote: Boolean(currentSupabaseUserId && n.user_id === currentSupabaseUserId)
-              });
-            });
-            Object.values(BOOKS).forEach(b => {
-              CATEGORIES.forEach(c => {
-                if (Array.isArray(b.ratings?.[c.id]?.notes)) {
-                  b.ratings[c.id].notes.sort((a, bNote) => (bNote.votes || 0) - (a.votes || 0));
-                }
-              });
-            });
-          }
-
-          // Hydrate series_notes from Supabase
-          if (!seriesNotesRes.error && Array.isArray(seriesNotesRes.data)) {
-            seriesNotesRes.data.forEach(sn => {
-              const book = BOOKS[sn.book_id];
-              if (!book) return;
-              book.seriesNotes.push({
-                id: sn.id,
-                text: sn.note_text,
-                spoiler: Boolean(sn.spoiler),
-                votes: typeof sn.upvotes === 'number' ? sn.upvotes : 1,
-                upvoted: upvotedSeriesNoteIds.has(String(sn.id)),
-                isUserNote: Boolean(currentSupabaseUserId && sn.user_id === currentSupabaseUserId)
-              });
-            });
-          }
-
-          // Hydrate book_recommendations from Supabase
-          if (!recsRes.error && Array.isArray(recsRes.data)) {
-            recsRes.data.forEach(r => {
-              const book = BOOKS[r.book_id];
-              if (!book) return;
-              book.recommendations.push({
-                id: r.id,
-                recommendedBookId: r.recommended_book_id || null,
-                title: r.recommended_title,
-                author: r.recommended_author || 'Unknown',
-                coverUrl: r.recommended_cover_url || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
-                reason: r.reason || '',
-                readerLens: r.reader_lens === 'under_12' ? 'under_12' : 'general',
-                votes: typeof r.upvotes === 'number' ? r.upvotes : 1,
-                upvoted: upvotedRecIds.has(String(r.id)),
-                isUserRec: Boolean(currentSupabaseUserId && r.user_id === currentSupabaseUserId)
-              });
-            });
-          }
+            book.readerCounts = { general: 0, under_12: 0 };
+          });
+          communityCategoryVotes.forEach(row => {
+            const book = BOOKS[row.book_id];
+            if (!book || !book.ratings[row.category]) return;
+            const lens = row.rating_lens === 'under_12' ? 'under_12' : 'general';
+            const votes = lens === 'under_12' ? book.ratings[row.category].under12Votes : book.ratings[row.category].votes;
+            votes[row.severity] = (votes[row.severity] || 0) + Number(row.vote_count || 0);
+            book.readerCounts[lens] = Math.max(book.readerCounts[lens], Number(row.reader_count || 0));
+            if (Number(row.reader_count || 0) > 0) book.status = 'verified';
+          });
+          Object.values(BOOKS).forEach(book => {
+            book.contributorCount = book.readerCounts.general;
+          });
 
           if (!isVerifiedUser && currentSupabaseUserId) {
             const cutoff = Date.now() - 24 * 60 * 60 * 1000;
             const recentBookIds = new Set(
-              [votesRes.data, notesRes.data, seriesNotesRes.data, recsRes.data]
+              [myVotes, myContributionRows.context_notes, myContributionRows.series_notes, myContributionRows.book_recommendations, myContributionRows.genre_votes]
                 .flatMap(rows => Array.isArray(rows) ? rows : [])
-                .filter(row => row.user_id === currentSupabaseUserId && Date.parse(row.created_at) > cutoff)
+                .filter(row => Date.parse(row.created_at) > cutoff)
                 .map(row => row.book_id)
             );
             guestRatingsUsedToday = Math.min(GUEST_DAILY_LIMIT, recentBookIds.size);
@@ -1085,10 +980,72 @@
           updateContributionsBadge();
           if (currentView === 'home') renderHome();
           else if (currentView === 'browse') renderBrowsePage();
-          else if (currentView === 'book') renderBook();
+          else if (currentView === 'book') {
+            renderBook();
+            this.hydrateBookContent(currentBookId);
+          }
           else if (currentView === 'contributions') renderContributionsPage();
         } catch (err) {
           console.error('Supabase hydration error:', err);
+        }
+      },
+
+      async hydrateBookContent(bookId) {
+        const book = BOOKS[bookId];
+        if (!supabaseClient || !book || bookContentLoaded.has(bookId)) return;
+        try {
+          const [notesRes, seriesRes, recsRes] = await Promise.all([
+            this.fetchAllRows(() => supabaseClient.from('context_notes').select('id,book_id,category,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
+            this.fetchAllRows(() => supabaseClient.from('series_notes').select('id,book_id,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
+            this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('id,book_id,recommended_book_id,recommended_title,recommended_author,recommended_cover_url,reason,reader_lens,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false }))
+          ]);
+          if (notesRes.error || seriesRes.error || recsRes.error) {
+            console.warn('Could not load all book context.', notesRes.error || seriesRes.error || recsRes.error);
+            return;
+          }
+          const noteRows = notesRes.data || [];
+          const seriesRows = seriesRes.data || [];
+          const recommendationRows = recsRes.data || [];
+          const [noteUpvotes, seriesUpvotes, recommendationUpvotes] = isVerifiedUser
+            ? await Promise.all([
+                noteRows.length ? supabaseClient.from('note_upvotes').select('note_id').in('note_id', noteRows.map(row => row.id)) : Promise.resolve({ data: [], error: null }),
+                seriesRows.length ? supabaseClient.from('series_note_upvotes').select('series_note_id').in('series_note_id', seriesRows.map(row => row.id)) : Promise.resolve({ data: [], error: null }),
+                recommendationRows.length ? supabaseClient.from('recommendation_upvotes').select('recommendation_id').in('recommendation_id', recommendationRows.map(row => row.id)) : Promise.resolve({ data: [], error: null })
+              ])
+            : [{ data: [] }, { data: [] }, { data: [] }];
+          const upvotedNoteIds = new Set((noteUpvotes.data || []).map(row => String(row.note_id)));
+          const upvotedSeriesIds = new Set((seriesUpvotes.data || []).map(row => String(row.series_note_id)));
+          const upvotedRecommendationIds = new Set((recommendationUpvotes.data || []).map(row => String(row.recommendation_id)));
+          const ownNoteIds = new Set((currentUserContributionRows.context_notes || []).map(row => String(row.id)));
+          const ownSeriesIds = new Set((currentUserContributionRows.series_notes || []).map(row => String(row.id)));
+          const ownRecommendationIds = new Set((currentUserContributionRows.book_recommendations || []).map(row => String(row.id)));
+
+          CATEGORIES.forEach(category => {
+            if (book.ratings?.[category.id]) book.ratings[category.id].notes = [];
+          });
+          noteRows.forEach(row => {
+            if (!book.ratings[row.category]) return;
+            book.ratings[row.category].notes.push({
+              id: row.id, text: row.note_text, votes: Number(row.upvotes) || 1,
+              spoiler: Boolean(row.spoiler), upvoted: upvotedNoteIds.has(String(row.id)),
+              isUserNote: ownNoteIds.has(String(row.id))
+            });
+          });
+          book.seriesNotes = seriesRows.map(row => ({
+            id: row.id, text: row.note_text, spoiler: Boolean(row.spoiler), votes: Number(row.upvotes) || 1,
+            upvoted: upvotedSeriesIds.has(String(row.id)), isUserNote: ownSeriesIds.has(String(row.id))
+          }));
+          book.recommendations = recommendationRows.map(row => ({
+            id: row.id, recommendedBookId: row.recommended_book_id || null, title: row.recommended_title,
+            author: row.recommended_author || 'Unknown', coverUrl: row.recommended_cover_url || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
+            reason: row.reason || '', readerLens: row.reader_lens === 'under_12' ? 'under_12' : 'general',
+            votes: Number(row.upvotes) || 1, upvoted: upvotedRecommendationIds.has(String(row.id)),
+            isUserRec: ownRecommendationIds.has(String(row.id))
+          }));
+          bookContentLoaded.add(bookId);
+          if (currentView === 'book' && currentBookId === bookId) renderBook();
+        } catch (error) {
+          console.warn('Could not load book context:', error);
         }
       },
 
@@ -1107,7 +1064,7 @@
             year: book.year,
             isbn: book.isbn && book.isbn !== 'N/A' ? normalizeIsbn(book.isbn) : null,
             genre: normalizeGenre(book.genre, book.subjects, book.title, book.description),
-            genre_votes: (book.genreVotes && typeof book.genreVotes === 'object') ? book.genreVotes : {},
+            genre_vote: userSubmittedRatings[book.id]?.genre || null,
             audience: book.audience,
             pages: book.pages,
             cover_url: book.coverUrl,
@@ -1347,6 +1304,8 @@
     let verifiedUserEmail = '';
     let userSubmittedRatings = {};
     let communityCategoryVotes = [];
+    let currentUserContributionRows = {};
+    const bookContentLoaded = new Set();
 
     function getCategoryStats(votes) {
       const counts = SEVERITY_ORDER.map(level => Number(votes?.[level]) || 0);
@@ -1449,20 +1408,19 @@
 
     function getUserContributionsSummary() {
       const ratedBookIds = Object.keys(userSubmittedRatings);
-      const userNotes = [];
-      let noteHelpfulVotes = 0;
-      Object.values(BOOKS).forEach(book => {
-        CATEGORIES.forEach(cat => {
-          const notes = book.ratings?.[cat.id]?.notes || [];
-          notes.forEach(note => {
-            if (note.isUserNote) {
-              userNotes.push({ bookId: book.id, bookTitle: book.title, bookAuthor: book.author, catId: cat.id, catTitle: cat.title, note });
-              // Stored note upvotes include one baseline point for the author.
-              noteHelpfulVotes += Math.max(0, (Number(note.votes) || 1) - 1);
-            }
-          });
-        });
+      const userNotes = (currentUserContributionRows.context_notes || []).map(row => {
+        const book = BOOKS[row.book_id];
+        const category = CATEGORIES.find(cat => cat.id === row.category);
+        return {
+          bookId: row.book_id,
+          bookTitle: book?.title || row.book_id,
+          bookAuthor: book?.author || '',
+          catId: row.category,
+          catTitle: category?.title || row.category,
+          note: { id: row.id, text: row.note_text, votes: Number(row.upvotes) || 1, spoiler: Boolean(row.spoiler) }
+        };
       });
+      const noteHelpfulVotes = userNotes.reduce((sum, item) => sum + Math.max(0, item.note.votes - 1), 0);
 
       const genreCounts = {};
       ratedBookIds.forEach(bookId => {
@@ -1485,7 +1443,7 @@
       const severityRank = Object.fromEntries(SEVERITY_ORDER.map((level, index) => [level, index]));
       const votesByBookCategory = new Map();
       communityCategoryVotes.forEach(vote => {
-        if (!vote.user_id || !vote.book_id || !vote.category || !Object.prototype.hasOwnProperty.call(severityRank, vote.severity)) return;
+        if (!vote.book_id || !vote.category || !Object.prototype.hasOwnProperty.call(severityRank, vote.severity)) return;
         const lens = vote.rating_lens === 'under_12' ? 'under_12' : 'general';
         const key = `${vote.book_id}\u0000${vote.category}\u0000${lens}`;
         if (!votesByBookCategory.has(key)) votesByBookCategory.set(key, []);
@@ -1496,15 +1454,15 @@
       let comparisons = 0;
       const booksCompared = new Set();
       communityCategoryVotes.forEach(vote => {
-        if (vote.user_id !== currentSupabaseUserId || !Object.prototype.hasOwnProperty.call(severityRank, vote.severity)) return;
+        if (!vote.my_severity || vote.severity !== vote.my_severity || !Object.prototype.hasOwnProperty.call(severityRank, vote.my_severity)) return;
         const lens = vote.rating_lens === 'under_12' ? 'under_12' : 'general';
         const key = `${vote.book_id}\u0000${vote.category}\u0000${lens}`;
-        const peerVotes = (votesByBookCategory.get(key) || [])
-          .filter(peer => peer.user_id !== currentSupabaseUserId && Object.prototype.hasOwnProperty.call(severityRank, peer.severity));
-        if (peerVotes.length < 2) return;
-
-        const peerMean = peerVotes.reduce((sum, peer) => sum + severityRank[peer.severity], 0) / peerVotes.length;
-        totalDifference += severityRank[vote.severity] - peerMean;
+        const matchingVotes = votesByBookCategory.get(key) || [];
+        const peerCount = matchingVotes.reduce((sum, peer) => sum + Math.max(0, Number(peer.vote_count || 0) - (peer.severity === vote.my_severity ? 1 : 0)), 0);
+        if (peerCount < 2) return;
+        const peerTotal = matchingVotes.reduce((sum, peer) => sum + severityRank[peer.severity] * Math.max(0, Number(peer.vote_count || 0) - (peer.severity === vote.my_severity ? 1 : 0)), 0);
+        const peerMean = peerTotal / peerCount;
+        totalDifference += severityRank[vote.my_severity] - peerMean;
         comparisons += 1;
         booksCompared.add(vote.book_id);
       });
@@ -1854,6 +1812,7 @@
       document.getElementById('headerSearchRow').classList.remove('hidden');
       updateNavPills();
       renderBook();
+      db.hydrateBookContent(id);
       updateSeoMetadata(BOOKS[id]);
 
       if (focusCategoryId) {
@@ -2795,6 +2754,8 @@
       }
       note.text = updatedHtml;
       note.spoiler = nextSpoiler;
+      const savedNote = (currentUserContributionRows.context_notes || []).find(row => String(row.id) === String(noteId));
+      if (savedNote) { savedNote.note_text = updatedHtml; savedNote.spoiler = nextSpoiler; }
       editingContributionNoteId = null;
       renderContributionsPage();
       showToast('Context note updated');
@@ -2809,6 +2770,7 @@
         return;
       }
       book.ratings[catId].notes = book.ratings[catId].notes.filter(n => n.id !== noteId);
+      currentUserContributionRows.context_notes = (currentUserContributionRows.context_notes || []).filter(row => String(row.id) !== String(noteId));
       if (editingContributionNoteId === noteId) editingContributionNoteId = null;
       updateContributionsBadge();
       renderContributionsPage();
@@ -3447,8 +3409,6 @@
       }
     }
 
-    function openSupportModal() { document.getElementById('supportModal').classList.remove('hidden'); }
-    function closeSupportModal() { document.getElementById('supportModal').classList.add('hidden'); }
     function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }
     function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
     async function openBookReportModal() {
@@ -3532,6 +3492,15 @@
       currentSupabaseUserId = null;
       syncSiteTheme();
       userSubmittedRatings = {};
+      currentUserContributionRows = {};
+      bookContentLoaded.clear();
+      Object.values(BOOKS).forEach(book => {
+        CATEGORIES.forEach(category => {
+          if (book.ratings?.[category.id]) book.ratings[category.id].notes = [];
+        });
+        book.seriesNotes = [];
+        book.recommendations = [];
+      });
       updateContributionsBadge();
       updateGuestQuotaBanner();
       document.getElementById('homeCreateAccountLink')?.classList.remove('hidden');
@@ -4692,6 +4661,31 @@
         }
       }
 
+      deletedExistingNoteIds.forEach(({ noteId }) => {
+        currentUserContributionRows.context_notes = (currentUserContributionRows.context_notes || []).filter(row => String(row.id) !== String(noteId));
+      });
+      const ownNotes = currentUserContributionRows.context_notes || (currentUserContributionRows.context_notes = []);
+      updatedExistingNotes.forEach(({ noteId, text, spoiler }) => {
+        const row = currentUserContributionRows.context_notes.find(item => String(item.id) === String(noteId));
+        if (row) { row.note_text = text; row.spoiler = spoiler; }
+      });
+      createdLocalNotes.forEach((note, index) => {
+        if (!isUuid(note.id)) return;
+        ownNotes.push({ id: note.id, book_id: book.id, category: enteredNotes[index]?.[0], note_text: note.text, spoiler: note.spoiler, upvotes: 1, created_at: new Date().toISOString() });
+      });
+      if (createdSeriesNoteObj && isUuid(createdSeriesNoteObj.id)) {
+        (currentUserContributionRows.series_notes || (currentUserContributionRows.series_notes = [])).push({ id: createdSeriesNoteObj.id, book_id: book.id, note_text: createdSeriesNoteObj.text, spoiler: createdSeriesNoteObj.spoiler, upvotes: 1, created_at: new Date().toISOString() });
+      }
+      if (createdRecObj && isUuid(createdRecObj.id)) {
+        (currentUserContributionRows.book_recommendations || (currentUserContributionRows.book_recommendations = [])).push({ id: createdRecObj.id, book_id: book.id, recommended_book_id: createdRecObj.recommendedBookId, recommended_title: createdRecObj.title, recommended_author: createdRecObj.author, recommended_cover_url: createdRecObj.coverUrl, reason: createdRecObj.reason, reader_lens: createdRecObj.readerLens, upvotes: 1, created_at: new Date().toISOString() });
+      }
+      if (userSubmittedRatings[book.id]?.genre) {
+        const genreRows = currentUserContributionRows.genre_votes || (currentUserContributionRows.genre_votes = []);
+        const genreRow = genreRows.find(row => row.book_id === book.id);
+        if (genreRow) genreRow.genre = userSubmittedRatings[book.id].genre;
+        else genreRows.push({ book_id: book.id, genre: userSubmittedRatings[book.id].genre, created_at: new Date().toISOString() });
+      }
+
       updateContributionsBadge();
 
       if (!isVerifiedUser) {
@@ -5076,7 +5070,6 @@
         closeRateModal();
         closeAuthModal();
         closeBookReportModal();
-        closeSupportModal();
         closeScannerModal();
         closeAllDropdowns();
       }

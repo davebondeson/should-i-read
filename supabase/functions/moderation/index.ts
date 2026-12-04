@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
   if (action === 'dashboard') {
     const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
     const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
-    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes, reviewFlags] = await Promise.all([
+    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes, reviewFlags, hiddenContextNotes, hiddenSeriesNotes] = await Promise.all([
       admin.from('book_reports').select('id,book_id,book_title,book_author,reporter_id,reason,details,status,assigned_to,moderator_note,created_at,updated_at', { count: 'exact' }).in('status', ['open', 'reviewing']).order('created_at', { ascending: false }).limit(100),
       admin.from('user_restrictions').select('user_id,reason,expires_at,created_by,created_at,revoked_at', { count: 'exact' }).is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(100),
       admin.from('books').select('id, title, author, contributor_count, status', { count: 'exact', head: true }),
@@ -70,11 +70,13 @@ Deno.serve(async (req) => {
       admin.from('context_notes').select('id', { count: 'exact', head: true }).gte('created_at', since7),
       admin.from('context_notes').select('id', { count: 'exact', head: true }).gte('created_at', since30),
       admin.from('moderation_actions').select('id,moderator_id,target_user_id,report_id,action,details,created_at').order('created_at', { ascending: false }).limit(25),
-      admin.from('context_notes').select('id,user_id,book_id,category,note_text,spoiler,created_at,books!context_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(40),
-      admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,books!series_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
+      admin.from('context_notes').select('id,user_id,book_id,category,note_text,spoiler,created_at,books!context_notes_book_id_fkey(title,author)').is('moderation_hidden_at', null).order('created_at', { ascending: false }).limit(40),
+      admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,books!series_notes_book_id_fkey(title,author)').is('moderation_hidden_at', null).order('created_at', { ascending: false }).limit(20),
       admin.from('book_recommendations').select('id,user_id,book_id,recommended_title,recommended_author,reason,created_at,books!book_recommendations_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('category_votes').select('id,user_id,book_id,category,severity,created_at,books!category_votes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(100),
-      admin.from('moderation_flagged_notes').select('flagged_count,scanned_at,context_notes!inner(id,user_id,book_id,category,note_text,created_at,books!context_notes_book_id_fkey(title,author))').order('flagged_count', { ascending: false }).order('scanned_at', { ascending: false }).limit(10),
+      admin.from('moderation_flagged_notes').select('flagged_count,scanned_at,context_notes!inner(id,user_id,book_id,category,note_text,created_at,moderation_hidden_at,books!context_notes_book_id_fkey(title,author))').order('flagged_count', { ascending: false }).order('scanned_at', { ascending: false }).limit(20),
+      admin.from('context_notes').select('id,user_id,book_id,category,note_text,spoiler,created_at,moderation_hidden_at,moderation_hidden_reason,books!context_notes_book_id_fkey(title,author)').not('moderation_hidden_at', 'is', null).order('moderation_hidden_at', { ascending: false }).limit(100),
+      admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,moderation_hidden_at,moderation_hidden_reason,books!series_notes_book_id_fkey(title,author)').not('moderation_hidden_at', 'is', null).order('moderation_hidden_at', { ascending: false }).limit(100),
     ]);
     const asFeedItem = (item: Record<string, any>, kind: string, content: string) => {
       const { user_id, books, ...rest } = item;
@@ -82,6 +84,7 @@ Deno.serve(async (req) => {
         ...rest,
         kind,
         content,
+        contributor_user_id: user_id,
         contributor: user_id ? String(user_id).replace(/-/g, '').slice(-6) : 'deleted',
         book_title: books?.title || item.book_id,
         book_author: books?.author || '',
@@ -106,6 +109,7 @@ Deno.serve(async (req) => {
       if (!item) return null;
       return {
         id: item.id,
+        contributor_user_id: item.user_id,
         book_id: item.book_id,
         category: item.category,
         note_text: item.note_text,
@@ -115,9 +119,13 @@ Deno.serve(async (req) => {
         book_author: item.books?.author || '',
         flagged_terms_count: Number(row.flagged_count) || 0,
       };
-    }).filter((item): item is NonNullable<typeof item> => Boolean(item))
+    }).filter((item): item is NonNullable<typeof item> => Boolean(item) && !item.moderation_hidden_at)
       .sort((a, b) => b.flagged_terms_count - a.flagged_terms_count || Date.parse(b.created_at) - Date.parse(a.created_at))
       .slice(0, 10);
+    const hiddenNotes = [
+      ...(hiddenContextNotes.data || []).map((item) => ({ ...asFeedItem(item, 'Context note', item.note_text), note_id: item.id, note_type: 'context', category: item.category, moderation_hidden_at: item.moderation_hidden_at, moderation_hidden_reason: item.moderation_hidden_reason })),
+      ...(hiddenSeriesNotes.data || []).map((item) => ({ ...asFeedItem(item, 'Series note', item.note_text), note_id: item.id, note_type: 'series', moderation_hidden_at: item.moderation_hidden_at, moderation_hidden_reason: item.moderation_hidden_reason })),
+    ].sort((a, b) => Date.parse(b.moderation_hidden_at) - Date.parse(a.moderation_hidden_at)).slice(0, 100);
     const failedQueries = [
       ['reports', reports], ['restrictions', restrictions], ['books', books],
       ['ratings-7d', votes7], ['ratings-30d', votes30],
@@ -125,6 +133,7 @@ Deno.serve(async (req) => {
       ['activity', activity], ['reader-feed-notes', recentNotes],
       ['reader-feed-series', seriesNotes], ['reader-feed-suggestions', recommendations],
       ['reader-feed-ratings', recentVotes], ['flagged-notes', reviewFlags],
+      ['hidden-context-notes', hiddenContextNotes], ['hidden-series-notes', hiddenSeriesNotes],
     ].filter(([, result]) => result.error).map(([name, result]) => ({
       name,
       code: result.error.code || 'unknown',
@@ -137,27 +146,64 @@ Deno.serve(async (req) => {
     return json({
       metrics: { openReports: reports.count || 0, activeRestrictions: restrictions.count || 0, books: books.count || 0, votes7d: votes7.count || 0, votes30d: votes30.count || 0, notes7d: notes7.count || 0, notes30d: notes30.count || 0 },
       reports: reports.data || [], restrictions: restrictions.data || [], activity: activity.data || [],
-      reader_feed: recent, flagged_notes: flaggedNotes,
+      reader_feed: recent, flagged_notes: flaggedNotes, hidden_notes: hiddenNotes,
     });
   }
 
-  if (action === 'remove-context-note') {
-    const noteId = String(payload.noteId || '');
-    if (!/^[0-9a-f-]{36}$/i.test(noteId)) return json({ error: 'Choose a valid note.' }, 400);
-    const { data: note, error } = await admin.from('context_notes').delete().eq('id', noteId)
-      .select('id,user_id,book_id,category').maybeSingle();
-    if (error || !note) return json({ error: 'Could not remove context note.' }, 500);
-    const { error: auditError } = await admin.from('moderation_actions').insert({
-      moderator_id: user.id,
-      target_user_id: note.user_id,
-      action: 'remove_context_note',
-      details: { note_id: note.id, book_id: note.book_id, category: note.category },
+  if (action === 'review-book') {
+    const bookId = String(payload.bookId || '').slice(0, 200);
+    const noteType = String(payload.noteType || '');
+    const offset = Number(payload.offset || 0);
+    if (!bookId || !['context', 'series'].includes(noteType) || !Number.isInteger(offset) || offset < 0) return json({ error: 'Choose a valid book and note page.' }, 400);
+    const { data, error } = await admin.rpc('moderation_get_book_notes', {
+      p_book_id: bookId, p_note_type: noteType, p_offset: offset, p_limit: 50,
     });
-    if (auditError) {
-      console.error('Could not record context note removal:', auditError.code || 'unknown');
-      return json({ error: 'The note was removed, but the activity log could not be saved.' }, 500);
+    if (error) {
+      console.error('Could not load notes for reported book:', error.code || 'unknown');
+      return json({ error: 'Could not load notes for this book.' }, 500);
     }
-    return json({ ok: true });
+    const notes = (data || []).map((item: Record<string, any>) => ({
+      ...item,
+      contributor_user_id: item.user_id,
+      contributor: item.user_id ? String(item.user_id).replace(/-/g, '').slice(-6) : 'deleted',
+    }));
+    return json({ notes, total: Number(notes[0]?.total_count) || 0, offset });
+  }
+
+  if (action === 'set-note-visibility') {
+    const noteId = String(payload.noteId || '');
+    const noteType = String(payload.noteType || '');
+    const hidden = payload.hidden === true;
+    const reason = String(payload.reason || '').trim().slice(0, 1000);
+    if (!/^[0-9a-f-]{36}$/i.test(noteId) || !['context', 'series'].includes(noteType) || (hidden && reason.length < 3)) return json({ error: 'Choose a valid note and add a short reason.' }, 400);
+    const { data, error } = await admin.rpc('moderation_set_note_visibility', {
+      p_moderator_id: user.id, p_hidden: hidden, p_reason: reason || null,
+      p_user_id: null, p_note_id: noteId, p_note_type: noteType, p_ban: false,
+    });
+    if (error) {
+      console.error('Could not change note visibility:', error.code || 'unknown');
+      return json({ error: 'Could not change this note’s visibility.' }, 500);
+    }
+    return json({ ok: true, ...data });
+  }
+
+  if (action === 'ban-user-and-hide-notes') {
+    const targetUserId = String(payload.userId || '');
+    const reason = String(payload.reason || '').trim().slice(0, 1000);
+    if (!/^[0-9a-f-]{36}$/i.test(targetUserId) || targetUserId === user.id || reason.length < 3) return json({ error: 'Choose a reader and add a short reason.' }, 400);
+    const { data: targetRole } = await admin.from('moderator_roles').select('role').eq('user_id', targetUserId).maybeSingle();
+    if (targetRole && role.role !== 'admin') return json({ error: 'Only an admin can change moderator access.' }, 403);
+    const { data, error } = await admin.rpc('moderation_set_note_visibility', {
+      p_moderator_id: user.id, p_hidden: true, p_reason: reason,
+      p_user_id: targetUserId, p_note_id: null, p_note_type: null, p_ban: true,
+    });
+    if (error) {
+      console.error('Could not ban reader and hide notes:', error.code || 'unknown');
+      return json({ error: 'Could not block this reader or hide their notes.' }, 500);
+    }
+    const { error: authError } = await admin.auth.admin.updateUserById(targetUserId, { ban_duration: '876000h' });
+    if (authError) return json({ error: 'The reader is blocked from contributing and their notes are hidden, but the sign-in ban did not complete. Retry or check the auth user.' }, 500);
+    return json({ ok: true, ...data });
   }
 
   if (action === 'update-report') {

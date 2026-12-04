@@ -157,7 +157,8 @@ async function renderBookPage(book, shell) {
   const description = `Content ratings and spoiler-free notes for ${subjectSnippet}.`;
   const path = bookPath(book);
   const url = `${SITE_ORIGIN}${path}`;
-  const coverUrl = /^https:\/\//i.test(book.cover_url || '') ? book.cover_url : '';
+  const rawCoverUrl = /^https:\/\//i.test(book.cover_url || '') ? book.cover_url : '';
+  const coverUrl = rawCoverUrl.replace(/-L\.jpg(?=([?#]|$)/i, '-M.jpg');
   const robots = book.status === 'verified' ? 'index, follow' : 'noindex, follow';
   let html = shell;
 

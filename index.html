@@ -1245,7 +1245,46 @@
     let editingBookSynopsis = false;
     let searchDebounceTimer = null;
     let homeSearchDebounceTimer = null;
+    const catalogSearchControllers = {};
     let liveSearchResultsCache = {};
+    const catalogResultCache = new Map();
+    const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
+
+    async function fetchJsonWithTimeout(url, timeoutMs = 2200, signal = null) {
+      const controller = new AbortController();
+      const abortFromCaller = () => controller.abort();
+      if (signal?.aborted) controller.abort();
+      else signal?.addEventListener('abort', abortFromCaller, { once: true });
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Catalog request returned ${response.status}`);
+        return await response.json();
+      } finally {
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', abortFromCaller);
+      }
+    }
+
+    function getCachedCatalogResults(key) {
+      const entry = catalogResultCache.get(key);
+      if (!entry) return null;
+      if (Date.now() - entry.savedAt > CATALOG_CACHE_TTL_MS) {
+        catalogResultCache.delete(key);
+        return null;
+      }
+      return JSON.parse(JSON.stringify(entry.results));
+    }
+
+    function cacheCatalogResults(key, results) {
+      catalogResultCache.set(key, { savedAt: Date.now(), results: JSON.parse(JSON.stringify(results)) });
+      if (catalogResultCache.size > 60) catalogResultCache.delete(catalogResultCache.keys().next().value);
+    }
+
+    function getBookCoverUrl(url, size = 'M') {
+      if (!url || typeof url !== 'string' || url.includes('placehold.co')) return '/book-cover-placeholder.svg';
+      return url.replace(/-(?:S|M|L)\.jpg(?=([?#]|$))/i, `-${size}.jpg`);
+    }
 
     const GUEST_DAILY_LIMIT = 2;
     const GUEST_QUOTA_KEY = 'sir_guest_quota_v1';
@@ -3382,7 +3421,7 @@
       <div class="space-y-2">
           <div class="flex items-center justify-start">${statusBadgeHtml}</div>
           <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-3 sm:flex sm:gap-5">
-            <img src="${escapeHtml(book.coverUrl)}" alt="" class="w-[72px] sm:w-28 h-[108px] sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="this.src='https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover'" />
+            <img src="${escapeHtml(getBookCoverUrl(book.coverUrl, 'M'))}" alt="" decoding="async" class="w-[72px] sm:w-28 h-[108px] sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="this.src='/book-cover-placeholder.svg';this.onerror=null" />
             <div class="min-w-0 space-y-1.5 sm:flex-1">
                 ${isValidIsbn(book.isbn) ? `<span class="block text-[10px] sm:text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>` : ''}
                 <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">${escapeHtml(book.title)}</h1>
@@ -3715,7 +3754,7 @@
         cardEl.innerHTML = `
           <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-lg bg-white border border-stone-200">
             <div class="flex items-center gap-2.5 min-w-0">
-              <img src="${escapeHtml(candidate.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
+              <img src="${escapeHtml(getBookCoverUrl(candidate.coverUrl, 'S'))}" alt="" loading="lazy" decoding="async" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.src='/book-cover-placeholder.svg';this.onerror=null" />
               <div class="min-w-0">
                 <div class="text-xs font-bold text-stone-900 truncate">${escapeHtml(candidate.title)}</div>
                 <div class="text-[11px] text-stone-500 truncate">${escapeHtml(candidate.author)}</div>
@@ -3732,6 +3771,8 @@
       const query = rawQuery.trim();
       const dropdown = document.getElementById('suggestBookDropdown');
       if (!dropdown) return;
+      catalogSearchControllers.suggestBookDropdown?.abort();
+      clearTimeout(suggestSearchDebounceTimer);
       if (!query) {
         dropdown.classList.add('hidden');
         return;
@@ -3748,18 +3789,21 @@
         return;
       }
       suggestSearchDebounceTimer = setTimeout(async () => {
+        const controller = new AbortController();
+        catalogSearchControllers.suggestBookDropdown = controller;
         try {
-          const remoteBooks = await fetchCatalogResults(query, 5);
+          const remoteBooks = await fetchCatalogResults(query, 5, controller.signal);
           remoteBooks.forEach(b => { liveSearchResultsCache[b.id] = b; });
           const filteredRemote = remoteBooks.filter(b => b.id !== currentBookId);
           renderSuggestDropdown(localMatches, filteredRemote, false);
         } catch (e) {
-          renderSuggestDropdown(localMatches, [], false);
+          if (e.name === 'AbortError') return;
+          renderSuggestDropdown(localMatches, [], false, true);
         }
       }, 450);
     }
 
-    function renderSuggestDropdown(localMatches, remoteMatches, isLoading) {
+    function renderSuggestDropdown(localMatches, remoteMatches, isLoading, unavailable = false) {
       const dropdown = document.getElementById('suggestBookDropdown');
       if (!dropdown) return;
       dropdown.classList.remove('hidden');
@@ -3779,13 +3823,13 @@
         return;
       }
       if (combined.length === 0) {
-        dropdown.innerHTML = `<div class="px-3 py-2.5 text-xs text-stone-500">No matching books found.</div>`;
+        dropdown.innerHTML = `<div class="px-3 py-2.5 text-xs text-stone-500">${unavailable ? 'Catalog search is taking too long. Try again.' : 'No matching books found.'}</div>`;
         return;
       }
 
       dropdown.innerHTML = combined.slice(0, 6).map(b => `
         <button type="button" onclick="selectModalSuggestedBook('${escapeHtml(b.id)}')" class="w-full px-3 py-2 text-left hover:bg-stone-50 flex items-center gap-2.5 border-b border-stone-100 last:border-b-0 cursor-pointer">
-          <img src="${escapeHtml(b.coverUrl)}" alt="" class="w-7 h-10 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" />
+          <img src="${escapeHtml(getBookCoverUrl(b.coverUrl, 'S'))}" alt="" loading="lazy" decoding="async" class="w-7 h-10 object-cover rounded border border-stone-200 shrink-0" onerror="this.src='/book-cover-placeholder.svg';this.onerror=null" />
           <div class="min-w-0 flex-1">
             <div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div>
             <div class="text-[11px] text-stone-500 truncate">${escapeHtml(b.author)}</div>
@@ -4220,8 +4264,8 @@
       const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=inauthor:${encodeURIComponent('"' + cleanAuthor + '"')}&maxResults=${limit}`;
 
       const [olRes, gbRes] = await Promise.allSettled([
-        fetch(olUrl).then(r => (r.ok ? r.json() : null)),
-        fetch(gbUrl).then(r => (r.ok ? r.json() : null))
+        fetchJsonWithTimeout(olUrl),
+        fetchJsonWithTimeout(gbUrl)
       ]);
 
       const results = [];
@@ -4832,7 +4876,7 @@
       const rawThumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail || '';
       const coverUrl = rawThumb
         ? rawThumb.replace('http://', 'https://').replace('&edge=curl', '')
-        : (isbn !== 'N/A' ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
+        : '/book-cover-placeholder.svg';
       const subjects = info.categories || [];
       return {
         id: 'gb-' + item.id,
@@ -4862,8 +4906,8 @@
       const isbn = normalizeIsbn(queriedIsbn) || extractValidIsbnFromList(doc.isbn) || 'N/A';
       const editionKey = doc.cover_edition_key || (Array.isArray(doc.edition_key) && doc.edition_key[0]) || null;
       const coverUrl = doc.cover_i
-        ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`
-        : (isbn !== 'N/A' ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : 'https://placehold.co/180x270/e7e5e4/57534e?text=No+Cover');
+        ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+        : (editionKey ? `https://covers.openlibrary.org/b/olid/${encodeURIComponent(editionKey)}-M.jpg` : '/book-cover-placeholder.svg');
       const subjects = Array.isArray(doc.subject) ? doc.subject.slice(0, 8) : [];
       return {
         id: 'ol-' + (doc.key || isbn || Math.random().toString(36).slice(2, 9)).replace(/[^a-zA-Z0-9_-]/g, ''),
@@ -4891,8 +4935,31 @@
       };
     }
 
-    async function fetchCatalogResults(query, limit = 6) {
+    function mergeCatalogResults(providerResults, limit) {
+      const combined = [];
+      const byTitleAuthor = new Map();
+      providerResults.forEach(books => books.forEach(book => {
+        const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
+        const existing = byTitleAuthor.get(key);
+        if (existing) {
+          if (!isValidIsbn(existing.isbn) && isValidIsbn(book.isbn)) existing.isbn = book.isbn;
+          if (!existing.description && book.description) {
+            existing.description = book.description;
+            existing.genre = normalizeGenre(existing.genre, existing.subjects, existing.title, existing.description);
+          }
+        } else {
+          byTitleAuthor.set(key, book);
+          combined.push(book);
+        }
+      }));
+      return combined.slice(0, limit);
+    }
+
+    async function fetchCatalogResults(query, limit = 6, signal = null) {
       const trimmed = query.trim();
+      const cacheKey = `${trimmed.toLowerCase()}|${limit}`;
+      const cached = getCachedCatalogResults(cacheKey);
+      if (cached) return cached;
       const digitsOnly = trimmed.replace(/[-\s]/g, '');
       const isIsbn = /^(97(8|9))?\d{9}(\d|X)$/i.test(digitsOnly);
       const olFields = 'key,title,author_name,first_publish_year,isbn,cover_i,cover_edition_key,edition_key,subject';
@@ -4902,46 +4969,52 @@
       const gbQuery = isIsbn ? `isbn:${digitsOnly}` : trimmed;
       const gbUrl = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(gbQuery)}&maxResults=${limit}`;
 
-      const [olRes, gbRes] = await Promise.allSettled([
-        fetch(olUrl).then(r => (r.ok ? r.json() : null)),
-        fetch(gbUrl).then(r => (r.ok ? r.json() : null))
-      ]);
+      const providers = [
+        fetchJsonWithTimeout(olUrl, 2200, signal).then(data => ({
+          books: (data?.docs || []).map(doc => normalizeOpenLibraryDoc(doc, isIsbn ? digitsOnly : null)), failed: false
+        })).catch(error => ({ books: [], failed: true, error })),
+        fetchJsonWithTimeout(gbUrl, 2200, signal).then(data => ({
+          books: (data?.items || []).map(normalizeGoogleVolume), failed: false
+        })).catch(error => ({ books: [], failed: true, error }))
+      ];
+      const trackedProviders = providers.map(provider => {
+        let tracked;
+        tracked = provider.then(result => ({ tracked, result }));
+        return tracked;
+      });
+      const pending = new Set(trackedProviders);
+      const providerResults = [];
+      let firstUsefulResults = false;
 
-      const combined = [];
-      const byTitleAuthor = new Map();
-      if (olRes.status === 'fulfilled' && olRes.value?.docs) {
-        olRes.value.docs.forEach(doc => {
-          const book = normalizeOpenLibraryDoc(doc, isIsbn ? digitsOnly : null);
-          const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
-          if (!byTitleAuthor.has(key)) {
-            byTitleAuthor.set(key, book);
-            combined.push(book);
+      while (pending.size) {
+        if (signal?.aborted) throw new DOMException('Search cancelled', 'AbortError');
+        const settled = await Promise.race(pending);
+        pending.delete(settled.tracked);
+        providerResults.push(settled.result);
+        if (settled.result.books.length && !firstUsefulResults && pending.size) {
+          firstUsefulResults = true;
+          const grace = new Promise(resolve => setTimeout(() => resolve(null), 180));
+          const second = await Promise.race([...pending, grace]);
+          if (second) {
+            pending.delete(second.tracked);
+            providerResults.push(second.result);
           }
-        });
+          break;
+        }
       }
-      if (gbRes.status === 'fulfilled' && gbRes.value?.items) {
-        gbRes.value.items.forEach(item => {
-          const book = normalizeGoogleVolume(item);
-          const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
-          const existing = byTitleAuthor.get(key);
-          if (existing) {
-            if (!isValidIsbn(existing.isbn) && isValidIsbn(book.isbn)) {
-              existing.isbn = book.isbn;
-            }
-            if (!existing.description && book.description) {
-              existing.description = book.description;
-              existing.genre = normalizeGenre(existing.genre, existing.subjects, existing.title, existing.description);
-            }
-          } else {
-            byTitleAuthor.set(key, book);
-            combined.push(book);
-          }
-        });
+      if (!providerResults.length || providerResults.every(result => result.failed)) {
+        throw new Error('Catalog providers are unavailable');
       }
-      return combined.slice(0, limit);
+      if (signal?.aborted) throw new DOMException('Search cancelled', 'AbortError');
+      const results = mergeCatalogResults(providerResults.map(result => result.books), limit);
+      if (!results.length && providerResults.some(result => result.failed)) {
+        throw new Error('Catalog providers are unavailable');
+      }
+      cacheCatalogResults(cacheKey, results);
+      return results;
     }
 
-    let latestSearchSeq = 0;
+    const searchSequences = {};
 
     function handleSearch(rawQuery, dropdownId = 'searchDropdown') {
       const query = rawQuery.trim();
@@ -4949,13 +5022,14 @@
       const clearBtn = document.getElementById('clearSearchBtn');
       if (!dropdown) return;
       if (dropdownId === 'searchDropdown' && clearBtn) clearBtn.classList.toggle('hidden', !query);
+      catalogSearchControllers[dropdownId]?.abort();
+      const seq = searchSequences[dropdownId] = (searchSequences[dropdownId] || 0) + 1;
+      const timerRef = dropdownId === 'homeSearchDropdown' ? homeSearchDebounceTimer : searchDebounceTimer;
+      clearTimeout(timerRef);
       if (!query) { dropdown.classList.add('hidden'); return; }
 
       const lower = query.toLowerCase();
       const localMatches = Object.values(BOOKS).filter(b => b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower) || b.isbn.includes(query.replace(/[-\s]/g, '')));
-
-      const timerRef = dropdownId === 'homeSearchDropdown' ? homeSearchDebounceTimer : searchDebounceTimer;
-      clearTimeout(timerRef);
 
       if (query.length < 3) {
         renderSearchDropdown(localMatches, [], query, false, dropdownId, true);
@@ -4963,24 +5037,26 @@
       }
 
       renderSearchDropdown(localMatches, [], query, true, dropdownId, false);
-      const seq = ++latestSearchSeq;
 
       const newTimer = setTimeout(async () => {
+        const controller = new AbortController();
+        catalogSearchControllers[dropdownId] = controller;
         try {
-          const remoteBooks = await fetchCatalogResults(query, 6);
-          if (seq !== latestSearchSeq) return;
+          const remoteBooks = await fetchCatalogResults(query, 6, controller.signal);
+          if (seq !== searchSequences[dropdownId]) return;
           remoteBooks.forEach(b => { liveSearchResultsCache[b.id] = b; });
-          renderSearchDropdown(localMatches, remoteBooks, query, false, dropdownId, false);
+          renderSearchDropdown(localMatches, remoteBooks, query, false, dropdownId, false, false);
         } catch (e) {
-          if (seq !== latestSearchSeq) return;
-          renderSearchDropdown(localMatches, [], query, false, dropdownId, false);
+          if (seq !== searchSequences[dropdownId]) return;
+          if (e.name === 'AbortError') return;
+          renderSearchDropdown(localMatches, [], query, false, dropdownId, false, true);
         }
-      }, 450);
+      }, 300);
       if (dropdownId === 'homeSearchDropdown') homeSearchDebounceTimer = newTimer;
       else searchDebounceTimer = newTimer;
     }
 
-    function renderSearchDropdown(localMatches, remoteMatches, query, isLoading, dropdownId, tooShort = false) {
+    function renderSearchDropdown(localMatches, remoteMatches, query, isLoading, dropdownId, tooShort = false, unavailable = false) {
       const dropdown = document.getElementById(dropdownId);
       if (!dropdown) return;
       dropdown.classList.remove('hidden');
@@ -4989,7 +5065,7 @@
         html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">In Should I Read? Index</div>`;
         html += localMatches.map(b => `
           <button type="button" onclick="selectBook('${escapeHtml(b.id)}'); closeAllDropdowns();" class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 cursor-pointer">
-            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)}</div></div></div>
+            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(getBookCoverUrl(b.coverUrl, 'S'))}" alt="" loading="lazy" decoding="async" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.src='/book-cover-placeholder.svg';this.onerror=null" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)}</div></div></div>
             <span class="inline-flex flex-wrap justify-end gap-1">${getReaderStatusBadges(b, true)}</span>
           </button>
         `).join('');
@@ -5000,12 +5076,14 @@
         html += `<div class="px-3.5 py-2 text-xs font-semibold text-stone-500 bg-stone-50 border-b border-stone-100">Catalog Results</div>`;
         html += remoteMatches.map(b => `
           <button type="button" onclick="selectGoogleBookResult('${escapeHtml(b.id)}')" class="w-full px-3.5 py-2.5 text-left hover:bg-stone-50 flex items-center justify-between gap-3 border-b border-stone-100 last:border-b-0 cursor-pointer">
-            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(b.coverUrl)}" alt="" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.style.display='none'" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)}${isValidIsbn(b.isbn) ? ` · ISBN ${escapeHtml(b.isbn)}` : ''}</div></div></div>
+            <div class="flex items-center gap-3 min-w-0"><img src="${escapeHtml(getBookCoverUrl(b.coverUrl, 'S'))}" alt="" loading="lazy" decoding="async" class="w-8 h-12 object-cover rounded border border-stone-200 shrink-0" onerror="this.src='/book-cover-placeholder.svg';this.onerror=null" /><div class="min-w-0"><div class="text-xs font-semibold text-stone-900 truncate">${escapeHtml(b.title)}</div><div class="text-xs text-stone-500 truncate">${escapeHtml(b.author)}${isValidIsbn(b.isbn) ? ` · ISBN ${escapeHtml(b.isbn)}` : ''}</div></div></div>
             <span class="text-xs font-medium text-stone-700 bg-stone-100 px-2.5 py-1 rounded-md">Open →</span>
           </button>
         `).join('');
       } else if (tooShort && localMatches.length === 0) {
         html += `<div class="px-3.5 py-3 text-xs text-stone-400">Type at least 3 characters to search catalog...</div>`;
+      } else if (unavailable && localMatches.length === 0) {
+        html += `<div class="px-3.5 py-4 text-xs text-stone-500">Catalog search is taking too long. Try again.</div>`;
       } else if (localMatches.length === 0) {
         html += `<div class="px-3.5 py-4 text-xs text-stone-500">No books found for "${escapeHtml(query)}".</div>`;
       }

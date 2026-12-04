@@ -13,8 +13,19 @@ async function fetchCatalogJson(url) {
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     headers: { 'User-Agent': `ShouldIRead/1.0 (${SITE_ORIGIN})` }
   });
-  if (!response.ok) throw new Error(`Catalog returned ${response.status}`);
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const reason = payload?.error?.errors?.[0]?.reason || payload?.error?.status || '';
+    throw new Error(`Catalog returned ${response.status}${reason ? ` ${reason}` : ''}`);
+  }
   return response.json();
+}
+
+function getProviderFailureCode(error) {
+  if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'timeout';
+  const match = String(error?.message || '').match(/Catalog returned (\d{3})(?: ([A-Z0-9_]+))?/);
+  if (match) return `http_${match[1]}${match[2] ? `_${match[2]}` : ''}`;
+  return error?.name || 'network_error';
 }
 
 module.exports = async function bookSearchHandler(req, res) {
@@ -62,11 +73,7 @@ module.exports = async function bookSearchHandler(req, res) {
     const { provider, data, failed } = settled.result;
     if (failed) {
       failedProviders += 1;
-      providerFailures[provider] = settled.result.error?.name === 'TimeoutError'
-        ? 'timeout'
-        : (String(settled.result.error?.message || '').match(/Catalog returned (\d{3})/)?.[1]
-          ? `http_${String(settled.result.error.message).match(/Catalog returned (\d{3})/)[1]}`
-          : (settled.result.error?.name || 'network_error'));
+      providerFailures[provider] = getProviderFailureCode(settled.result.error);
       continue;
     }
     successfulProviders += 1;
@@ -80,11 +87,7 @@ module.exports = async function bookSearchHandler(req, res) {
         const { provider: secondProvider, data: secondData, failed: secondFailed } = second.result;
         if (secondFailed) {
           failedProviders += 1;
-          providerFailures[secondProvider] = second.result.error?.name === 'TimeoutError'
-            ? 'timeout'
-            : (String(second.result.error?.message || '').match(/Catalog returned (\d{3})/)?.[1]
-              ? `http_${String(second.result.error.message).match(/Catalog returned (\d{3})/)[1]}`
-              : (second.result.error?.name || 'network_error'));
+          providerFailures[secondProvider] = getProviderFailureCode(second.result.error);
         }
         else {
           successfulProviders += 1;

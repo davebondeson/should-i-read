@@ -424,21 +424,6 @@
           </div>
         </div>
 
-        <div class="rounded-xl border border-stone-200 bg-white p-3.5 space-y-2">
-          <div>
-            <p class="text-xs font-semibold text-stone-900">Who are you rating for?</p>
-            <p class="mt-0.5 text-[11px] leading-relaxed text-stone-500">Rate for general readers or consider how the content may feel to readers under 12. You can add either or both perspectives.</p>
-          </div>
-          <div class="grid grid-cols-2 gap-2" role="group" aria-label="Rating perspective">
-            <button id="ratingLens-general" type="button" onclick="setModalRatingLens('general')" aria-pressed="true" class="rounded-lg border border-stone-900 bg-stone-900 px-3 py-2 text-xs font-semibold text-white">General readers</button>
-            <button id="ratingLens-under12" type="button" onclick="setModalRatingLens('under_12')" aria-pressed="false" class="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700">Younger readers · under 12</button>
-          </div>
-          <p class="text-[11px] text-stone-500">Context notes are shared across both perspectives.</p>
-        </div>
-
-        <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
-        <div id="modalCategoryPickers" class="space-y-3"></div>
-
         <!-- Primary Genre Confirmation / Override -->
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
@@ -470,6 +455,21 @@
           </div>
         </div>
 
+        <div class="rounded-xl border border-stone-200 bg-white p-3.5 space-y-2">
+          <div>
+            <p class="text-xs font-semibold text-stone-900">Who are you rating for?</p>
+            <p class="mt-0.5 text-[11px] leading-relaxed text-stone-500">Rate for general readers or consider how the content may feel to readers under 12. You can add either or both perspectives.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2" role="group" aria-label="Rating perspective">
+            <button id="ratingLens-general" type="button" onclick="setModalRatingLens('general')" aria-pressed="true" class="rounded-lg border border-stone-900 bg-stone-900 px-3 py-2 text-xs font-semibold text-white">General readers</button>
+            <button id="ratingLens-under12" type="button" onclick="setModalRatingLens('under_12')" aria-pressed="false" class="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700">Younger readers · under 12</button>
+          </div>
+          <p class="text-[11px] text-stone-500">Context notes are shared across both perspectives.</p>
+        </div>
+
+        <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
+        <div id="modalCategoryPickers" class="space-y-3"></div>
+
         <!-- Optional Reader Alternative / Similar Book Suggestion -->
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
@@ -478,6 +478,14 @@
               <span class="text-[11px] text-stone-500">Know a book with a similar vibe or a cleaner/different content balance?</span>
             </div>
           </div>
+
+          <label for="suggestBookReaderLens" class="block text-[11px] font-medium text-stone-600">
+            Recommend for
+            <select id="suggestBookReaderLens" onchange="setModalRecommendationLens(this.value)" class="ml-1.5 text-xs bg-white border border-stone-200 rounded-md px-2 py-1.5 text-stone-800">
+              <option value="general">General readers</option>
+              <option value="under_12">Younger readers · under 12</option>
+            </select>
+          </label>
 
           <div id="modalSuggestedBookCard" class="hidden"></div>
 
@@ -1055,6 +1063,7 @@
                 author: r.recommended_author || 'Unknown',
                 coverUrl: r.recommended_cover_url || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
                 reason: r.reason || '',
+                readerLens: r.reader_lens === 'under_12' ? 'under_12' : 'general',
                 votes: typeof r.upvotes === 'number' ? r.upvotes : 1,
                 upvoted: upvotedRecIds.has(String(r.id)),
                 isUserRec: Boolean(currentSupabaseUserId && r.user_id === currentSupabaseUserId)
@@ -1134,7 +1143,8 @@
               recommended_title: recommendationObj.title,
               recommended_author: recommendationObj.author || 'Unknown',
               recommended_cover_url: recommendationObj.coverUrl || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
-              reason: recommendationObj.reason || ''
+              reason: recommendationObj.reason || '',
+              reader_lens: recommendationObj.readerLens === 'under_12' ? 'under_12' : 'general'
             } : null
           });
           if (error) {
@@ -1294,6 +1304,7 @@
     };
     let activeBookRatingLens = 'general';
     let modalRatingLens = 'general';
+    let modalRecommendationLens = 'general';
     let modalDraftVotesByLens = { general: {}, under_12: {} };
     let modalDraftVotes = {};
     let modalDraftNotes = {};
@@ -3110,9 +3121,13 @@
       const recArea = document.getElementById('bookRecommendationsArea');
       if (!recArea) return;
 
-      const recs = Array.isArray(book.recommendations) ? [...book.recommendations].sort((a, b) => (b.votes || 1) - (a.votes || 1)) : [];
+      const allRecs = Array.isArray(book.recommendations) ? book.recommendations : [];
+      const recs = allRecs
+        .filter(rec => (rec.readerLens || 'general') === activeBookRatingLens)
+        .sort((a, b) => (b.votes || 1) - (a.votes || 1));
+      const recommendationLensLabel = activeBookRatingLens === 'under_12' ? 'Younger readers · under 12' : 'General readers';
 
-      if (recs.length === 0 && book.status === 'unrated') {
+      if (allRecs.length === 0 && book.status === 'unrated') {
         recArea.classList.add('hidden');
         recArea.innerHTML = '';
         return;
@@ -3167,7 +3182,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
             <div>
               <h2 class="text-base font-bold text-stone-900">Interested, but want something a little different? Try these out!</h2>
-              <p class="text-xs text-stone-500 mt-0.5">Reader-suggested alternatives with similar themes or adjusted content levels.</p>
+              <p class="text-xs text-stone-500 mt-0.5">Reader-suggested alternatives for ${recommendationLensLabel}.</p>
             </div>
             ${recs.length > 0 ? `
               <button type="button" onclick="openRateModal(true)" class="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 text-xs font-medium rounded-lg transition cursor-pointer">
@@ -3540,6 +3555,14 @@
       if (dropdown) dropdown.classList.add('hidden');
     }
 
+    function setModalRecommendationLens(readerLens) {
+      if (!['general', 'under_12'].includes(readerLens)) return;
+      modalRecommendationLens = readerLens;
+      const lensLabel = readerLens === 'under_12' ? 'Younger readers · under 12' : 'General readers';
+      const previewLabel = document.getElementById('modalSuggestedBookLensLabel');
+      if (previewLabel) previewLabel.textContent = `For ${lensLabel}`;
+    }
+
     function selectModalSuggestedBook(bookId) {
       const candidate = BOOKS[bookId] || liveSearchResultsCache[bookId];
       if (!candidate) return;
@@ -3553,6 +3576,7 @@
         author: candidate.author,
         coverUrl: candidate.coverUrl
       };
+      const recommendationLensLabel = modalRecommendationLens === 'under_12' ? 'Younger readers · under 12' : 'General readers';
       const cardEl = document.getElementById('modalSuggestedBookCard');
       const searchWrap = document.getElementById('modalSuggestSearchWrap');
       const reasonWrap = document.getElementById('modalSuggestReasonWrap');
@@ -3570,6 +3594,7 @@
               <div class="min-w-0">
                 <div class="text-xs font-bold text-stone-900 truncate">${escapeHtml(candidate.title)}</div>
                 <div class="text-[11px] text-stone-500 truncate">${escapeHtml(candidate.author)}</div>
+                <div id="modalSuggestedBookLensLabel" class="text-[10px] text-stone-500 mt-0.5">For ${recommendationLensLabel}</div>
               </div>
             </div>
             <button type="button" onclick="clearModalSuggestedBook()" class="text-xs text-stone-400 hover:text-stone-800 px-1.5 py-1 cursor-pointer" title="Remove">✕</button>
@@ -3697,6 +3722,9 @@
       if (!book) return;
       const existing = userSubmittedRatings[currentBookId];
       modalRatingLens = activeBookRatingLens;
+      modalRecommendationLens = activeBookRatingLens;
+      const recommendationLensSelect = document.getElementById('suggestBookReaderLens');
+      if (recommendationLensSelect) recommendationLensSelect.value = modalRecommendationLens;
       modalDraftVotesByLens = {
         general: { ...(existing?.votesByLens?.general || existing?.votes || {}) },
         under_12: { ...(existing?.votesByLens?.under_12 || {}) }
@@ -4564,7 +4592,9 @@
         if (!Array.isArray(book.recommendations)) book.recommendations = [];
         const reasonText = (document.getElementById('suggestBookReasonInput')?.value || '').trim();
         const existingRec = book.recommendations.find(
-          r => r.title.toLowerCase() === modalSuggestedBook.title.toLowerCase() && r.author.toLowerCase() === modalSuggestedBook.author.toLowerCase()
+          r => r.title.toLowerCase() === modalSuggestedBook.title.toLowerCase() &&
+            r.author.toLowerCase() === modalSuggestedBook.author.toLowerCase() &&
+            (r.readerLens || 'general') === modalRecommendationLens
         );
         if (existingRec && isVerifiedUser && isUuid(existingRec.id)) {
           if (existingRec.upvoted) {
@@ -4584,6 +4614,7 @@
             author: modalSuggestedBook.author,
             coverUrl: modalSuggestedBook.coverUrl,
             reason: reasonText,
+            readerLens: modalRecommendationLens,
             votes: 1,
             upvoted: true,
             isUserRec: true

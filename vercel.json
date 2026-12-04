@@ -12,7 +12,7 @@
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/sitemap-pages/:page", "destination": "/api/sitemap?page=:page" },
-    { "source": "/book/:slug", "destination": "/api/book-page?slug=:slug" },
+    { "source": "/book/:slug", "destination": "/api/book-page?slug=:slug&render=2" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

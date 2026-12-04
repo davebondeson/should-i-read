@@ -612,27 +612,23 @@
       return 'Literary & General Fiction';
     }
 
-    function resolveWinningGenre(genreVotes, fallbackGenre = 'Literary & General Fiction') {
-      if (!genreVotes || typeof genreVotes !== 'object') {
-        return fallbackGenre;
+    function resolveWinningGenre(genreVotes, tieBreakGenre = 'Literary & General Fiction') {
+      if (!genreVotes || typeof genreVotes !== 'object' || Array.isArray(genreVotes)) {
+        return tieBreakGenre;
       }
-      let winner = null;
-      let maxVotes = 0;
-      for (const [genreName, count] of Object.entries(genreVotes)) {
-        const num = Number(count) || 0;
-        if (num > maxVotes) {
-          maxVotes = num;
-          winner = genreName;
-        }
-      }
-      if (winner) {
-        // Tie-breaker: keep fallbackGenre if it shares the exact max vote count
-        if (fallbackGenre && (Number(genreVotes[fallbackGenre]) || 0) === maxVotes) {
-          return fallbackGenre;
-        }
-        return winner;
-      }
-      return fallbackGenre;
+      const validVotes = Object.entries(genreVotes)
+        .map(([genreName, count]) => [genreName, Number(count)])
+        .filter(([, count]) => Number.isFinite(count) && count > 0);
+      if (!validVotes.length) return tieBreakGenre;
+
+      const maxVotes = Math.max(...validVotes.map(([, count]) => count));
+      const tiedGenres = validVotes
+        .filter(([, count]) => count === maxVotes)
+        .map(([genreName]) => genreName);
+
+      // The database keeps this field as the current consensus winner, including
+      // the latest reader choice when the vote totals are tied.
+      return tiedGenres.includes(tieBreakGenre) ? tieBreakGenre : tiedGenres[0];
     }
 
 
@@ -4752,10 +4748,6 @@
         if (!book.genreVotes || typeof book.genreVotes !== 'object') {
           book.genreVotes = {};
         }
-        // Seed baseline vote from prior catalog genre if no reader votes existed yet and user picked a different genre
-        if (Object.keys(book.genreVotes).length === 0 && currentCleanGenre && currentCleanGenre !== chosenGenre) {
-          book.genreVotes[currentCleanGenre] = 1;
-        }
         if (previousVotedGenre && previousVotedGenre !== chosenGenre && (book.genreVotes[previousVotedGenre] || 0) > 0) {
           book.genreVotes[previousVotedGenre] -= 1;
           if (book.genreVotes[previousVotedGenre] <= 0) {
@@ -4765,7 +4757,7 @@
         if (!previousVotedGenre || previousVotedGenre !== chosenGenre) {
           book.genreVotes[chosenGenre] = (book.genreVotes[chosenGenre] || 0) + 1;
         }
-        book.genre = resolveWinningGenre(book.genreVotes, currentCleanGenre);
+        book.genre = resolveWinningGenre(book.genreVotes, chosenGenre || currentCleanGenre);
         userSubmittedRatings[currentBookId] = {
           ...(userSubmittedRatings[currentBookId] || { votes: {} }),
           genre: chosenGenre

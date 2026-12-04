@@ -3213,12 +3213,13 @@
             : 'No reader data';
         }
         const style = SEVERITY_LEVELS[level] || { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200', dot: 'bg-stone-300', cardTint: 'bg-stone-50/70 border-stone-200' };
+        const compactTitle = ({ violence: 'Violence', sex: 'Sex & Nudity', profanity: 'Profanity', substances: 'Substances', intense: 'Intense Scenes' })[cat.id] || cat.title;
         return `
-          <button type="button" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="min-h-[88px] flex flex-col justify-between p-3 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
-            <div class="text-xs font-medium text-stone-600 leading-snug mb-2">${escapeHtml(cat.title)}</div>
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-              <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${level}</span>
-              <span class="text-[11px] text-stone-400">${subtext}</span>
+          <button type="button" aria-label="${escapeHtml(cat.title)}: ${escapeHtml(level)}, ${escapeHtml(subtext)}" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="min-h-[72px] flex flex-col justify-between p-2.5 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
+            <div class="text-[11px] sm:text-xs font-medium text-stone-600 leading-snug mb-1"><span class="sm:hidden">${escapeHtml(compactTitle)}</span><span class="hidden sm:inline">${escapeHtml(cat.title)}</span></div>
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-1.5">
+              <span class="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${level}</span>
+              <span class="text-[10px] sm:text-[11px] text-stone-400">${subtext}</span>
             </div>
           </button>
         `;
@@ -3270,33 +3271,33 @@
                 </button>
               </div>
             </div>
-            <div class="pt-2.5 border-t border-stone-100">
-              ${editingBookSynopsis ? `
-                <div class="space-y-2.5 bg-stone-50/80 p-3 rounded-xl border border-stone-200">
-                  <label for="bookSynopsisInput" class="text-xs font-semibold text-stone-800">Edit Synopsis</label>
-                  <textarea id="bookSynopsisInput" rows="5" maxlength="3000" placeholder="Write a short book synopsis..." class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(book.description || ''))}</textarea>
-                  <div class="flex items-center justify-end gap-2">
-                    <button type="button" onclick="cancelEditBookSynopsis()" class="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">Cancel</button>
-                    <button type="button" onclick="saveBookSynopsis()" class="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Save Synopsis</button>
-                  </div>
-                </div>
-              ` : `
-                <div class="plain-text-content text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">${escapeHtml(plainTextFromHtml(descriptionText))}</div>
-                <div class="mt-1.5 flex items-center gap-3">
-                  ${showReadMore ? `<button type="button" onclick="toggleSynopsis()" class="text-xs font-medium text-stone-700 hover:text-stone-900 underline cursor-pointer">${synopsisExpanded ? 'Show less' : 'Read full synopsis'}</button>` : ''}
-                  ${isVerifiedUser ? `<button type="button" onclick="startEditBookSynopsis()" class="text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer">✎ Edit synopsis</button>` : ''}
-                </div>
-              `}
-            </div>
-            <div class="pt-2.5 border-t border-stone-100 flex flex-wrap items-center gap-2 text-xs">
-              <span class="text-stone-400 font-medium">Find:</span>
-              <a href="${bookshopUrl}" target="_blank" rel="noopener noreferrer" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Bookshop.org ↗</a>
-              <a href="${amazonUrl}" target="_blank" rel="noopener noreferrer" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Amazon ↗</a>
-              <a href="${libraryUrl}" target="_blank" rel="noopener" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 font-medium transition">Library ↗</a>
-            </div>
           </div>
         </div>
-        <div class="mt-5 pt-4 border-t border-stone-200 grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">${summaryItems}</div>
+        <div class="mt-4 pt-3 border-t border-stone-200 grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 sm:gap-2.5">${summaryItems}</div>
+        <div class="mt-4 pt-3 border-t border-stone-100 space-y-3">
+          ${editingBookSynopsis ? `
+            <div class="space-y-2.5 bg-stone-50/80 p-3 rounded-xl border border-stone-200">
+              <label for="bookSynopsisInput" class="text-xs font-semibold text-stone-800">Edit Synopsis</label>
+              <textarea id="bookSynopsisInput" rows="5" maxlength="3000" placeholder="Write a short book synopsis..." class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(book.description || ''))}</textarea>
+              <div class="flex items-center justify-end gap-2">
+                <button type="button" onclick="cancelEditBookSynopsis()" class="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">Cancel</button>
+                <button type="button" onclick="saveBookSynopsis()" class="px-3.5 py-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold rounded-lg transition cursor-pointer">Save Synopsis</button>
+              </div>
+            </div>
+          ` : `
+            <div class="plain-text-content text-xs sm:text-sm text-stone-600 leading-relaxed ${!synopsisExpanded && showReadMore ? 'line-clamp-3' : ''}">${escapeHtml(plainTextFromHtml(descriptionText))}</div>
+            <div class="mt-1.5 flex items-center gap-3">
+              ${showReadMore ? `<button type="button" onclick="toggleSynopsis()" class="text-xs font-medium text-stone-700 hover:text-stone-900 underline cursor-pointer">${synopsisExpanded ? 'Show less' : 'Read full synopsis'}</button>` : ''}
+              ${isVerifiedUser ? `<button type="button" onclick="startEditBookSynopsis()" class="text-xs font-medium text-stone-500 hover:text-stone-900 cursor-pointer">✎ Edit synopsis</button>` : ''}
+            </div>
+          `}
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-stone-400 font-medium">Find:</span>
+            <a href="${bookshopUrl}" target="_blank" rel="noopener noreferrer" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Bookshop.org ↗</a>
+            <a href="${amazonUrl}" target="_blank" rel="noopener noreferrer" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-800 font-medium transition">Amazon ↗</a>
+            <a href="${libraryUrl}" target="_blank" rel="noopener" class="min-h-10 inline-flex items-center px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-600 font-medium transition">Library ↗</a>
+          </div>
+        </div>
       `;
 
       if (book.status === 'unrated') {

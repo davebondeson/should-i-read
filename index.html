@@ -1689,6 +1689,65 @@
       return data;
     }
 
+    function moderationNoteActions(note) {
+      const hidden = Boolean(note.moderation_hidden_at);
+      const noteType = note.note_type || (note.kind === 'Series note' ? 'series' : (note.category ? 'context' : 'series'));
+      const noteId = note.note_id || note.id;
+      const userId = note.contributor_user_id || note.user_id;
+      const visibilityAction = hidden
+        ? `<button onclick="setModeratedNoteVisibility('${escapeHtml(noteId)}','${noteType}',false)" class="rounded-lg border border-emerald-300 px-3 py-1.5 text-xs text-emerald-800">Restore note</button>`
+        : `<button onclick="setModeratedNoteVisibility('${escapeHtml(noteId)}','${noteType}',true)" class="rounded-lg border border-rose-300 px-3 py-1.5 text-xs text-rose-800">Hide note</button>`;
+      const banAction = userId && !hidden
+        ? `<button onclick="banAndHideUserNotes('${escapeHtml(userId)}')" class="rounded-lg bg-rose-800 px-3 py-1.5 text-xs font-medium text-white">Ban & hide all notes</button>`
+        : '';
+      return `<div class="mt-2 flex flex-wrap items-center gap-2">${visibilityAction}${banAction}</div>`;
+    }
+
+    function moderationNoteCard(note) {
+      const bookName = [note.book_title, note.book_author].filter(Boolean).join(' · ');
+      const typeLabel = note.note_type === 'series' || note.kind === 'Series note' ? 'Series note' : `Context note${note.category ? ` · ${note.category}` : ''}`;
+      const readerId = note.contributor || (note.user_id ? String(note.user_id).replace(/-/g, '').slice(-6) : 'deleted');
+      return `<article class="rounded-lg border ${note.moderation_hidden_at ? 'border-stone-300 bg-stone-50' : 'border-stone-200'} p-3"><div class="flex flex-wrap items-start justify-between gap-2"><div class="text-xs font-semibold text-stone-800">${escapeHtml(bookName || note.book_id || '')} · ${escapeHtml(typeLabel)}</div>${note.moderation_hidden_at ? '<span class="rounded-full border border-stone-400 px-2 py-0.5 text-[11px] text-stone-600">Hidden</span>' : ''}</div><div class="mt-1 text-[11px] text-stone-500">Reader · ${escapeHtml(readerId)} · ${note.created_at ? new Date(note.created_at).toLocaleString() : ''}${note.moderation_hidden_reason ? ` · ${escapeHtml(note.moderation_hidden_reason)}` : ''}</div><p class="plain-text-content mt-2 text-sm text-stone-700">${escapeHtml(plainTextFromHtml(note.note_text || note.content || ''))}</p>${moderationNoteActions(note)}</article>`;
+    }
+
+    async function toggleReportedBookReview(reportId, encodedBookId) {
+      const panel = document.getElementById(`report-review-${reportId}`);
+      if (!panel) return;
+      if (!panel.classList.contains('hidden')) { panel.classList.add('hidden'); return; }
+      panel.classList.remove('hidden');
+      if (panel.dataset.loaded === 'true') return;
+      panel.dataset.loaded = 'true';
+      const bookId = decodeURIComponent(encodedBookId);
+      panel.innerHTML = `<div class="space-y-4"><p class="text-xs text-stone-500">Review this book’s notes. Reader IDs show only the last six characters.</p><section><h3 class="mb-2 text-xs font-semibold text-stone-700">Context notes</h3><div id="review-context-${reportId}" class="space-y-2"><p class="text-xs text-stone-500">Loading…</p></div></section><section><h3 class="mb-2 text-xs font-semibold text-stone-700">Series notes</h3><div id="review-series-${reportId}" class="space-y-2"><p class="text-xs text-stone-500">Loading…</p></div></section></div>`;
+      await Promise.all(['context', 'series'].map(type => loadReportedBookNotes(reportId, bookId, type, 0)));
+    }
+
+    async function loadReportedBookNotes(reportId, bookId, noteType, offset) {
+      const list = document.getElementById(`review-${noteType}-${reportId}`);
+      if (!list) return;
+      try {
+        const data = await moderationRequest({ action: 'review-book', bookId, noteType, offset });
+        const notes = data.notes || [];
+        if (offset === 0) list.innerHTML = '';
+        if (notes.length) list.insertAdjacentHTML('beforeend', notes.map(moderationNoteCard).join(''));
+        if (offset === 0 && !notes.length) list.innerHTML = '<p class="text-xs text-stone-500">No notes for this book.</p>';
+        const nextOffset = offset + notes.length;
+        let more = document.getElementById(`review-more-${noteType}-${reportId}`);
+        if (nextOffset < (data.total || 0)) {
+          if (!more) {
+            more = document.createElement('button');
+            more.id = `review-more-${noteType}-${reportId}`;
+            more.className = 'mt-2 rounded-lg border border-stone-300 px-3 py-1.5 text-xs text-stone-700';
+            list.appendChild(more);
+          }
+          more.textContent = `Load older ${noteType === 'context' ? 'context' : 'series'} notes`;
+          more.onclick = () => { more.remove(); loadReportedBookNotes(reportId, bookId, noteType, nextOffset); };
+        } else if (more) more.remove();
+      } catch (error) {
+        list.innerHTML = `<p class="text-xs text-rose-700">${escapeHtml(error.message)} <button onclick="loadReportedBookNotes('${reportId}',decodeURIComponent('${encodeURIComponent(bookId)}'),'${noteType}',${offset})" class="underline">Retry</button></p>`;
+      }
+    }
+
     async function renderModerationPage() {
       const area = document.getElementById('moderationViewArea');
       if (!area || !currentUserIsModerator) return;
@@ -1701,22 +1760,23 @@
         const metric = (label, value) => `<div class="rounded-xl border border-stone-200 bg-white p-4"><div class="text-xs text-stone-500">${label}</div><div class="mt-1 text-2xl font-bold tabular-nums text-stone-900">${Number(value) || 0}</div></div>`;
         const reportCards = (data.reports || []).map(report => {
           const reporterSuffix = report.reporter_id ? String(report.reporter_id).replace(/-/g, '').slice(-6) : 'Account removed';
-          return `<article class="rounded-xl border border-stone-200 bg-white p-4 space-y-3"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><div class="text-sm font-semibold text-stone-900">${escapeHtml(report.book_title || report.book_id)} <span class="font-normal text-stone-500">by ${escapeHtml(report.book_author || 'Unknown')}</span></div><div class="mt-1 text-xs text-stone-600">${escapeHtml(moderationReasonLabels[report.reason] || report.reason)} · ${new Date(report.created_at).toLocaleString()}</div>${report.details ? `<p class="mt-2 text-sm text-stone-700 whitespace-pre-wrap">${escapeHtml(report.details)}</p>` : ''}<div class="mt-1 text-[11px] text-stone-400">Book ID: ${escapeHtml(report.book_id)} · Reader · ${escapeHtml(reporterSuffix)}</div></div><span class="rounded-full border border-amber-300 px-2.5 py-1 text-xs text-amber-800">${escapeHtml(report.status)}</span></div><textarea id="report-note-${escapeHtml(report.id)}" maxlength="2000" rows="2" class="w-full rounded-lg border border-stone-200 px-3 py-2 text-xs" placeholder="Moderator note">${escapeHtml(report.moderator_note || '')}</textarea><div class="flex flex-wrap gap-2"><button onclick="setReportStatus('${escapeHtml(report.id)}','reviewing')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Reviewing</button><button onclick="setReportStatus('${escapeHtml(report.id)}','resolved')" class="rounded-lg bg-stone-900 px-3 py-1.5 text-xs text-white">Resolve</button><button onclick="setReportStatus('${escapeHtml(report.id)}','dismissed')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Dismiss</button>${report.reporter_id ? `<button onclick="restrictReportedUser('${escapeHtml(report.reporter_id)}')" class="rounded-lg border border-rose-300 px-3 py-1.5 text-xs text-rose-800">Restrict reporter</button>` : ''}</div></article>`;
+          return `<article class="rounded-xl border border-stone-200 bg-white p-4 space-y-3"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><div class="text-sm font-semibold text-stone-900">${escapeHtml(report.book_title || report.book_id)} <span class="font-normal text-stone-500">by ${escapeHtml(report.book_author || 'Unknown')}</span></div><div class="mt-1 text-xs text-stone-600">${escapeHtml(moderationReasonLabels[report.reason] || report.reason)} · ${new Date(report.created_at).toLocaleString()}</div>${report.details ? `<p class="mt-2 text-sm text-stone-700 whitespace-pre-wrap">${escapeHtml(report.details)}</p>` : ''}<div class="mt-1 text-[11px] text-stone-400">Book ID: ${escapeHtml(report.book_id)} · Reported by reader · ${escapeHtml(reporterSuffix)}</div></div><span class="rounded-full border border-amber-300 px-2.5 py-1 text-xs text-amber-800">${escapeHtml(report.status)}</span></div><textarea id="report-note-${escapeHtml(report.id)}" maxlength="2000" rows="2" class="w-full rounded-lg border border-stone-200 px-3 py-2 text-xs" placeholder="Moderator note">${escapeHtml(report.moderator_note || '')}</textarea><div class="flex flex-wrap gap-2"><button onclick="toggleReportedBookReview('${escapeHtml(report.id)}','${encodeURIComponent(report.book_id)}')" class="rounded-lg border border-indigo-300 px-3 py-1.5 text-xs text-indigo-800">Review book notes</button><button onclick="setReportStatus('${escapeHtml(report.id)}','reviewing')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Reviewing</button><button onclick="setReportStatus('${escapeHtml(report.id)}','resolved')" class="rounded-lg bg-stone-900 px-3 py-1.5 text-xs text-white">Resolve</button><button onclick="setReportStatus('${escapeHtml(report.id)}','dismissed')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Dismiss</button></div><div id="report-review-${escapeHtml(report.id)}" class="hidden rounded-lg border border-indigo-100 bg-indigo-50/30 p-3"></div></article>`;
         }).join('') || '<p class="rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500">No open book reports.</p>';
         const restrictionRows = (data.restrictions || []).map(item => `<div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 py-2.5"><div class="min-w-0"><div class="break-all text-xs font-medium text-stone-800">${escapeHtml(item.user_id)}</div><div class="text-xs text-stone-500">${escapeHtml(item.reason)} · until ${item.expires_at ? new Date(item.expires_at).toLocaleDateString() : 'indefinitely'}</div></div><button onclick="liftUserRestriction('${escapeHtml(item.user_id)}')" class="rounded-lg border border-stone-300 px-3 py-1.5 text-xs">Lift restriction</button></div>`).join('') || '<p class="py-3 text-xs text-stone-500">No active restrictions.</p>';
         const activityRows = (data.activity || []).map(item => {
           const target = item.target_user_id ? String(item.target_user_id).replace(/-/g, '').slice(-6) : (item.report_id || '—');
-          return `<div class="flex flex-wrap justify-between gap-2 border-b border-stone-100 py-2.5 text-xs"><span class="text-stone-700">${escapeHtml(({ report_status: 'Updated a report', restrict_user: 'Restricted an account', unrestrict_user: 'Lifted an account restriction', remove_context_note: 'Removed a context note' })[item.action] || item.action)} · ${escapeHtml(target)}</span><span class="text-stone-500">${new Date(item.created_at).toLocaleString()}</span></div>`;
+          return `<div class="flex flex-wrap justify-between gap-2 border-b border-stone-100 py-2.5 text-xs"><span class="text-stone-700">${escapeHtml(({ report_status: 'Updated a report', restrict_user: 'Restricted an account', unrestrict_user: 'Lifted an account restriction', remove_context_note: 'Removed a context note', hide_note: 'Hid a note', restore_note: 'Restored a note', hide_user_notes: 'Hid a reader’s notes', restore_user_notes: 'Restored a reader’s notes', ban_and_hide_user_notes: 'Banned a reader and hid their notes' })[item.action] || item.action)} · ${escapeHtml(target)}</span><span class="text-stone-500">${new Date(item.created_at).toLocaleString()}</span></div>`;
         }).join('') || '<p class="py-3 text-xs text-stone-500">No moderation actions yet.</p>';
         const feedRows = (data.reader_feed || []).map(item => {
           const bookName = [item.book_title, item.book_author].filter(Boolean).join(' · ');
-          return `<article class="border-t border-stone-100 py-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="text-xs font-semibold text-stone-800">${escapeHtml(item.kind)} · ${escapeHtml(bookName)}</div><div class="text-[11px] text-stone-500">Reader · ${escapeHtml(item.contributor)} · ${new Date(item.created_at).toLocaleString()}</div></div>${item.category && item.kind === 'Context note' ? `<div class="mt-1 text-[11px] text-stone-500">${escapeHtml(item.category)}</div>` : ''}<p class="plain-text-content mt-1 text-sm text-stone-700">${escapeHtml(plainTextFromHtml(item.content || ''))}</p></article>`;
+          return `<article class="border-t border-stone-100 py-3"><div class="flex flex-wrap items-center justify-between gap-2"><div class="text-xs font-semibold text-stone-800">${escapeHtml(item.kind)} · ${escapeHtml(bookName)}</div><div class="text-[11px] text-stone-500">Reader · ${escapeHtml(item.contributor)} · ${new Date(item.created_at).toLocaleString()}</div></div>${item.category && item.kind === 'Context note' ? `<div class="mt-1 text-[11px] text-stone-500">${escapeHtml(item.category)}</div>` : ''}<p class="plain-text-content mt-1 text-sm text-stone-700">${escapeHtml(plainTextFromHtml(item.content || ''))}</p>${['Context note', 'Series note'].includes(item.kind) ? moderationNoteActions(item) : item.contributor_user_id ? `<div class="mt-2"><button onclick="banAndHideUserNotes('${escapeHtml(item.contributor_user_id)}')" class="rounded-lg border border-rose-300 px-3 py-1.5 text-xs text-rose-800">Ban & hide all notes</button></div>` : ''}</article>`;
         }).join('') || '<p class="py-3 text-xs text-stone-500">No recent contributions yet.</p>';
         const flaggedNoteRows = (data.flagged_notes || []).map(note => {
           const bookName = [note.book_title, note.book_author].filter(Boolean).join(' · ');
-          return `<article class="rounded-lg border border-amber-300 p-3"><div class="flex flex-wrap items-start justify-between gap-2"><div class="text-xs font-semibold text-stone-800">${escapeHtml(bookName)} · ${escapeHtml(note.category)}</div><span class="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] text-amber-800">${Number(note.flagged_terms_count) || 0} keyword matches</span></div><div class="mt-1 text-[11px] text-stone-500">Reader · ${escapeHtml(note.contributor)} · ${new Date(note.created_at).toLocaleString()}</div><p class="plain-text-content mt-2 text-sm text-stone-700">${escapeHtml(plainTextFromHtml(note.note_text || ''))}</p><button onclick="removeModeratedNote('${escapeHtml(note.id)}')" class="mt-2 rounded-lg border border-rose-300 px-3 py-1.5 text-xs text-rose-800">Remove note</button></article>`;
+          return `<article class="rounded-lg border border-amber-300 p-3"><div class="flex flex-wrap items-start justify-between gap-2"><div class="text-xs font-semibold text-stone-800">${escapeHtml(bookName)} · ${escapeHtml(note.category)}</div><span class="rounded-full border border-amber-300 px-2 py-0.5 text-[11px] text-amber-800">${Number(note.flagged_terms_count) || 0} keyword matches</span></div>${moderationNoteCard({ ...note, note_type: 'context', note_id: note.id })}</article>`;
         }).join('') || '<p class="rounded-lg border border-dashed border-stone-300 p-4 text-xs text-stone-500">No keyword flags in recent notes.</p>';
-        area.innerHTML = `<div class="space-y-6"><div class="flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs uppercase tracking-wide text-stone-500">Private tools</p><h1 class="text-2xl font-bold text-stone-900">Moderation</h1></div><button onclick="renderModerationPage()" class="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs">Refresh</button></div><div class="grid grid-cols-2 gap-3 sm:grid-cols-4">${metric('Open reports',m.openReports)}${metric('Books indexed',m.books)}${metric('Ratings · 7 days',m.votes7d)}${metric('Context notes · 7 days',m.notes7d)}${metric('Ratings · 30 days',m.votes30d)}${metric('Context notes · 30 days',m.notes30d)}${metric('Active restrictions',m.activeRestrictions)}</div><section class="space-y-3"><h2 class="text-base font-bold text-stone-900">Book reports</h2><div class="space-y-3">${reportCards}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Top 10 potentially problematic notes</h2><p class="mb-3 mt-1 text-xs text-stone-500">Keyword flags from recent notes need a human check. Ordinary profanity is not flagged.</p><div class="space-y-2">${flaggedNoteRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Reader Feed</h2><p class="mb-2 mt-1 text-xs text-stone-500">Recent ratings, notes, and suggestions.</p><div>${feedRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Recent moderator activity</h2><div class="mt-2">${activityRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Restricted accounts</h2><div class="mt-2">${restrictionRows}</div></section></div>`;
+        const hiddenNoteRows = (data.hidden_notes || []).map(moderationNoteCard).join('') || '<p class="py-3 text-xs text-stone-500">No hidden notes.</p>';
+        area.innerHTML = `<div class="space-y-6"><div class="flex flex-wrap items-end justify-between gap-3"><div><p class="text-xs uppercase tracking-wide text-stone-500">Private tools</p><h1 class="text-2xl font-bold text-stone-900">Moderation</h1></div><button onclick="renderModerationPage()" class="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs">Refresh</button></div><div class="grid grid-cols-2 gap-3 sm:grid-cols-4">${metric('Open reports',m.openReports)}${metric('Books indexed',m.books)}${metric('Ratings · 7 days',m.votes7d)}${metric('Context notes · 7 days',m.notes7d)}${metric('Ratings · 30 days',m.votes30d)}${metric('Context notes · 30 days',m.notes30d)}${metric('Active restrictions',m.activeRestrictions)}</div><section class="space-y-3"><h2 class="text-base font-bold text-stone-900">Book reports</h2><div class="space-y-3">${reportCards}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Top 10 potentially problematic notes</h2><p class="mb-3 mt-1 text-xs text-stone-500">Keyword flags from recent notes need a human check. Ordinary profanity is not flagged.</p><div class="space-y-2">${flaggedNoteRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Reader Feed</h2><p class="mb-2 mt-1 text-xs text-stone-500">Recent ratings, notes, and suggestions.</p><div>${feedRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Hidden notes</h2><p class="mb-2 mt-1 text-xs text-stone-500">Hidden notes stay saved and can be restored after review.</p><div class="space-y-2">${hiddenNoteRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Recent moderator activity</h2><div class="mt-2">${activityRows}</div></section><section class="rounded-xl border border-stone-200 bg-white p-4"><h2 class="text-base font-bold text-stone-900">Restricted accounts</h2><div class="mt-2">${restrictionRows}</div></section></div>`;
       } catch (error) {
         area.innerHTML = `<div class="rounded-xl border border-rose-200 bg-white p-5 text-sm text-rose-800">${escapeHtml(error.message)} <button onclick="renderModerationPage()" class="ml-2 underline">Try again</button></div>`;
       }
@@ -1727,28 +1787,33 @@
       catch (error) { showToast(error.message); }
     }
 
-    async function restrictReportedUser(userId) {
-      const reason = prompt('Why should this account be restricted?');
-      if (!reason) return;
-      const daysAnswer = prompt('How many days? Enter 0 for no end.', '30');
-      if (daysAnswer === null) return;
-      const days = Number(daysAnswer);
-      if (!Number.isFinite(days) || days < 0) { showToast('Enter a valid number of days.'); return; }
-      try { await moderationRequest({ action: 'restrict-user', userId, reason, days }); showToast('Account restricted.'); await renderModerationPage(); }
-      catch (error) { showToast(error.message); }
-    }
-
     async function liftUserRestriction(userId) {
       if (!confirm('Lift this account restriction?')) return;
       try { await moderationRequest({ action: 'unrestrict-user', userId }); showToast('Restriction lifted.'); await renderModerationPage(); }
       catch (error) { showToast(error.message); }
     }
 
-    async function removeModeratedNote(noteId) {
-      if (!confirm('Remove this context note? This cannot be undone.')) return;
+    async function setModeratedNoteVisibility(noteId, noteType, hidden) {
+      let reason = '';
+      if (hidden) {
+        reason = prompt('Why should this note be hidden?') || '';
+        if (reason.trim().length < 3) { showToast('Add a short reason to hide this note.'); return; }
+      } else if (!confirm('Restore this note so readers can see it again?')) return;
       try {
-        await moderationRequest({ action: 'remove-context-note', noteId });
-        showToast('Context note removed.');
+        await moderationRequest({ action: 'set-note-visibility', noteId, noteType, hidden, reason });
+        showToast(hidden ? 'Note hidden. It can be restored later.' : 'Note restored.');
+        await renderModerationPage();
+      } catch (error) { showToast(error.message); }
+    }
+
+    async function banAndHideUserNotes(userId) {
+      const suffix = String(userId).replace(/-/g, '').slice(-6);
+      if (!confirm(`Ban reader ${suffix} and hide all of their context and series notes? Their notes will be kept and can be restored.`)) return;
+      const reason = prompt('Why should this reader be banned?') || '';
+      if (reason.trim().length < 3) { showToast('Add a short reason for the ban.'); return; }
+      try {
+        const result = await moderationRequest({ action: 'ban-user-and-hide-notes', userId, reason });
+        showToast(`Reader banned; hid ${Number(result.context_notes) + Number(result.series_notes)} notes.`);
         await renderModerationPage();
       } catch (error) { showToast(error.message); }
     }

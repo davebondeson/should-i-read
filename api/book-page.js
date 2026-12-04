@@ -158,7 +158,7 @@ async function renderBookPage(book, shell) {
   const path = bookPath(book);
   const url = `${SITE_ORIGIN}${path}`;
   const rawCoverUrl = /^https:\/\//i.test(book.cover_url || '') ? book.cover_url : '';
-  const resizedCoverUrl = rawCoverUrl.replace(/-L\.jpg(?=([?#]|$)/i, '-M.jpg');
+  const resizedCoverUrl = rawCoverUrl.replace(/-L\.jpg(?=([?#]|$))/i, '-M.jpg');
   const coverUrl = resizedCoverUrl;
   let coverFallbackUrl = '';
   try {

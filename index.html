@@ -3,25 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title id="pageTitle">Should I Read? — Reader-Verified Book Content Guide</title>
-  <meta name="description" content="Know what’s inside a book before you read. Spoiler-free reader ratings and context notes for violence, sex, profanity, substances, and intense themes." />
-  <meta name="keywords" content="book content guide, trigger warnings books, reader ratings, should i read, book content rating, spoiler free book warnings" />
+  <title id="pageTitle">Should I Read? | Book Content Ratings &amp; Reader Notes</title>
+  <meta name="description" content="Check spoiler-free reader ratings and notes on book content. Compare general and under-12 views before choosing what to read." />
   <link rel="canonical" href="https://should-i-read.com/" />
   <meta name="robots" content="index, follow" />
   <meta name="author" content="Should I Read? Index" />
 
   <!-- Open Graph / Social Sharing Meta Tags -->
   <meta property="og:site_name" content="Should I Read?" />
-  <meta property="og:title" id="ogTitle" content="Should I Read? — Reader-Verified Book Content Guide" />
-  <meta property="og:description" id="ogDescription" content="Spoiler-free reader ratings and context notes for violence, sex, profanity, substances, and intense themes." />
+  <meta property="og:title" id="ogTitle" content="Should I Read? | Book Content Ratings &amp; Reader Notes" />
+  <meta property="og:description" id="ogDescription" content="Check spoiler-free reader ratings and notes on book content. Compare general and under-12 views before choosing what to read." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://should-i-read.com/" />
   <meta property="og:image" content="https://should-i-read.com/og-cover.jpg" />
+  <meta property="og:image:alt" content="Should I Read? — spoiler-free book content ratings" />
 
   <!-- Twitter Card Meta Tags -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" id="twitterTitle" content="Should I Read? — Book Content Guide" />
-  <meta name="twitter:description" id="twitterDescription" content="Spoiler-free reader ratings and context notes for books." />
+  <meta name="twitter:title" id="twitterTitle" content="Should I Read? | Book Content Ratings &amp; Reader Notes" />
+  <meta name="twitter:description" id="twitterDescription" content="Check spoiler-free reader ratings and notes on book content. Compare general and under-12 views before choosing what to read." />
+  <meta name="twitter:image" content="https://should-i-read.com/og-cover.jpg" />
 
   <!-- JSON-LD Structured Data (Schema.org for SEO) -->
   <script type="application/ld+json" id="jsonLdSchema">
@@ -30,7 +31,8 @@
     "@type": "WebSite",
     "name": "Should I Read?",
     "url": "https://should-i-read.com/",
-    "description": "Spoiler-free, reader-verified book content ratings and context notes.",
+    "description": "Reader-built book content ratings and spoiler-free context notes to help readers choose what to read.",
+    "inLanguage": "en-US",
     "potentialAction": {
       "@type": "SearchAction",
       "target": "https://should-i-read.com/?q={search_term_string}",
@@ -175,12 +177,12 @@
           <button id="pill-browse" type="button" onclick="openBrowsePage()" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
             Browse
           </button>
-          <button id="pill-about" type="button" onclick="openStaticPage('about')" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
+          <a id="pill-about" href="/about" onclick="event.preventDefault(); openStaticPage('about')" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
             About
-          </button>
-          <button id="pill-guidelines" type="button" onclick="openStaticPage('guidelines')" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
+          </a>
+          <a id="pill-guidelines" href="/guidelines" onclick="event.preventDefault(); openStaticPage('guidelines')" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer">
             Rating Scale
-          </button>
+          </a>
           <button id="pill-contributions" type="button" onclick="openContributionsPage()" class="header-nav-pill text-xs font-medium px-3 py-1.5 rounded-md border transition cursor-pointer inline-flex items-center gap-1.5">
             <span>My Content</span>
             <span id="contributionsCountBadge" class="hidden text-[10px] font-semibold px-1.5 py-0.2 rounded-full bg-stone-200 text-stone-800">0</span>
@@ -231,7 +233,13 @@
   <!-- Main Content Container -->
   <main class="max-w-4xl w-full mx-auto px-4 py-4 sm:py-7 flex-1 space-y-6">
     <!-- Homepage View Container -->
-    <section id="homeViewArea" class="space-y-6"></section>
+    <section id="homeViewArea" class="space-y-6">
+      <div class="bg-white border border-stone-200 rounded-2xl p-6 sm:p-10 shadow-sm text-center space-y-3">
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">Know what’s inside a book before you read.</h1>
+        <p class="max-w-2xl mx-auto text-sm text-stone-600 leading-relaxed">Reader-built content ratings and spoiler-free context notes help you feel comfortable choosing a book before reading. Compare general and under-12 reader views.</p>
+        <p class="text-sm"><a href="/browse" class="font-semibold text-stone-800 underline underline-offset-2">Browse reader-rated books</a> <span class="text-stone-400">·</span> <a href="/about" class="font-medium text-stone-700 underline underline-offset-2">Learn more</a></p>
+      </div>
+    </section>
 
     <!-- Browse Books Index Container -->
     <section id="browseViewArea" class="hidden space-y-5"></section>
@@ -270,9 +278,9 @@
         <span>Reader-Verified Content Index</span>
       </div>
       <nav class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-        <button type="button" onclick="openStaticPage('about')" class="hover:text-stone-900 transition cursor-pointer">About</button>
-        <button type="button" onclick="openStaticPage('guidelines')" class="hover:text-stone-900 transition cursor-pointer">Rating Scale</button>
-        <button type="button" onclick="openStaticPage('privacy')" class="hover:text-stone-900 transition cursor-pointer">Privacy</button>
+        <a href="/about" onclick="event.preventDefault(); openStaticPage('about')" class="hover:text-stone-900 transition">About</a>
+        <a href="/guidelines" onclick="event.preventDefault(); openStaticPage('guidelines')" class="hover:text-stone-900 transition">Rating Scale</a>
+        <a href="/privacy" onclick="event.preventDefault(); openStaticPage('privacy')" class="hover:text-stone-900 transition">Privacy</a>
         <a href="mailto:feedback@should-i-read.com?subject=Feedback%20for%20Should%20I%20Read%3F" class="hover:text-stone-900 transition">Feedback</a>
         <div class="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-950">
           <span class="hidden sm:inline">Tips help keep this free and ad-free.</span>
@@ -1628,6 +1636,12 @@
       if (!skipPushState && window.location.pathname !== '/contributions') {
         window.history.pushState({ view: 'contributions' }, '', '/contributions');
       }
+      updatePageSeo({
+        title: 'My Content | Should I Read?',
+        description: 'A private view of your book ratings and reader contributions.',
+        path: '/contributions',
+        robots: 'noindex, nofollow'
+      });
       document.getElementById('homeViewArea').classList.add('hidden');
       document.getElementById('browseViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
@@ -1648,6 +1662,12 @@
       }
       currentView = 'moderation';
       if (!skipPushState && window.location.pathname !== '/moderation') window.history.pushState({ view: 'moderation' }, '', '/moderation');
+      updatePageSeo({
+        title: 'Moderation | Should I Read?',
+        description: 'Private moderation tools for Should I Read?.',
+        path: '/moderation',
+        robots: 'noindex, nofollow'
+      });
       ['homeViewArea', 'browseViewArea', 'bookViewArea', 'staticViewArea', 'contributionsViewArea'].forEach(id => document.getElementById(id).classList.add('hidden'));
       document.getElementById('moderationViewArea').classList.remove('hidden');
       document.getElementById('headerSearchRow').classList.remove('hidden');
@@ -1736,8 +1756,9 @@
     function openStaticPage(pageId, skipPushState = false) {
       currentView = 'static';
       currentStaticPage = pageId;
-      if (!skipPushState && window.location.pathname !== `/${pageId}`) {
-        window.history.pushState({ view: 'static', pageId }, '', `/${pageId}`);
+      const staticPath = pageId === 'moderation' ? '/verification-and-safety' : `/${pageId}`;
+      if (!skipPushState && window.location.pathname !== staticPath) {
+        window.history.pushState({ view: 'static', pageId }, '', staticPath);
       }
       document.getElementById('homeViewArea').classList.add('hidden');
       document.getElementById('browseViewArea').classList.add('hidden');
@@ -1746,6 +1767,7 @@
       document.getElementById('moderationViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.remove('hidden');
       document.getElementById('headerSearchRow').classList.remove('hidden');
+      updateStaticSeoMetadata(pageId);
       updateNavPills();
       renderStaticPage(pageId);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1764,9 +1786,24 @@
       if (!skipPushState && window.location.pathname !== '/') {
         window.history.pushState({ view: 'home' }, '', '/');
       }
-      const canonical = document.querySelector('link[rel="canonical"]');
-      if (canonical) canonical.setAttribute('href', 'https://should-i-read.com/');
-      document.querySelector('meta[property="og:url"]')?.setAttribute('content', 'https://should-i-read.com/');
+      updatePageSeo({
+        title: 'Should I Read? | Book Content Ratings & Reader Notes',
+        description: 'Check spoiler-free reader ratings and notes on book content. Compare general and under-12 views before choosing what to read.',
+        path: '/',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: 'Should I Read?',
+          url: 'https://should-i-read.com/',
+          description: 'Reader-built book content ratings and spoiler-free context notes to help readers choose what to read.',
+          inLanguage: 'en-US',
+          potentialAction: {
+            '@type': 'SearchAction',
+            target: 'https://should-i-read.com/?q={search_term_string}',
+            'query-input': 'required name=search_term_string'
+          }
+        }
+      });
 
       document.getElementById('homeViewArea').classList.remove('hidden');
       document.getElementById('browseViewArea').classList.add('hidden');
@@ -1825,48 +1862,95 @@
       }
     }
 
-    // Dynamic SEO & OpenGraph Updater
+    function updatePageSeo({ title, description, path, robots = 'index, follow', image = null, schema = null }) {
+      document.title = title;
+      const canonicalUrl = `https://should-i-read.com${path}`;
+      const setMeta = (selector, value) => document.querySelector(selector)?.setAttribute('content', value);
+      setMeta('meta[name="description"]', description);
+      setMeta('meta[name="robots"]', robots);
+      document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonicalUrl);
+      setMeta('meta[property="og:title"]', title);
+      setMeta('meta[property="og:description"]', description);
+      setMeta('meta[property="og:url"]', canonicalUrl);
+      setMeta('meta[property="og:type"]', 'website');
+      setMeta('meta[property="og:image"]', image || 'https://should-i-read.com/og-cover.jpg');
+      setMeta('meta[property="og:image:alt"]', title);
+      setMeta('meta[name="twitter:title"]', title);
+      setMeta('meta[name="twitter:description"]', description);
+      setMeta('meta[name="twitter:image"]', image || 'https://should-i-read.com/og-cover.jpg');
+      const schemaScript = document.getElementById('jsonLdSchema');
+      if (schemaScript && schema) schemaScript.textContent = JSON.stringify(schema);
+    }
+
+    function updateStaticSeoMetadata(pageId) {
+      const pages = {
+        about: {
+          title: 'About Should I Read? | Book Content Ratings',
+          description: 'Learn how Should I Read? helps readers and families check spoiler-free book content ratings before choosing what to read.',
+          path: '/about'
+        },
+        guidelines: {
+          title: 'Book Content Rating Scale | Should I Read?',
+          description: 'See how readers rate violence, sex and nudity, profanity, substances, and intense scenes for general readers and readers under 12.',
+          path: '/guidelines'
+        },
+        moderation: {
+          title: 'Verification & Safety | Should I Read?',
+          description: 'How Should I Read? handles reader ratings, spoiler-free notes, verification, and community safety.',
+          path: '/verification-and-safety'
+        },
+        privacy: {
+          title: 'Privacy & Terms | Should I Read?',
+          description: 'Read the privacy practices and terms for Should I Read?, a reader-built book content guide.',
+          path: '/privacy'
+        }
+      };
+      const page = pages[pageId];
+      if (!page) return;
+      updatePageSeo({
+        ...page,
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'WebPage',
+          name: page.title,
+          url: `https://should-i-read.com${page.path}`,
+          description: page.description,
+          isPartOf: { '@type': 'WebSite', name: 'Should I Read?', url: 'https://should-i-read.com/' },
+          inLanguage: 'en-US'
+        }
+      });
+    }
+
     function updateSeoMetadata(book) {
       if (!book) return;
       const titleText = `${book.title} by ${book.author} — Content Guide | Should I Read?`;
-      const descText = book.description
-        ? book.description.replace(/<[^>]*>?/gm, '').slice(0, 155) + '...'
-        : `Spoiler-free content guide for ${book.title} by ${book.author}. Check violence, romance, profanity, and themes before reading.`;
+      const descText = `Reader ratings and spoiler-free context notes for violence, sex, profanity, substances, and intense scenes in ${book.title} by ${book.author}. Compare general and under-12 reader views.`;
       const fullBookUrl = `https://should-i-read.com${getBookSlugPath(book)}`;
-
-      document.title = titleText;
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) metaDesc.setAttribute('content', descText);
-
-      const canonical = document.querySelector('link[rel="canonical"]');
-      if (canonical) canonical.setAttribute('href', fullBookUrl);
-      document.querySelector('meta[property="og:url"]')?.setAttribute('content', fullBookUrl);
-
-      // OpenGraph
-      document.getElementById('ogTitle').setAttribute('content', titleText);
-      document.getElementById('ogDescription').setAttribute('content', descText);
-      document.getElementById('twitterTitle').setAttribute('content', titleText);
-      document.getElementById('twitterDescription').setAttribute('content', descText);
-
-      // JSON-LD Book Schema update
-      const schemaScript = document.getElementById('jsonLdSchema');
-      if (schemaScript) {
-        const bookSchema = {
-          "@context": "https://schema.org",
-          "@type": "Book",
-          "name": book.title,
-          "url": fullBookUrl,
-          "author": {
-            "@type": "Person",
-            "name": book.author
-          },
-          "isbn": isValidIsbn(book.isbn) ? book.isbn : undefined,
-          "description": book.description || undefined,
-          "image": book.coverUrl !== 'N/A' ? book.coverUrl : undefined,
-          "genre": book.genre
-        };
-        schemaScript.textContent = JSON.stringify(bookSchema);
-      }
+      const bookEntity = {
+        '@type': 'Book',
+        name: book.title,
+        author: { '@type': 'Person', name: book.author },
+        isbn: isValidIsbn(book.isbn) ? book.isbn : undefined,
+        image: book.coverUrl && book.coverUrl !== 'N/A' ? book.coverUrl : undefined,
+        genre: book.genre || undefined
+      };
+      updatePageSeo({
+        title: titleText,
+        description: descText,
+        path: getBookSlugPath(book),
+        robots: book.status === 'verified' ? 'index, follow' : 'noindex, follow',
+        image: book.coverUrl && book.coverUrl !== 'N/A' ? book.coverUrl : null,
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'WebPage',
+          name: titleText,
+          url: fullBookUrl,
+          description: descText,
+          mainEntity: bookEntity,
+          isPartOf: { '@type': 'WebSite', name: 'Should I Read?', url: 'https://should-i-read.com/' },
+          inLanguage: 'en-US'
+        }
+      });
     }
 
 
@@ -1890,6 +1974,20 @@
       if (!skipPushState && window.location.pathname !== '/browse') {
         window.history.pushState({ view: 'browse' }, '', '/browse');
       }
+      updatePageSeo({
+        title: 'Browse Reader-Rated Books | Should I Read?',
+        description: 'Browse reader-built, spoiler-free content ratings for books. Filter by genre, reader age, and content severity.',
+        path: '/browse',
+        schema: {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Browse Reader-Rated Books',
+          url: 'https://should-i-read.com/browse',
+          description: 'Browse reader-built, spoiler-free content ratings for books.',
+          isPartOf: { '@type': 'WebSite', name: 'Should I Read?', url: 'https://should-i-read.com/' },
+          inLanguage: 'en-US'
+        }
+      });
       document.getElementById('homeViewArea').classList.add('hidden');
       document.getElementById('bookViewArea').classList.add('hidden');
       document.getElementById('staticViewArea').classList.add('hidden');
@@ -2116,7 +2214,7 @@
                       onerror="this.src='https://placehold.co/64x96/e7e5e4/57534e?text=Book'"
                     />
                     <div class="min-w-0 space-y-0.5">
-                      <div class="text-xs font-bold text-stone-900 group-hover:underline truncate">${escapeHtml(book.title)}</div>
+                      <div class="text-xs font-bold text-stone-900 group-hover:underline truncate"><a href="${getBookSlugPath(book)}" onclick="event.preventDefault(); event.stopPropagation(); selectBook('${escapeHtml(book.id)}')">${escapeHtml(book.title)}</a></div>
                       <div class="text-[11px] text-stone-400">${ratingCountText}</div>
                     </div>
                   </div>
@@ -2144,7 +2242,7 @@
                     />
                     <div class="flex-1 min-w-0 space-y-2">
                       <div>
-                        <div class="text-sm font-bold text-stone-900 leading-snug">${escapeHtml(book.title)}</div>
+                        <div class="text-sm font-bold text-stone-900 leading-snug"><a href="${getBookSlugPath(book)}" onclick="event.preventDefault(); event.stopPropagation(); selectBook('${escapeHtml(book.id)}')">${escapeHtml(book.title)}</a></div>
                         <div class="text-xs text-stone-500 mt-0.5">${escapeHtml(book.author)} · ${escapeHtml(book.year || 'N/A')} · ${escapeHtml(book.genre)} · ${ratingCountText}</div>
                       </div>
                       <div class="flex flex-wrap gap-1.5">${catPillsMobile}</div>
@@ -2349,7 +2447,7 @@
     }
 
     function renderHome() {
-      document.title = "Should I Read? — Reader-Verified Book Content Guide";
+      document.title = "Should I Read? | Book Content Ratings & Reader Notes";
       const homeArea = document.getElementById('homeViewArea');
       const verifiedBooks = Object.values(BOOKS).filter(b => b.status === 'verified').reverse();
       const totalVotesLogged = Object.values(BOOKS).reduce((sum, b) => sum + (b.contributorCount || 0), 0);
@@ -2466,7 +2564,7 @@
                     <div class="flex-1 min-w-0 flex flex-col justify-between space-y-2.5">
                       <div class="flex min-w-0 items-start justify-between gap-2">
                         <div class="min-w-0">
-                          <h3 class="text-base font-bold text-stone-900 group-hover:underline truncate">${escapeHtml(book.title)}</h3>
+                        <h3 class="text-base font-bold text-stone-900 group-hover:underline truncate"><a href="${getBookSlugPath(book)}" onclick="event.preventDefault(); event.stopPropagation(); selectBook('${escapeHtml(book.id)}')">${escapeHtml(book.title)}</a></h3>
                           <p class="text-xs text-stone-500">${escapeHtml(book.author)} · ${escapeHtml(book.year)}</p>
                         </div>
                         ${getRatingCountBadge(book)}
@@ -2493,14 +2591,13 @@
     }
 
     function renderStaticPage(pageId) {
-      document.title = `Should I Read? — ${pageId.charAt(0).toUpperCase() + pageId.slice(1)}`;
       const staticArea = document.getElementById('staticViewArea');
       const navTabs = `
         <div class="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-3">
-          <button type="button" onclick="openStaticPage('about')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'about' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">About</button>
-          <button type="button" onclick="openStaticPage('guidelines')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'guidelines' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Rating Scale</button>
-          <button type="button" onclick="openStaticPage('moderation')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'moderation' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Verification &amp; Safety</button>
-          <button type="button" onclick="openStaticPage('privacy')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition cursor-pointer ${pageId === 'privacy' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Privacy &amp; Terms</button>
+          <a href="/about" onclick="event.preventDefault(); openStaticPage('about')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition ${pageId === 'about' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">About</a>
+          <a href="/guidelines" onclick="event.preventDefault(); openStaticPage('guidelines')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition ${pageId === 'guidelines' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Rating Scale</a>
+          <a href="/verification-and-safety" onclick="event.preventDefault(); openStaticPage('moderation')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition ${pageId === 'moderation' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Verification &amp; Safety</a>
+          <a href="/privacy" onclick="event.preventDefault(); openStaticPage('privacy')" class="text-xs font-medium px-3 py-1.5 rounded-lg transition ${pageId === 'privacy' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-600 hover:text-stone-900'}">Privacy &amp; Terms</a>
         </div>
       `;
 
@@ -5137,8 +5234,8 @@
         return;
       }
 
-      if (['about', 'guidelines', 'privacy'].includes(cleanPath)) {
-        openStaticPage(cleanPath, true);
+      if (['about', 'guidelines', 'privacy', 'verification-and-safety'].includes(cleanPath)) {
+        openStaticPage(cleanPath === 'verification-and-safety' ? 'moderation' : cleanPath, true);
         return;
       }
 
@@ -5146,7 +5243,7 @@
         if (currentUserIsModerator) openModerationPage(true);
         else openContributionsPage(true);
       } else if (['about', 'guidelines', 'privacy'].includes(hash)) {
-        openStaticPage(hash, true);
+        openStaticPage(hash);
       } else {
         goHome(true);
         if (queryParam) {

@@ -11,31 +11,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, 'Content-Type': 'application/json' },
 });
 
-// Deliberately excludes ordinary profanity. These are review cues, not an
-// automatic moderation decision; moderators review the full note before acting.
-const REVIEW_TERMS = [
-  'nigger', 'nigga', 'faggot', 'tranny', 'kike', 'chink', 'spic', 'wetback',
-  'gook', 'raghead', 'coon', 'retard', 'dyke', 'heeb', 'paki', 'beaner',
-];
-
-function normalizeForReview(value: string) {
-  return value.normalize('NFKD').toLowerCase()
-    .replace(/[\u0300-\u036f\u200b-\u200f\ufeff]/g, '')
-    .replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e')
-    .replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't')
-    .replace(/(.)\1{2,}/g, '$1$1')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-function findReviewTerms(value: string) {
-  const normalized = normalizeForReview(value);
-  return REVIEW_TERMS.filter((term) => {
-    const spacedLetters = term.split('').join('\\s*');
-    return new RegExp(`(?:^|\\s)${spacedLetters}(?:s|es|ed|ing)?(?:\\s|$)`).test(normalized);
-  });
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'POST required' }, 405);
@@ -86,7 +61,7 @@ Deno.serve(async (req) => {
   if (action === 'dashboard') {
     const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
     const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
-    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes] = await Promise.all([
+    const [reports, restrictions, books, votes7, votes30, notes7, notes30, activity, recentNotes, seriesNotes, recommendations, recentVotes, reviewFlags] = await Promise.all([
       admin.from('book_reports').select('id,book_id,book_title,book_author,reporter_id,reason,details,status,assigned_to,moderator_note,created_at,updated_at', { count: 'exact' }).in('status', ['open', 'reviewing']).order('created_at', { ascending: false }).limit(100),
       admin.from('user_restrictions').select('user_id,reason,expires_at,created_by,created_at,revoked_at', { count: 'exact' }).is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(100),
       admin.from('books').select('id, title, author, contributor_count, status', { count: 'exact', head: true }),
@@ -99,31 +74,8 @@ Deno.serve(async (req) => {
       admin.from('series_notes').select('id,user_id,book_id,note_text,spoiler,created_at,books!series_notes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('book_recommendations').select('id,user_id,book_id,recommended_title,recommended_author,reason,created_at,books!book_recommendations_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(20),
       admin.from('category_votes').select('id,user_id,book_id,category,severity,created_at,books!category_votes_book_id_fkey(title,author)').order('created_at', { ascending: false }).limit(100),
+      admin.from('moderation_flagged_notes').select('flagged_terms,scanned_at,context_notes!inner(id,user_id,book_id,category,note_text,created_at,books!context_notes_book_id_fkey(title,author))').order('scanned_at', { ascending: false }).limit(100),
     ]);
-    let reviewNotesError: { code?: string; message: string } | null = null;
-    const flaggedNotes: Array<Record<string, unknown>> = [];
-    for (let from = 0; ; from += 500) {
-      const { data, error } = await admin.from('context_notes')
-        .select('id,user_id,book_id,category,note_text,created_at,books!context_notes_book_id_fkey(title,author)')
-        .order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, from + 499);
-      if (error) { reviewNotesError = error; break; }
-      for (const item of data || []) {
-        const matches = findReviewTerms(item.note_text || '');
-        if (matches.length === 0) continue;
-        flaggedNotes.push({
-          id: item.id,
-          book_id: item.book_id,
-          category: item.category,
-          note_text: item.note_text,
-          created_at: item.created_at,
-          contributor: item.user_id ? String(item.user_id).replace(/-/g, '').slice(-6) : 'deleted',
-          book_title: item.books?.title || item.book_id,
-          book_author: item.books?.author || '',
-          flagged_terms_count: matches.length,
-        });
-      }
-      if (!data || data.length < 500) break;
-    }
     const asFeedItem = (item: Record<string, any>, kind: string, content: string) => {
       const { user_id, books, ...rest } = item;
       return {
@@ -149,21 +101,35 @@ Deno.serve(async (req) => {
       ...(recommendations.data || []).map((item) => asFeedItem(item, 'Book suggestion', [item.recommended_title, item.recommended_author, item.reason].filter(Boolean).join(' — '))),
       ...Array.from(ratingGroups.values()).map(({ item, content }) => asFeedItem(item, 'Rating', content)),
     ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 60);
-    flaggedNotes.sort((a, b) => Number(b.flagged_terms_count) - Number(a.flagged_terms_count) || Date.parse(String(b.created_at)) - Date.parse(String(a.created_at)));
-    flaggedNotes.splice(10);
+    const flaggedNotes = (reviewFlags.data || []).map((row) => {
+      const item = row.context_notes;
+      if (!item) return null;
+      return {
+        id: item.id,
+        book_id: item.book_id,
+        category: item.category,
+        note_text: item.note_text,
+        created_at: item.created_at,
+        contributor: item.user_id ? String(item.user_id).replace(/-/g, '').slice(-6) : 'deleted',
+        book_title: item.books?.title || item.book_id,
+        book_author: item.books?.author || '',
+        flagged_terms_count: Array.isArray(row.flagged_terms) ? row.flagged_terms.length : 0,
+      };
+    }).filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .sort((a, b) => b.flagged_terms_count - a.flagged_terms_count || Date.parse(b.created_at) - Date.parse(a.created_at))
+      .slice(0, 10);
     const failedQueries = [
       ['reports', reports], ['restrictions', restrictions], ['books', books],
       ['ratings-7d', votes7], ['ratings-30d', votes30],
       ['notes-7d', notes7], ['notes-30d', notes30],
       ['activity', activity], ['reader-feed-notes', recentNotes],
       ['reader-feed-series', seriesNotes], ['reader-feed-suggestions', recommendations],
-      ['reader-feed-ratings', recentVotes],
+      ['reader-feed-ratings', recentVotes], ['flagged-notes', reviewFlags],
     ].filter(([, result]) => result.error).map(([name, result]) => ({
       name,
       code: result.error.code || 'unknown',
       message: result.error.message,
     }));
-    if (reviewNotesError) failedQueries.push({ name: 'flagged-notes', code: reviewNotesError.code || 'unknown', message: reviewNotesError.message });
     if (failedQueries.length) {
       console.error('Moderation dashboard query failures:', JSON.stringify(failedQueries));
       return json({ error: 'Could not load moderation data.', failed: failedQueries.map((item) => item.name) }, 500);

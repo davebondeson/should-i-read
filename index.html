@@ -3450,6 +3450,21 @@
         return;
       }
 
+      const overallScoreForBook = bookId => {
+        const scores = CATEGORIES.map(category => {
+          const votes = emptySeverityVotes();
+          communityCategoryVotes.forEach(row => {
+            if (String(row.book_id) === String(bookId) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
+              votes[row.severity] += Number(row.vote_count) || 0;
+            }
+          });
+          const total = SEVERITY_ORDER.reduce((sum, level) => sum + votes[level], 0);
+          if (!total) return null;
+          return SEVERITY_ORDER.reduce((sum, level, index) => sum + index * votes[level], 0) / total;
+        }).filter(score => score !== null);
+        return scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
+      };
+
       const seriesGroups = new Map();
       rows.forEach(row => {
         const key = String(row.series_id);
@@ -3465,69 +3480,89 @@
         const currentIndex = orderedBooks.findIndex(item => item.id === String(book.id));
         if (currentIndex < 0) return '';
         const laterBooks = orderedBooks.slice(currentIndex + 1);
+        const otherBooks = orderedBooks.filter(item => item.id !== String(book.id));
         const storedSelection = seriesOutlookSelections[series.id];
-        const selectedLaterBook = laterBooks.find(item => item.id === storedSelection) || laterBooks[0] || null;
+        const selectedBook = otherBooks.find(item => item.id === storedSelection) || laterBooks[0] || otherBooks[0] || null;
+        const currentOverallScore = overallScoreForBook(book.id);
+        const currentAndSelectedCols = laterBooks.length
+          ? 'grid-cols-[minmax(0,1.1fr)_minmax(0,.75fr)_minmax(0,.75fr)_minmax(0,1.25fr)]'
+          : 'grid-cols-[minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)]';
         const laterBookIds = new Set(laterBooks.map(item => item.id));
-        const outlookRows = laterBooks.length ? CATEGORIES.map(category => {
-          const votes = emptySeverityVotes();
-          communityCategoryVotes.forEach(row => {
-            if (laterBookIds.has(String(row.book_id)) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
-              votes[row.severity] += Number(row.vote_count) || 0;
-            }
-          });
-          const total = SEVERITY_ORDER.reduce((sum, level) => sum + votes[level], 0);
-          const thisBookVotes = emptySeverityVotes();
-          communityCategoryVotes.forEach(row => {
-            if (String(row.book_id) === String(book.id) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
-              thisBookVotes[row.severity] += Number(row.vote_count) || 0;
-            }
-          });
-          const thisBook = getCategoryStats(thisBookVotes);
-          const name = total ? SEVERITY_ORDER[Math.round(SEVERITY_ORDER.reduce((sum, level, index) => sum + index * votes[level], 0) / total)] : '—';
-          const peak = [...SEVERITY_ORDER].reverse().find(level => votes[level] > 0) || '—';
-          const thisLabel = thisBook.total ? thisBook.consensus : '—';
-          const thisCount = `${thisBook.total} ${thisBook.total === 1 ? 'rating' : 'ratings'}`;
-          const futureCount = `${total} ${total === 1 ? 'rating' : 'ratings'}`;
-          return `
-            <div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,.7fr)_minmax(0,1.4fr)] items-start gap-x-2 border-t border-stone-100 py-2">
-              <div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div>
-              <div class="min-w-0 text-[11px] text-stone-700">${thisLabel}<span class="block text-[10px] text-stone-400">${thisCount}</span></div>
-              <div class="min-w-0 text-[11px] text-stone-700">${total ? `${name} avg · ${peak} high` : 'No ratings yet'}<span class="block text-[10px] text-stone-400">${total ? `${futureCount}${total < 5 ? ' · early signal' : ''}` : ''}</span></div>
-            </div>`;
-        }).join('') : '';
 
-        const bookLinks = orderedBooks.map((item, index) => {
+        const bookOptions = orderedBooks.map((item, index) => {
           const isCurrentBook = item.id === String(book.id);
-          const isSelectedLaterBook = item.id === selectedLaterBook?.id;
-          const classes = `shrink-0 rounded-lg border px-3 py-2 text-left ${isCurrentBook ? 'border-stone-800 bg-stone-800 text-white' : isSelectedLaterBook ? 'border-amber-500 bg-amber-50 text-stone-900 ring-1 ring-amber-300' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-400'}`;
-          const label = `<span class="block text-[10px] ${isCurrentBook ? 'text-stone-300' : 'text-stone-400'}">Book ${index + 1}${isCurrentBook ? ' · here' : ''}</span><span class="block max-w-40 truncate text-xs font-semibold">${escapeHtml(item.title)}</span>`;
-          return isCurrentBook
-            ? `<span aria-current="page" class="${classes}">${label}</span>`
-            : `<button type="button" data-series-book-id="${escapeHtml(item.id)}" data-series-id="${escapeHtml(series.id)}" aria-pressed="${isSelectedLaterBook}" class="${classes}">${label}</button>`;
+          const isSelectedBook = item.id === selectedBook?.id;
+          const score = overallScoreForBook(item.id);
+          const difference = score === null || currentOverallScore === null ? null : score - currentOverallScore;
+          let tone = 'border-stone-200 bg-stone-50 text-stone-500';
+          let toneLabel = 'Not enough ratings';
+          if (score !== null && currentOverallScore !== null) {
+            if (difference <= 0.35) {
+              tone = 'border-emerald-300 bg-emerald-50 text-emerald-950';
+              toneLabel = 'Similar or lower overall content';
+            } else if (difference <= 1.25) {
+              tone = 'border-amber-300 bg-amber-50 text-amber-950';
+              toneLabel = 'Higher overall content';
+            } else {
+              tone = 'border-rose-300 bg-rose-50 text-rose-950';
+              toneLabel = 'Much higher overall content';
+            }
+          }
+          const label = `<span class="block text-[10px] ${isCurrentBook ? 'text-stone-300' : 'opacity-70'}">Book ${index + 1}${isCurrentBook ? ' · here' : ''}</span><span class="block max-w-40 truncate text-xs font-semibold">${escapeHtml(item.title)}</span>`;
+          if (isCurrentBook) {
+            return `<span aria-current="page" title="Current book" class="shrink-0 rounded-lg border border-stone-800 bg-stone-800 px-3 py-2 text-left text-white">${label}</span>`;
+          }
+          const selectionClass = isSelectedBook ? ' ring-2 ring-stone-700 ring-offset-1' : '';
+          return `<button type="button" data-series-book-id="${escapeHtml(item.id)}" data-series-id="${escapeHtml(series.id)}" aria-pressed="${isSelectedBook}" aria-label="Compare Book ${index + 1}, ${escapeHtml(item.title)}. ${toneLabel}." title="${toneLabel}" class="shrink-0 rounded-lg border px-3 py-2 text-left transition ${tone}${selectionClass}">${label}</button>`;
         }).join('');
 
-        const selectedBookRatings = selectedLaterBook ? CATEGORIES.map(category => {
-          const votes = emptySeverityVotes();
+        const outlookRows = CATEGORIES.map(category => {
+          const categoryVotesFor = bookId => {
+            const votes = emptySeverityVotes();
+            communityCategoryVotes.forEach(row => {
+              if (String(row.book_id) === String(bookId) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
+                votes[row.severity] += Number(row.vote_count) || 0;
+              }
+            });
+            return votes;
+          };
+          const thisStats = getCategoryStats(categoryVotesFor(book.id));
+          const selectedStats = selectedBook ? getCategoryStats(categoryVotesFor(selectedBook.id)) : null;
+          const laterVotes = emptySeverityVotes();
           communityCategoryVotes.forEach(row => {
-            if (String(row.book_id) === selectedLaterBook.id && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
-              votes[row.severity] += Number(row.vote_count) || 0;
+            if (laterBookIds.has(String(row.book_id)) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
+              laterVotes[row.severity] += Number(row.vote_count) || 0;
             }
           });
-          const stats = getCategoryStats(votes);
-          return `<div class="min-w-0 rounded-lg border border-stone-200 bg-stone-50/70 p-2.5"><div class="text-[10px] font-medium leading-snug text-stone-500">${escapeHtml(category.title)}</div><div class="mt-1 text-xs font-semibold text-stone-800">${stats.total ? escapeHtml(stats.consensus) : 'No ratings yet'}</div><div class="mt-0.5 text-[10px] text-stone-400">${stats.total} ${stats.total === 1 ? 'rating' : 'ratings'}</div></div>`;
-        }).join('') : '';
+          const laterTotal = SEVERITY_ORDER.reduce((sum, level) => sum + laterVotes[level], 0);
+          const laterAverage = laterTotal
+            ? SEVERITY_ORDER[Math.round(SEVERITY_ORDER.reduce((sum, level, index) => sum + index * laterVotes[level], 0) / laterTotal)]
+            : null;
+          const laterPeak = [...SEVERITY_ORDER].reverse().find(level => laterVotes[level] > 0) || null;
+          const ratingCell = stats => `${stats?.total ? escapeHtml(stats.consensus) : '—'}<span class="block text-[10px] text-stone-400">${stats?.total || 0} ${(stats?.total || 0) === 1 ? 'rating' : 'ratings'}</span>`;
+          return `<div class="grid ${currentAndSelectedCols} items-start gap-x-2 border-t border-stone-100 py-2"><div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(thisStats)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(selectedStats)}</div>${laterBooks.length ? `<div class="min-w-0 text-[11px] text-stone-700">${laterAverage ? `${laterAverage} avg · ${laterPeak} high` : 'No ratings yet'}<span class="block text-[10px] text-stone-400">${laterTotal} ${laterTotal === 1 ? 'rating' : 'ratings'}${laterTotal > 0 && laterTotal < 5 ? ' · early signal' : ''}</span></div>` : ''}</div>`;
+        }).join('');
 
         return `
           <div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-1">
-              <h2 class="text-sm font-bold text-stone-900">Later in ${escapeHtml(series.name)}</h2>
-              <span class="text-[11px] text-stone-500">Book ${currentIndex + 1} of ${orderedBooks.length} · ${laterBooks.length} ahead</span>
+              <h2 class="text-sm font-bold text-stone-900">${escapeHtml(series.name)} series ratings</h2>
+              <span class="text-[11px] text-stone-500">Book ${currentIndex + 1} of ${orderedBooks.length}</span>
             </div>
-            <div class="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">${bookLinks}</div>
-            ${laterBooks.length
-              ? `<div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,.7fr)_minmax(0,1.4fr)] gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>This book</span><span>Later avg · high</span></div><div>${outlookRows}</div>
-                ${selectedLaterBook ? `<div class="mt-4 border-t border-stone-100 pt-3"><h3 class="text-xs font-semibold text-stone-800">Book ${selectedLaterBook.volume} · ${escapeHtml(selectedLaterBook.title)}</h3><p class="mt-0.5 text-[10px] text-stone-500">Reader ratings by category</p><div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">${selectedBookRatings}</div></div>` : ''}`
-              : '<p class="border-t border-stone-100 pt-3 text-xs text-stone-500">This is the final book in the series.</p>'}
+            <p class="mb-2 text-[11px] text-stone-500">Colors compare overall content with this book.</p>
+            <div class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1">${bookOptions}</div>
+            <div class="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-stone-500" aria-label="Series book color key">
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Similar or lower</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Higher</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-rose-500"></span>Much higher</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-stone-300"></span>Not enough ratings</span>
+            </div>
+            ${selectedBook ? `<p class="mb-1 text-[10px] text-stone-500">Compare Book ${currentIndex + 1} with Book ${selectedBook.volume}.</p>` : ''}
+            <div class="overflow-x-auto"><div class="min-w-[480px]">
+              <div class="grid ${currentAndSelectedCols} gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>This book</span><span>${selectedBook ? `Book ${selectedBook.volume}` : 'Series book'}</span>${laterBooks.length ? '<span>Later avg · high</span>' : ''}</div>
+              <div>${outlookRows}</div>
+            </div></div>
+            ${laterBooks.length ? '' : '<p class="mt-3 border-t border-stone-100 pt-3 text-[11px] text-stone-500">This is the final book in the series.</p>'}
           </div>`;
       }).join('');
 

@@ -708,6 +708,7 @@
         } catch (error) { currentUserIsModerator = false; }
       }
       if (currentView === 'contributions') renderContributionsPage();
+      if (currentView === 'book') renderAuthorQueueBanner();
       if (currentView === 'moderation' && !currentUserIsModerator) openContributionsPage();
     }
 
@@ -1242,6 +1243,7 @@
     let modalDraftGenre = '';
     let modalSuggestedBook = null;
     let activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+    let postRatingAccountNudgeBookId = null;
     let authorQueueCache = {};
     let modalIsPartOfSeries = false;
     let modalSeriesNoteText = '';
@@ -1324,6 +1326,7 @@
 
     const GUEST_DAILY_LIMIT = 2;
     const GUEST_QUOTA_KEY = 'sir_guest_quota_v1';
+    const POST_RATING_ACCOUNT_NUDGE_KEY = 'sir_post_rating_account_nudge_seen_v1';
 
     function loadGuestQuotaToday() {
       try {
@@ -1762,6 +1765,7 @@
     }
 
     function openContributionsPage(skipPushState = false) {
+      postRatingAccountNudgeBookId = null;
       currentView = 'contributions';
       if (!skipPushState && window.location.pathname !== '/contributions') {
         window.history.pushState({ view: 'contributions' }, '', '/contributions');
@@ -1970,6 +1974,7 @@
     }
 
     function openStaticPage(pageId, skipPushState = false) {
+      postRatingAccountNudgeBookId = null;
       currentView = 'static';
       currentStaticPage = pageId;
       const staticPath = pageId === 'moderation' ? '/verification-and-safety' : `/${pageId}`;
@@ -1998,6 +2003,7 @@
     }
 
     function goHome(skipPushState = false, focusSearch = false) {
+      postRatingAccountNudgeBookId = null;
       currentView = 'home';
       if (!skipPushState && window.location.pathname !== '/') {
         window.history.pushState({ view: 'home' }, '', '/');
@@ -2045,6 +2051,9 @@
       editingBookSynopsis = false;
       if (!preserveAuthorQueue) {
         activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+        if (postRatingAccountNudgeBookId && id !== postRatingAccountNudgeBookId) {
+          postRatingAccountNudgeBookId = null;
+        }
       }
 
       if (!skipPushState) {
@@ -2186,6 +2195,7 @@
     }
 
     function openBrowsePage(skipPushState = false) {
+      postRatingAccountNudgeBookId = null;
       currentView = 'browse';
       if (!skipPushState && window.location.pathname !== '/browse') {
         window.history.pushState({ view: 'browse' }, '', '/browse');
@@ -2726,7 +2736,7 @@
             <p class="text-stone-600">Reader votes add up. Notes add context.</p>
             <div class="flex items-center gap-3">
               <button type="button" onclick="focusHomeSearch()" class="text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Read it already? Add a rating.</button>
-              <button id="homeCreateAccountLink" type="button" onclick="openAuthModal()" class="${isVerifiedUser ? 'hidden' : ''} text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Create a free account</button>
+              <button id="homeCreateAccountLink" type="button" onclick="openAuthModal()" aria-label="Create a free account to save your ratings across devices" class="${isVerifiedUser ? 'hidden' : ''} text-stone-600 hover:text-stone-900 hover:underline cursor-pointer">Save ratings across devices</button>
             </div>
           </div>
         </div>
@@ -4496,6 +4506,12 @@
 
     function dismissAuthorQueue() {
       activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+      postRatingAccountNudgeBookId = null;
+      renderAuthorQueueBanner();
+    }
+
+    function dismissPostRatingAccountNudge() {
+      postRatingAccountNudgeBookId = null;
       renderAuthorQueueBanner();
     }
 
@@ -4529,8 +4545,17 @@
     function renderAuthorQueueBanner() {
       const area = document.getElementById('authorQueueArea');
       if (!area) return;
+      const showAccountNudge = Boolean(
+        postRatingAccountNudgeBookId &&
+        postRatingAccountNudgeBookId === currentBookId &&
+        !isVerifiedUser
+      );
+      const hasAuthorSuggestions = Boolean(
+        activeAuthorQueue.author &&
+        (activeAuthorQueue.loading || (activeAuthorQueue.items && activeAuthorQueue.items.length > 0))
+      );
 
-      if (!activeAuthorQueue.author || (!activeAuthorQueue.loading && (!activeAuthorQueue.items || activeAuthorQueue.items.length === 0))) {
+      if ((!activeAuthorQueue.author || (!activeAuthorQueue.loading && (!activeAuthorQueue.items || activeAuthorQueue.items.length === 0))) && !showAccountNudge) {
         area.classList.add('hidden');
         area.innerHTML = '';
         return;
@@ -4577,7 +4602,9 @@
             `).join('')}
           </div>
         `
-        : `<div class="text-xs text-stone-500 py-1">Checking other titles by ${escapeHtml(activeAuthorQueue.author)}...</div>`;
+        : activeAuthorQueue.loading && activeAuthorQueue.author
+          ? `<div class="text-xs text-stone-500 py-1">Checking other titles by ${escapeHtml(activeAuthorQueue.author)}...</div>`
+          : '';
 
       area.innerHTML = `
         <div class="bg-stone-100/90 border border-stone-300/90 rounded-xl p-4 sm:p-5 space-y-3 shadow-sm">
@@ -4585,13 +4612,11 @@
             <div class="space-y-0.5">
               <div class="flex items-center gap-2">
                 <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  ✓ Rating logged
+                  ✓ Thanks for helping
                 </span>
-                <span class="text-xs font-bold text-stone-900">Have you also read these by ${escapeHtml(activeAuthorQueue.author)}?</span>
+                ${hasAuthorSuggestions ? `<span class="text-xs font-bold text-stone-900">Have you also read these by ${escapeHtml(activeAuthorQueue.author)}?</span>` : `<span class="text-xs font-bold text-stone-900">Your rating helps the next reader.</span>`}
               </div>
-              <p class="text-xs text-stone-600">
-                Additional ratings help verify unrated titles and strengthen consensus across ${escapeHtml(activeAuthorQueue.author)}’s books.
-              </p>
+              ${hasAuthorSuggestions ? `<p class="text-xs text-stone-600">A quick rating can help verify another title or strengthen its consensus.</p>` : ''}
             </div>
             <button
               type="button"
@@ -4603,6 +4628,15 @@
             </button>
           </div>
           ${itemsHtml}
+          ${showAccountNudge ? `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-stone-300/80 pt-3">
+              <p class="text-xs text-stone-600">Keep your ratings and notes in My Content across devices.</p>
+              <div class="flex items-center gap-3">
+                <button type="button" onclick="openAuthModal()" class="font-semibold text-stone-800 hover:underline text-xs cursor-pointer">Create a free account</button>
+                <button type="button" onclick="dismissPostRatingAccountNudge()" class="text-stone-500 hover:text-stone-800 text-xs cursor-pointer">Maybe later</button>
+              </div>
+            </div>
+          ` : ''}
         </div>
       `;
     }
@@ -4927,6 +4961,16 @@
 
       if (!isVerifiedUser) {
         resetCaptchaWidgets();
+      }
+      if (!isVerifiedUser && selectedCats.length > 0 && !isUpdate && !postRatingAccountNudgeBookId) {
+        try {
+          if (localStorage.getItem(POST_RATING_ACCOUNT_NUDGE_KEY) !== '1') {
+            localStorage.setItem(POST_RATING_ACCOUNT_NUDGE_KEY, '1');
+            postRatingAccountNudgeBookId = book.id;
+          }
+        } catch (e) {
+          postRatingAccountNudgeBookId = book.id;
+        }
       }
       closeRateModal();
       renderBook();

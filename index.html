@@ -2296,7 +2296,7 @@
       const area = document.getElementById('browseViewArea');
       if (!area) return;
 
-      const allBooks = Object.values(BOOKS).filter(b => b.status === 'verified');
+      const allBooks = Object.values(BOOKS).filter(b => b.status === 'verified' && !isMultiBookCollection(b));
 
       // Normalize genres across all reader-rated books and count per genre
       const genreCounts = {};
@@ -2676,7 +2676,7 @@
     function renderHome() {
       document.title = "Should I Read? | Book Content Ratings & Reader Notes";
       const homeArea = document.getElementById('homeViewArea');
-      const eligibleBooks = Object.values(BOOKS).filter(b => b.status === 'verified');
+      const eligibleBooks = Object.values(BOOKS).filter(b => b.status === 'verified' && !isMultiBookCollection(b));
       for (let i = 0; i < Math.min(10, eligibleBooks.length); i += 1) {
         const randomIndex = i + Math.floor(Math.random() * (eligibleBooks.length - i));
         [eligibleBooks[i], eligibleBooks[randomIndex]] = [eligibleBooks[randomIndex], eligibleBooks[i]];
@@ -3844,6 +3844,10 @@
     function selectModalSuggestedBook(bookId) {
       const candidate = BOOKS[bookId] || liveSearchResultsCache[bookId];
       if (!candidate) return;
+      if (isMultiBookCollection(candidate)) {
+        showToast('Please recommend individual books, not multi-book sets.');
+        return;
+      }
       if (candidate.id === currentBookId) {
         showToast('Choose a different book to recommend');
         return;
@@ -3892,7 +3896,7 @@
       }
       const lower = query.toLowerCase();
       const localMatches = Object.values(BOOKS).filter(
-        b => b.id !== currentBookId && (b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower))
+        b => b.id !== currentBookId && !isMultiBookCollection(b) && (b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower))
       );
       renderSuggestDropdown(localMatches, [], true);
 
@@ -4001,6 +4005,10 @@
     function openRateModal(focusRecommend = false) {
       const book = BOOKS[currentBookId];
       if (!book) return;
+      if (isMultiBookCollection(book)) {
+        showToast('Please rate individual books, not multi-book sets.');
+        return;
+      }
       const existing = userSubmittedRatings[currentBookId];
       modalDraftVotes = { ...(existing?.votes || {}) };
       modalDraftNotes = {};
@@ -4323,6 +4331,26 @@
         .trim();
     }
 
+    function isMultiBookCollection(book) {
+      if (!book) return false;
+      const text = [book.title, book.subtitle, ...(Array.isArray(book.subjects) ? book.subjects : [])]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return [
+        /\bbox(?:ed)?[\s-]?set\b/i,
+        /\bomnibus\b/i,
+        /\bcomplete (?:series|trilogy|collection|saga|set)\b/i,
+        /\bcomplete set\b/i,
+        /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)[\s-]+book[\s-]+(?:set|collection)\b/i,
+        /\bset of (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) books?\b/i,
+        /\bset of books\b/i,
+        /\b\d+ books? in one\b/i,
+        /\bbooks?\s*(?:#|no\.?\s*)?\d+\s*(?:[-–—]|to|through|&|and)\s*\d+\b/i,
+        /\bvol(?:ume)?s?\s*(?:#|no\.?\s*)?\d+\s*(?:[-–—]|to|through|&|and)\s*\d+\b/i
+      ].some(pattern => pattern.test(text));
+    }
+
     function getAuthorPrimaryName(authorStr) {
       if (!authorStr || authorStr === 'Unknown') return '';
       return authorStr.split(',')[0].trim();
@@ -4387,6 +4415,7 @@
       if (olRes.status === 'fulfilled' && olRes.value?.docs) {
         olRes.value.docs.forEach(doc => {
           const book = normalizeOpenLibraryDoc(doc, null);
+          if (isMultiBookCollection(book)) return;
           const tKey = normalizeTitleKey(book.title);
           if (tKey && !seenTitles.has(tKey)) {
             seenTitles.add(tKey);
@@ -4398,6 +4427,7 @@
       if (gbRes.status === 'fulfilled' && gbRes.value?.items) {
         gbRes.value.items.forEach(item => {
           const book = normalizeGoogleVolume(item);
+          if (isMultiBookCollection(book)) return;
           const tKey = normalizeTitleKey(book.title);
           if (tKey && !seenTitles.has(tKey)) {
             seenTitles.add(tKey);
@@ -4427,7 +4457,7 @@
 
       // Pool A: Books already in local BOOKS / Supabase index by this author
       Object.values(BOOKS).forEach(b => {
-        if (b.id === excludeBookId) return;
+        if (b.id === excludeBookId || isMultiBookCollection(b)) return;
         const bAuthor = getAuthorPrimaryName(b.author).toLowerCase();
         if (!bAuthor || (!bAuthor.includes(primaryAuthor) && !primaryAuthor.includes(bAuthor))) return;
 
@@ -4462,6 +4492,7 @@
       // Pool B: Cached catalog results for this author not yet in BOOKS
       const remoteList = authorQueueCache[primaryAuthor] || [];
       remoteList.forEach((remoteBook, idx) => {
+        if (isMultiBookCollection(remoteBook)) return;
         const tKey = normalizeTitleKey(remoteBook.title);
         if (!tKey || seenTitles.has(tKey) || ratedTitleKeys.has(tKey)) return;
         seenTitles.add(tKey);
@@ -5042,6 +5073,7 @@
       return {
         id: 'gb-' + item.id,
         title: info.title || 'Untitled Edition',
+        subtitle: info.subtitle || '',
         author: (info.authors && info.authors.join(', ')) || 'Unknown',
         year: info.publishedDate ? info.publishedDate.slice(0, 4) : 'N/A',
         isbn,
@@ -5099,7 +5131,7 @@
     function mergeCatalogResults(providerResults, limit) {
       const combined = [];
       const byTitleAuthor = new Map();
-      providerResults.forEach(books => books.forEach(book => {
+      providerResults.forEach(books => books.filter(book => !isMultiBookCollection(book)).forEach(book => {
         const key = `${book.title.toLowerCase()}|${book.author.toLowerCase()}`;
         const existing = byTitleAuthor.get(key);
         if (existing) {
@@ -5127,7 +5159,8 @@
       if (cached) return cached;
       const digitsOnly = trimmed.replace(/[-\s]/g, '');
       const isIsbn = /^(97(8|9))?\d{9}(\d|X)$/i.test(digitsOnly);
-      const params = new URLSearchParams({ query: trimmed, limit: String(limit) });
+      const providerLimit = Math.min(8, limit + 2);
+      const params = new URLSearchParams({ query: trimmed, limit: String(providerLimit) });
       const data = await fetchJsonWithTimeout(`/api/book-search?${params}`, 8000, signal);
       const providerResults = [
         (data?.openLibrary?.docs || []).map(doc => normalizeOpenLibraryDoc(doc, isIsbn ? digitsOnly : null)),
@@ -5154,7 +5187,7 @@
       if (!query) { dropdown.classList.add('hidden'); return; }
 
       const lower = query.toLowerCase();
-      const localMatches = Object.values(BOOKS).filter(b => b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower) || b.isbn.includes(query.replace(/[-\s]/g, '')));
+      const localMatches = Object.values(BOOKS).filter(b => !isMultiBookCollection(b) && (b.title.toLowerCase().includes(lower) || b.author.toLowerCase().includes(lower) || b.isbn.includes(query.replace(/[-\s]/g, ''))));
 
       if (query.length < 3) {
         renderSearchDropdown(localMatches, [], query, false, dropdownId, true);
@@ -5184,6 +5217,8 @@
     function renderSearchDropdown(localMatches, remoteMatches, query, isLoading, dropdownId, tooShort = false, unavailable = false) {
       const dropdown = document.getElementById(dropdownId);
       if (!dropdown) return;
+      localMatches = localMatches.filter(book => !isMultiBookCollection(book));
+      remoteMatches = remoteMatches.filter(book => !isMultiBookCollection(book));
       dropdown.classList.remove('hidden');
       let html = '';
       if (localMatches.length > 0) {
@@ -5276,7 +5311,7 @@
 
     async function selectGoogleBookResult(bookId) {
       const candidate = liveSearchResultsCache[bookId];
-      if (!candidate) return;
+      if (!candidate || isMultiBookCollection(candidate)) return;
       const book = findOrCreateBook(candidate);
       selectBook(book.id);
       closeAllDropdowns();

@@ -290,7 +290,7 @@
   </footer>
 
   <!-- Toast Notification -->
-  <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="fixed bottom-5 right-5 z-50 hidden bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-stone-700 transition-opacity"></div>
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="fixed bottom-4 left-1/2 z-[60] hidden w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 rounded-xl border border-stone-700 bg-stone-900 px-5 py-4 text-sm font-medium leading-relaxed text-white shadow-2xl sm:bottom-6 sm:px-6 sm:py-4"></div>
 
   <!-- ISBN Barcode Scanner Modal (Live Camera Stream via html5-qrcode) -->
   <div id="scannerModal" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -513,6 +513,17 @@
         <div class="space-y-1.5">
           <h3 class="text-base font-bold text-stone-900">Save your ratings across devices.</h3>
           <p class="text-xs text-stone-600 leading-relaxed">Contribute without the guest limit.</p>
+        </div>
+
+        <div id="authLinkSentNotice" role="status" aria-live="polite" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <div class="flex items-start gap-3">
+            <span aria-hidden="true" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-emerald-700 text-sm font-bold text-emerald-800">✓</span>
+            <div class="min-w-0 space-y-1">
+              <p id="authLinkSentTitle" class="text-sm font-semibold text-emerald-950"></p>
+              <p id="authLinkSentMessage" class="break-words text-xs leading-relaxed text-emerald-900"></p>
+              <p class="text-[11px] leading-relaxed text-emerald-800">If it’s missing, check your spam folder.</p>
+            </div>
+          </div>
         </div>
 
         <!-- 1-Click Google Sign-In -->
@@ -1394,7 +1405,7 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => el.classList.add('hidden'), 3800);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 5500);
     }
 
     function updateNavPills() {
@@ -3678,8 +3689,19 @@
       }
     }
 
-    function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }
+    function openAuthModal() {
+      document.getElementById('authLinkSentNotice')?.classList.add('hidden');
+      document.getElementById('authModal').classList.remove('hidden');
+    }
     function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
+    function showAuthLinkSent(email, isVerification = false) {
+      const notice = document.getElementById('authLinkSentNotice');
+      document.getElementById('authLinkSentTitle').textContent = isVerification ? 'Verify your email' : 'Your sign-in link is on its way';
+      document.getElementById('authLinkSentMessage').textContent = isVerification
+        ? `We sent a verification link to ${email}. Open it to finish setting up your account.`
+        : `We sent a sign-in link to ${email}. Open it on this device to sign in.`;
+      notice.classList.remove('hidden');
+    }
     async function openBookReportModal() {
       if (!supabaseClient) { showToast('Reporting is temporarily unavailable.'); return; }
       const { data } = await supabaseClient.auth.getSession();
@@ -3708,7 +3730,10 @@
 
 
     async function signInWithGoogle() {
-      if (!supabaseClient) return;
+      if (!supabaseClient) {
+        showToast('Sign-in is temporarily unavailable. Please try again later.');
+        return;
+      }
       const { data: sessionData } = await supabaseClient.auth.getSession();
       const currentUser = sessionData?.session?.user;
       if (currentUser?.is_anonymous && typeof supabaseClient.auth.linkIdentity === 'function') {
@@ -3727,14 +3752,17 @@
         showToast('Enter a valid email address');
         return;
       }
-      if (!supabaseClient) return;
+      if (!supabaseClient) {
+        showToast('Sign-in is temporarily unavailable. Please try again later.');
+        return;
+      }
       const { data: sessionData } = await supabaseClient.auth.getSession();
       const currentUser = sessionData?.session?.user;
       if (currentUser?.is_anonymous) {
         const { error: updateErr } = await supabaseClient.auth.updateUser({ email }, { emailRedirectTo: window.location.origin });
         if (!updateErr) {
-          closeAuthModal();
-          showToast(`Verification link sent to ${email}`);
+          resetCaptchaWidgets();
+          showAuthLinkSent(email, true);
           return;
         }
       }
@@ -3750,8 +3778,7 @@
         showToast(`Magic link failed: ${otpErr.message}`);
         return;
       }
-      closeAuthModal();
-      showToast(`Check ${email} for your sign-in link`);
+      showAuthLinkSent(email);
     }
 
     async function signOutUser() {

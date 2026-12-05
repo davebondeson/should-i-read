@@ -1244,6 +1244,16 @@
     let modalSuggestedBook = null;
     let activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
     let postRatingAccountNudgeBookId = null;
+    const POST_RATING_THANKS_MESSAGES = [
+      'Thanks for helping readers',
+      'One less book-shaped mystery',
+      'Future readers owe you a bookmark',
+      'A little context goes a long way',
+      'You just made this clearer',
+      'The reading community says thanks'
+    ];
+    let lastPostRatingThanksMessage = '';
+    let postRatingThanksMessage = POST_RATING_THANKS_MESSAGES[0];
     let authorQueueCache = {};
     let modalIsPartOfSeries = false;
     let modalSeriesNoteText = '';
@@ -4515,6 +4525,13 @@
       renderAuthorQueueBanner();
     }
 
+    function choosePostRatingThanksMessage() {
+      const choices = POST_RATING_THANKS_MESSAGES.filter(message => message !== lastPostRatingThanksMessage);
+      const message = choices[Math.floor(Math.random() * choices.length)];
+      lastPostRatingThanksMessage = message;
+      return message;
+    }
+
     function openAuthorQueueBook(itemIndex) {
       const item = activeAuthorQueue.items?.[itemIndex];
       if (!item || !item.book) return;
@@ -4612,7 +4629,7 @@
             <div class="space-y-0.5">
               <div class="flex items-center gap-2">
                 <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  ✓ Thanks for helping
+                  ✓ ${escapeHtml(postRatingThanksMessage)}
                 </span>
                 ${hasAuthorSuggestions ? `<span class="text-xs font-bold text-stone-900">Have you also read these by ${escapeHtml(activeAuthorQueue.author)}?</span>` : `<span class="text-xs font-bold text-stone-900">Your rating helps the next reader.</span>`}
               </div>
@@ -4958,6 +4975,16 @@
       }
 
       updateContributionsBadge();
+
+      if (selectedCats.length > 0) {
+        postRatingThanksMessage = choosePostRatingThanksMessage();
+      } else if (enteredNotes.length > 0) {
+        postRatingThanksMessage = 'Thanks for adding context';
+      } else if (hasSuggestion) {
+        postRatingThanksMessage = 'Thanks for the book suggestion';
+      } else {
+        postRatingThanksMessage = 'Thanks for helping readers';
+      }
 
       if (!isVerifiedUser) {
         resetCaptchaWidgets();

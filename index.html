@@ -3484,6 +3484,9 @@
         const storedSelection = seriesOutlookSelections[series.id];
         const selectedBook = otherBooks.find(item => item.id === storedSelection) || laterBooks[0] || otherBooks[0] || null;
         const currentOverallScore = overallScoreForBook(book.id);
+        const laterSummaryHeading = laterBooks.length === 1
+          ? `Book ${laterBooks[0].volume}`
+          : laterBooks.length > 1 ? `Books ${laterBooks[0].volume}–${laterBooks[laterBooks.length - 1].volume}` : '';
         const currentAndSelectedCols = laterBooks.length
           ? 'grid-cols-[minmax(0,1.1fr)_minmax(0,.75fr)_minmax(0,.75fr)_minmax(0,1.25fr)]'
           : 'grid-cols-[minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)]';
@@ -3540,7 +3543,7 @@
             : null;
           const laterPeak = [...SEVERITY_ORDER].reverse().find(level => laterVotes[level] > 0) || null;
           const ratingCell = stats => `${stats?.total ? escapeHtml(stats.consensus) : '—'}<span class="block text-[10px] text-stone-400">${stats?.total || 0} ${(stats?.total || 0) === 1 ? 'rating' : 'ratings'}</span>`;
-          return `<div class="grid ${currentAndSelectedCols} items-start gap-x-2 border-t border-stone-100 py-2"><div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(thisStats)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(selectedStats)}</div>${laterBooks.length ? `<div class="min-w-0 text-[11px] text-stone-700">${laterAverage ? `${laterAverage} avg · ${laterPeak} high` : 'No ratings yet'}<span class="block text-[10px] text-stone-400">${laterTotal} ${laterTotal === 1 ? 'rating' : 'ratings'}${laterTotal > 0 && laterTotal < 5 ? ' · early signal' : ''}</span></div>` : ''}</div>`;
+          return `<div class="grid ${currentAndSelectedCols} items-start gap-x-2 border-t border-stone-100 py-2"><div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(thisStats)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(selectedStats)}</div>${laterBooks.length ? `<div class="min-w-0 text-[11px] text-stone-700">${laterAverage ? `<span class="block">${laterAverage} average severity</span><span class="block text-[10px] text-stone-500">${laterPeak} highest reported</span>` : 'No ratings yet'}<span class="block text-[10px] text-stone-400">${laterTotal} ${laterTotal === 1 ? 'rating' : 'ratings'}${laterTotal > 0 && laterTotal < 5 ? ' · early signal' : ''}</span></div>` : ''}</div>`;
         }).join('');
 
         return `
@@ -3550,7 +3553,7 @@
               <span class="text-[11px] text-stone-500">Book ${currentIndex + 1} of ${orderedBooks.length}</span>
             </div>
             <p class="mb-2 text-[11px] text-stone-500">Colors compare overall content with this book.</p>
-            <div class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1">${bookOptions}</div>
+            <div data-series-list="${escapeHtml(series.id)}" class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1">${bookOptions}</div>
             <div class="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-stone-500" aria-label="Series book color key">
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Similar or lower</span>
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Higher</span>
@@ -3559,7 +3562,7 @@
             </div>
             ${selectedBook ? `<p class="mb-1 text-[10px] text-stone-500">Compare Book ${currentIndex + 1} with Book ${selectedBook.volume}.</p>` : ''}
             <div class="overflow-x-auto"><div class="min-w-[480px]">
-              <div class="grid ${currentAndSelectedCols} gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>This book</span><span>${selectedBook ? `Book ${selectedBook.volume}` : 'Series book'}</span>${laterBooks.length ? '<span>Later avg · high</span>' : ''}</div>
+              <div class="grid ${currentAndSelectedCols} gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>Book ${currentIndex + 1} · current</span><span>${selectedBook ? `Book ${selectedBook.volume} · selected` : 'Series book'}</span>${laterBooks.length ? `<span title="Average severity and highest reported rating across later books">${escapeHtml(laterSummaryHeading)}<span class="block text-[9px] font-normal">avg severity / highest</span></span>` : ''}</div>
               <div>${outlookRows}</div>
             </div></div>
             ${laterBooks.length ? '' : '<p class="mt-3 border-t border-stone-100 pt-3 text-[11px] text-stone-500">This is the final book in the series.</p>'}
@@ -3572,8 +3575,15 @@
         button.addEventListener('click', () => {
           const seriesId = button.dataset.seriesId;
           if (!seriesId) return;
+          const list = button.closest('[data-series-list]');
+          const scrollLeft = list?.scrollLeft || 0;
+          const selectedBookId = button.dataset.seriesBookId;
           seriesOutlookSelections[seriesId] = button.dataset.seriesBookId;
           renderSeriesOutlook(book);
+          const updatedList = [...area.querySelectorAll('[data-series-list]')].find(element => element.dataset.seriesList === seriesId);
+          if (updatedList) updatedList.scrollLeft = scrollLeft;
+          const updatedButton = [...area.querySelectorAll('[data-series-book-id]')].find(element => element.dataset.seriesBookId === selectedBookId);
+          updatedButton?.focus({ preventScroll: true });
         });
       });
     }

@@ -2439,7 +2439,7 @@
                 onclick="selectBook('${escapeHtml(book.id)}')"
                 class="hidden md:table-row hover:bg-stone-50/90 transition cursor-pointer border-b border-stone-100 last:border-b-0 group"
               >
-                <td class="px-3.5 py-3">
+                <td class="sticky left-0 z-10 px-3.5 py-3 bg-white group-hover:bg-stone-50/90 shadow-[2px_0_4px_rgba(0,0,0,0.06)]">
                   <div class="flex items-center gap-3 min-w-[200px] max-w-[260px]">
                     <img
                       src="${escapeHtml(getBookCoverUrl(book.coverUrl, 'S', book.isbn))}"
@@ -2606,19 +2606,19 @@
           </div>
 
           <!-- Sortable Table -->
-          <div class="border border-stone-200 rounded-xl overflow-x-auto">
-            <table class="w-full text-left border-collapse">
+          <div class="border border-stone-200 rounded-xl overflow-x-auto md:max-h-[70vh] md:overflow-auto md:overscroll-contain">
+            <table class="w-full md:min-w-[1050px] text-left border-separate border-spacing-0">
               <thead class="hidden md:table-header-group bg-stone-50 border-b border-stone-200 text-[11px] font-semibold text-stone-600 select-none">
                 <tr>
-                  <th onclick="toggleBrowseSortColumn('title')" class="px-3.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Title${sortArrow('title')}</th>
-                  <th onclick="toggleBrowseSortColumn('author')" class="px-3 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Author${sortArrow('author')}</th>
-                  <th onclick="toggleBrowseSortColumn('year')" class="px-2.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Date${sortArrow('year')}</th>
-                  <th onclick="toggleBrowseSortColumn('genre')" class="px-2.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Genre${sortArrow('genre')}</th>
-                  <th onclick="toggleBrowseSortColumn('violence')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Violence${sortArrow('violence')}</th>
-                  <th onclick="toggleBrowseSortColumn('sex')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Sex &amp; Nudity${sortArrow('sex')}</th>
-                  <th onclick="toggleBrowseSortColumn('profanity')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Profanity${sortArrow('profanity')}</th>
-                  <th onclick="toggleBrowseSortColumn('substances')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Substances${sortArrow('substances')}</th>
-                  <th onclick="toggleBrowseSortColumn('intense')" class="px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Intense${sortArrow('intense')}</th>
+                  <th onclick="toggleBrowseSortColumn('title')" class="sticky left-0 top-0 z-30 bg-stone-50 border-b border-stone-200 px-3.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap shadow-[2px_0_4px_rgba(0,0,0,0.06)]">Title${sortArrow('title')}</th>
+                  <th onclick="toggleBrowseSortColumn('author')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-3 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Author${sortArrow('author')}</th>
+                  <th onclick="toggleBrowseSortColumn('year')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-2.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Date${sortArrow('year')}</th>
+                  <th onclick="toggleBrowseSortColumn('genre')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-2.5 py-2.5 cursor-pointer hover:text-stone-900 whitespace-nowrap">Genre${sortArrow('genre')}</th>
+                  <th onclick="toggleBrowseSortColumn('violence')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Violence${sortArrow('violence')}</th>
+                  <th onclick="toggleBrowseSortColumn('sex')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Sex &amp; Nudity${sortArrow('sex')}</th>
+                  <th onclick="toggleBrowseSortColumn('profanity')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Profanity${sortArrow('profanity')}</th>
+                  <th onclick="toggleBrowseSortColumn('substances')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Substances${sortArrow('substances')}</th>
+                  <th onclick="toggleBrowseSortColumn('intense')" class="sticky top-0 z-20 bg-stone-50 border-b border-stone-200 px-2.5 py-2.5 text-center cursor-pointer hover:text-stone-900 whitespace-nowrap">Intense${sortArrow('intense')}</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-stone-100 bg-white">

@@ -266,6 +266,9 @@
 
       <!-- User-Suggested Book Alternatives Section -->
       <section id="bookRecommendationsArea" class="hidden"></section>
+
+      <!-- Curated series links and later-book rating outlook -->
+      <section id="bookSeriesOutlookArea" class="hidden"></section>
     </div>
   </main>
 
@@ -429,11 +432,11 @@
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
           <label class="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-stone-900 cursor-pointer">
             <input id="modalSeriesCheckbox" type="checkbox" onchange="toggleModalSeriesCheckbox(this.checked)" class="rounded border-stone-300" />
-            <span>This book is part of a series</span>
+            <span>Add a series note</span>
           </label>
 
           <div id="modalSeriesNotesWrap" class="hidden space-y-2 pt-1">
-            <textarea id="modalSeriesInput" rows="3" maxlength="1000" oninput="updateModalSeriesNoteText(this.value)" placeholder="How does the series change in tone or content?" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400"></textarea>
+            <textarea id="modalSeriesInput" rows="3" maxlength="1000" oninput="updateModalSeriesNoteText(this.value)" placeholder="What changes in this book or later in the series?" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400"></textarea>
             <div class="flex items-center justify-between gap-2">
               <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer">
                 <input id="modalSeriesSpoilerCheckbox" type="checkbox" onchange="toggleModalSeriesSpoiler(this.checked)" class="w-4 h-4 rounded border-stone-300" />
@@ -980,15 +983,17 @@
         const book = BOOKS[bookId];
         if (!supabaseClient || !book || bookContentLoaded.has(bookId)) return;
         try {
-          const [notesRes, seriesRes, recsRes] = await Promise.all([
+          const [notesRes, seriesRes, recsRes, bookSeriesRes] = await Promise.all([
             this.fetchAllRows(() => supabaseClient.from('context_notes').select('id,book_id,category,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
             this.fetchAllRows(() => supabaseClient.from('series_notes').select('id,book_id,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
-            this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('id,book_id,recommended_book_id,recommended_title,recommended_author,recommended_cover_url,reason,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false }))
+            this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('id,book_id,recommended_book_id,recommended_title,recommended_author,recommended_cover_url,reason,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
+            supabaseClient.rpc('get_public_book_series', { p_book_id: bookId })
           ]);
           if (notesRes.error || seriesRes.error || recsRes.error) {
             console.warn('Could not load all book context.', notesRes.error || seriesRes.error || recsRes.error);
             return;
           }
+          if (bookSeriesRes.error) console.warn('Could not load book series links.', bookSeriesRes.error);
           const noteRows = notesRes.data || [];
           const seriesRows = seriesRes.data || [];
           const recommendationRows = recsRes.data || [];
@@ -1021,6 +1026,7 @@
             id: row.id, text: row.note_text, spoiler: Boolean(row.spoiler), votes: Number(row.upvotes) || 1,
             upvoted: upvotedSeriesIds.has(String(row.id)), isUserNote: ownSeriesIds.has(String(row.id))
           }));
+          book.seriesInfo = bookSeriesRes.error ? [] : (bookSeriesRes.data || []);
           book.recommendations = recommendationRows.map(row => ({
             id: row.id, recommendedBookId: row.recommended_book_id || null, title: row.recommended_title,
             author: row.recommended_author || 'Unknown', coverUrl: row.recommended_cover_url || 'https://placehold.co/120x180/e7e5e4/57534e?text=Book',
@@ -3406,8 +3412,8 @@
         <div class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
           <div class="flex items-center justify-between gap-2 pb-3 border-b border-stone-100">
             <div>
-              <h2 class="text-base font-bold text-stone-900">Series Progression &amp; Tone Notes</h2>
-              <p class="text-xs text-stone-500 mt-0.5">Reader-verified insights on how this book fits into the wider series.</p>
+              <h2 class="text-base font-bold text-stone-900">Series notes</h2>
+              <p class="text-xs text-stone-500 mt-0.5">Reader notes about this book and its place in the series.</p>
             </div>
             <span class="text-xs font-medium text-stone-600 bg-stone-100 px-2.5 py-1 rounded-full">${notes.length} note${notes.length === 1 ? '' : 's'}</span>
           </div>
@@ -3431,6 +3437,86 @@
           </div>
         </div>
       `;
+    }
+
+    function renderSeriesOutlook(book) {
+      const area = document.getElementById('bookSeriesOutlookArea');
+      if (!area) return;
+      const rows = Array.isArray(book?.seriesInfo) ? book.seriesInfo : [];
+      if (!rows.length) {
+        area.classList.add('hidden');
+        area.innerHTML = '';
+        return;
+      }
+
+      const seriesGroups = new Map();
+      rows.forEach(row => {
+        const key = String(row.series_id);
+        if (!seriesGroups.has(key)) seriesGroups.set(key, { name: row.series_name, books: [] });
+        seriesGroups.get(key).books.push({
+          id: String(row.book_id), title: row.book_title, author: row.book_author,
+          volume: Number(row.volume_number)
+        });
+      });
+
+      const seriesHtml = [...seriesGroups.values()].map(series => {
+        const orderedBooks = series.books.sort((a, b) => a.volume - b.volume);
+        const currentIndex = orderedBooks.findIndex(item => item.id === String(book.id));
+        if (currentIndex < 0) return '';
+        const laterBooks = orderedBooks.slice(currentIndex + 1);
+        const laterBookIds = new Set(laterBooks.map(item => item.id));
+        const outlookRows = laterBooks.length ? CATEGORIES.map(category => {
+          const votes = emptySeverityVotes();
+          communityCategoryVotes.forEach(row => {
+            if (laterBookIds.has(String(row.book_id)) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
+              votes[row.severity] += Number(row.vote_count) || 0;
+            }
+          });
+          const total = SEVERITY_ORDER.reduce((sum, level) => sum + votes[level], 0);
+          const thisBookVotes = emptySeverityVotes();
+          communityCategoryVotes.forEach(row => {
+            if (String(row.book_id) === String(book.id) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
+              thisBookVotes[row.severity] += Number(row.vote_count) || 0;
+            }
+          });
+          const thisBook = getCategoryStats(thisBookVotes);
+          const name = total ? SEVERITY_ORDER[Math.round(SEVERITY_ORDER.reduce((sum, level, index) => sum + index * votes[level], 0) / total)] : '—';
+          const peak = [...SEVERITY_ORDER].reverse().find(level => votes[level] > 0) || '—';
+          const thisLabel = thisBook.total ? thisBook.consensus : '—';
+          const thisCount = `${thisBook.total} ${thisBook.total === 1 ? 'rating' : 'ratings'}`;
+          const futureCount = `${total} ${total === 1 ? 'rating' : 'ratings'}`;
+          return `
+            <div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,.7fr)_minmax(0,1.4fr)] items-start gap-x-2 border-t border-stone-100 py-2">
+              <div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div>
+              <div class="min-w-0 text-[11px] text-stone-700">${thisLabel}<span class="block text-[10px] text-stone-400">${thisCount}</span></div>
+              <div class="min-w-0 text-[11px] text-stone-700">${total ? `${name} avg · ${peak} high` : 'No ratings yet'}<span class="block text-[10px] text-stone-400">${total ? `${futureCount}${total < 5 ? ' · early signal' : ''}` : ''}</span></div>
+            </div>`;
+        }).join('') : '';
+
+        const bookLinks = orderedBooks.map((item, index) => `
+          <button type="button" data-series-book-id="${escapeHtml(item.id)}" aria-current="${item.id === String(book.id) ? 'page' : 'false'}" class="shrink-0 rounded-lg border px-3 py-2 text-left transition ${item.id === String(book.id) ? 'border-stone-800 bg-stone-800 text-white' : 'border-stone-200 bg-white text-stone-700 hover:border-stone-400'}">
+            <span class="block text-[10px] ${item.id === String(book.id) ? 'text-stone-300' : 'text-stone-400'}">Book ${index + 1}</span>
+            <span class="block max-w-40 truncate text-xs font-semibold">${escapeHtml(item.title)}</span>
+          </button>`).join('');
+
+        return `
+          <div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-1">
+              <h2 class="text-sm font-bold text-stone-900">Later in ${escapeHtml(series.name)}</h2>
+              <span class="text-[11px] text-stone-500">Book ${currentIndex + 1} of ${orderedBooks.length} · ${laterBooks.length} ahead</span>
+            </div>
+            <div class="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">${bookLinks}</div>
+            ${laterBooks.length
+              ? `<div class="grid grid-cols-[minmax(0,1.15fr)_minmax(0,.7fr)_minmax(0,1.4fr)] gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>This book</span><span>Later avg · high</span></div><div>${outlookRows}</div>`
+              : '<p class="border-t border-stone-100 pt-3 text-xs text-stone-500">This is the final book in the series.</p>'}
+          </div>`;
+      }).join('');
+
+      area.innerHTML = seriesHtml;
+      area.classList.toggle('hidden', !seriesHtml);
+      area.querySelectorAll('[data-series-book-id]').forEach(button => {
+        button.addEventListener('click', () => selectBook(button.dataset.seriesBookId));
+      });
     }
 
     function toggleSeriesSpoiler(noteId) {
@@ -3640,6 +3726,7 @@
         `;
         renderSeriesNotesSection(book);
         renderRecommendationsSection(book);
+        renderSeriesOutlook(book);
         return;
       }
 
@@ -3700,6 +3787,7 @@
       contentArea.innerHTML = `${emptyContextNotesPrompt}${categoryCardsHtml}${reportLinkHtml}`;
       renderSeriesNotesSection(book);
       renderRecommendationsSection(book);
+      renderSeriesOutlook(book);
       renderAuthorQueueBanner();
     }
 

@@ -487,7 +487,7 @@
             <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onRateCaptchaSuccess" data-expired-callback="onRateCaptchaExpired"></div>
           </div>
           <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
-          <div class="text-[11px] text-stone-400">Saved ratings appear on this shared book page.</div>
+          <div class="text-[11px] text-stone-500">Submit or update your rating to save your notes.</div>
         </div>
         <div class="flex items-center justify-end gap-2">
           <button type="button" onclick="closeRateModal()" class="min-h-11 px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
@@ -4156,7 +4156,7 @@
       const current = ensureModalCatNoteState(catId);
       const cleanHtml = (current.text || '').trim();
       if (!stripHtmlTags(cleanHtml)) {
-        showToast('Write a context note first before staging');
+        showToast('Write a note before adding another');
         return;
       }
       const existingId = current.editingExistingNoteId || null;
@@ -4175,12 +4175,12 @@
       const addBtn = document.getElementById(`modal-note-stage-btn-${catId}`);
       if (ed) ed.value = '';
       if (spoilerBox) spoilerBox.checked = false;
-      if (addBtn) addBtn.textContent = '✓ Add Note';
+      if (addBtn) addBtn.textContent = 'Add another note';
 
       renderStagedNotesList(catId);
       updateModalNoteButtonState(catId);
       if (ed) ed.focus();
-      showToast(existingId ? 'Note updated in draft — click Update Rating to save' : 'Note staged — add another or click Submit Rating');
+      showToast(existingId ? 'Note edit added to draft. Submit or update your rating to save it.' : 'Note added to draft. Submit or update your rating to save it.');
     }
 
     function removeStagedModalCategoryNote(catId, stagedId) {
@@ -4205,20 +4205,20 @@
       }
       listEl.classList.remove('hidden');
       listEl.innerHTML = `
-        <div class="text-[11px] font-semibold text-stone-500">Your Notes (${current.staged.length})</div>
+        <div class="text-[11px] font-semibold text-stone-500">Notes ready to submit (${current.staged.length})</div>
         <div class="space-y-1.5">
           ${current.staged.map(item => `
             <div class="flex items-start justify-between gap-2 p-2.5 rounded-lg bg-white border border-stone-200 text-xs">
               <div class="flex-1 min-w-0 space-y-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  ${item.existingNoteId ? `<span class="inline-block text-[10px] font-medium text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded">Saved</span>` : `<span class="inline-block text-[10px] font-medium text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">New</span>`}
+                  ${item.existingNoteId ? `<span class="inline-block text-[10px] font-medium text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded">Existing note</span>` : `<span class="inline-block text-[10px] font-medium text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded">Draft</span>`}
                   ${item.spoiler ? `<span class="inline-block text-[10px] font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">Spoiler</span>` : ''}
                 </div>
                 <div class="plain-text-content text-stone-700 leading-snug">${escapeHtml(plainTextFromHtml(item.text))}</div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <button type="button" onclick="editStagedModalCategoryNote('${escapeHtml(catId)}', '${escapeHtml(String(item.id))}')" class="text-stone-500 hover:text-stone-900 text-[11px] font-medium px-1.5 py-0.5 rounded hover:bg-stone-100 cursor-pointer" title="Edit note">✎ Edit</button>
-                <button type="button" onclick="removeStagedModalCategoryNote('${escapeHtml(catId)}', '${escapeHtml(String(item.id))}')" class="text-stone-400 hover:text-rose-700 text-xs px-1 cursor-pointer" title="Remove note">✕</button>
+                <button type="button" onclick="removeStagedModalCategoryNote('${escapeHtml(catId)}', '${escapeHtml(String(item.id))}')" class="text-stone-400 hover:text-rose-700 text-xs px-1 cursor-pointer" title="Remove note" aria-label="Remove note">✕</button>
               </div>
             </div>
           `).join('')}
@@ -4242,18 +4242,26 @@
       const totalCount = stagedCount + (hasDraftContent ? 1 : 0);
 
       if (noteState.open) {
-        btn.textContent = stagedCount > 0 ? `− Hide context (${stagedCount})` : '− Hide context';
+        btn.textContent = stagedCount > 0 ? `Hide notes (${stagedCount})` : 'Hide note editor';
       } else if (totalCount > 0) {
-        btn.textContent = `✎ Context (${totalCount})`;
+        btn.textContent = stagedCount > 0 ? `+ Add another note (${stagedCount})` : '+ Continue note';
       } else {
-        btn.textContent = '+ Add context';
+        btn.textContent = '+ Write a note';
       }
 
-        btn.className = `min-h-9 text-[11px] font-medium px-2 py-1 rounded border transition cursor-pointer ${
+      btn.className = `min-h-9 text-[11px] font-medium px-2 py-1 rounded border transition cursor-pointer ${
         noteState.open || totalCount > 0
           ? 'border-stone-400 bg-stone-200 text-stone-900'
           : 'border-stone-200 bg-white text-stone-600'
       }`;
+
+      const addBtn = document.getElementById(`modal-note-stage-btn-${catId}`);
+      if (addBtn) {
+        addBtn.disabled = !hasDraftContent;
+        addBtn.textContent = noteState.editingExistingNoteId ? 'Save note edit' : 'Add note & write another';
+        addBtn.classList.toggle('opacity-50', !hasDraftContent);
+        addBtn.classList.toggle('cursor-not-allowed', !hasDraftContent);
+      }
     }
 
     function updateModalCategoryUI(catId) {
@@ -4288,6 +4296,9 @@
         const selected = modalDraftVotes[cat.id];
         const noteState = ensureModalCatNoteState(cat.id);
         const totalCount = noteState.staged.length + (stripHtmlTags(noteState.text).length > 0 ? 1 : 0);
+        const noteToggleText = noteState.open
+          ? (noteState.staged.length > 0 ? `Hide notes (${noteState.staged.length})` : 'Hide note editor')
+          : (noteState.staged.length > 0 ? `+ Add another note (${noteState.staged.length})` : (totalCount > 0 ? '+ Continue note' : '+ Write a note'));
         const buttons = SEVERITY_ORDER.map(lvl => {
           const isSelected = selected === lvl;
           return `<button id="modal-sev-btn-${escapeHtml(cat.id)}-${lvl}" type="button" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="min-h-10 py-2 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
@@ -4297,16 +4308,17 @@
           <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold text-stone-900">${escapeHtml(cat.title)}</span>
-              <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="min-h-9 text-[11px] font-medium px-2 py-1 rounded border transition cursor-pointer ${noteState.open || totalCount > 0 ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteState.open ? '− Hide context' : (totalCount > 0 ? `✎ Context (${totalCount})` : '+ Add context')}</button>
+              <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="min-h-9 text-[11px] font-medium px-2 py-1 rounded border transition cursor-pointer ${noteState.open || totalCount > 0 ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteToggleText}</button>
             </div>
             <div class="grid grid-cols-4 gap-1.5">${buttons}</div>
             <div id="modal-note-wrap-${escapeHtml(cat.id)}" class="${noteState.open ? '' : 'hidden'} pt-1.5 space-y-2.5">
               <div id="modal-staged-notes-${escapeHtml(cat.id)}" class="${noteState.staged.length > 0 ? '' : 'hidden'} space-y-1.5"></div>
-              <textarea id="modal-note-editor-${escapeHtml(cat.id)}" rows="3" maxlength="1000" oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)" placeholder="What should readers know?" class="w-full min-h-20 text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(noteState.text))}</textarea>
+              <p class="text-[11px] text-stone-500">Submitting your rating saves this note. Add another to write more.</p>
+              <textarea id="modal-note-editor-${escapeHtml(cat.id)}" rows="3" maxlength="1000" aria-label="Context note for ${escapeHtml(cat.title)}" oninput="updateModalCategoryNoteText('${escapeHtml(cat.id)}', this.value)" placeholder="What should readers know about ${escapeHtml(cat.title.toLowerCase())}?" class="w-full min-h-20 text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400">${escapeHtml(plainTextFromHtml(noteState.text))}</textarea>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer"><input id="modal-note-spoiler-${escapeHtml(cat.id)}" type="checkbox" ${noteState.spoiler ? 'checked' : ''} onchange="toggleModalCategoryNoteSpoiler('${escapeHtml(cat.id)}', this.checked)" class="rounded border-stone-300" /><span>Contains spoiler</span></label>
                 <div class="flex items-center gap-1.5">
-                  <button id="modal-note-stage-btn-${escapeHtml(cat.id)}" type="button" onclick="stageModalCategoryNote('${escapeHtml(cat.id)}')" class="min-h-9 text-[11px] font-semibold text-white bg-stone-800 hover:bg-stone-950 px-2.5 py-1 rounded transition cursor-pointer">✓ Add Note</button>
+                  <button id="modal-note-stage-btn-${escapeHtml(cat.id)}" type="button" onclick="stageModalCategoryNote('${escapeHtml(cat.id)}')" class="min-h-9 text-[11px] font-semibold text-white bg-stone-800 hover:bg-stone-950 px-2.5 py-1 rounded transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">Add note &amp; write another</button>
                 </div>
               </div>
             </div>

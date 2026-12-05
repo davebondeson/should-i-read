@@ -3453,7 +3453,7 @@
       const seriesGroups = new Map();
       rows.forEach(row => {
         const key = String(row.series_id);
-        if (!seriesGroups.has(key)) seriesGroups.set(key, { name: row.series_name, books: [] });
+        if (!seriesGroups.has(key)) seriesGroups.set(key, { id: key, name: row.series_name, books: [] });
         seriesGroups.get(key).books.push({
           id: String(row.book_id), title: row.book_title, author: row.book_author,
           volume: Number(row.volume_number)

@@ -1305,6 +1305,7 @@
     let modalSeriesFlowVolume = 1;
     let modalSeriesCurrentSeriesId = null;
     let modalSeriesSearchTimers = { primary: null, additional: null };
+    let modalSeriesSearchTokens = { primary: 0, additional: 0 };
     let suggestSearchDebounceTimer = null;
     let synopsisExpanded = false;
     let editingBookSynopsis = false;
@@ -4172,6 +4173,7 @@
         if (stagedList) stagedList.innerHTML = '';
       }
       const controllerKey = `series${side[0].toUpperCase()}${side.slice(1)}`;
+      modalSeriesSearchTokens[side] = (modalSeriesSearchTokens[side] || 0) + 1;
       catalogSearchControllers[controllerKey]?.abort();
       clearTimeout(modalSeriesSearchTimers[side]);
       const prefix = side === 'primary' ? 'modalSeriesPrimaryBook' : 'modalSeriesAdditionalBook';
@@ -4246,6 +4248,7 @@
           const dropdown = document.getElementById(`${prefix}Dropdown`);
           const card = document.getElementById(`${prefix}Card`);
           const controllerKey = `series${side[0].toUpperCase()}${side.slice(1)}`;
+          modalSeriesSearchTokens[side] = (modalSeriesSearchTokens[side] || 0) + 1;
           catalogSearchControllers[controllerKey]?.abort();
           clearTimeout(modalSeriesSearchTimers[side]);
           if (input) input.value = '';
@@ -4329,6 +4332,10 @@
         return;
       }
       const prefix = side === 'primary' ? 'modalSeriesPrimaryBook' : 'modalSeriesAdditionalBook';
+      const controllerKey = `series${side[0].toUpperCase()}${side.slice(1)}`;
+      modalSeriesSearchTokens[side] = (modalSeriesSearchTokens[side] || 0) + 1;
+      catalogSearchControllers[controllerKey]?.abort();
+      clearTimeout(modalSeriesSearchTimers[side]);
       const dropdown = document.getElementById(`${prefix}Dropdown`);
       const card = document.getElementById(`${prefix}Card`);
       if (dropdown) dropdown.classList.add('hidden');
@@ -4386,6 +4393,7 @@
       }
       catalogSearchControllers[controllerKey]?.abort();
       clearTimeout(modalSeriesSearchTimers[side]);
+      const searchToken = modalSeriesSearchTokens[side] = (modalSeriesSearchTokens[side] || 0) + 1;
       if (!query) { dropdown.classList.add('hidden'); return; }
 
       const normalizeMatch = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -4400,6 +4408,10 @@
           return rank(a) - rank(b);
         });
       const render = (remote = [], loading = false) => {
+        const liveInput = document.getElementById(`${prefix}Input`);
+        if (searchToken !== modalSeriesSearchTokens[side] ||
+            String(liveInput?.value || '').trim().toLowerCase() !== query.toLowerCase() ||
+            (side === 'primary' && modalSeriesPrimaryBook)) return;
         const remoteUnique = remote.filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && !local.some(indexed =>
           indexed.id === candidate.id ||
           (normalizeIsbn(indexed.isbn) && normalizeIsbn(indexed.isbn) === normalizeIsbn(candidate.isbn)) ||
@@ -4421,10 +4433,11 @@
         catalogSearchControllers[controllerKey] = controller;
         try {
           const results = await fetchCatalogResults(query, 6, controller.signal);
+          if (controller.signal.aborted || searchToken !== modalSeriesSearchTokens[side]) return;
           results.forEach(candidate => { liveSearchResultsCache[candidate.id] = candidate; });
           render(results);
         } catch (error) {
-          if (error.name !== 'AbortError') render([]);
+          if (error.name !== 'AbortError' && searchToken === modalSeriesSearchTokens[side]) render([]);
         }
       }, 350);
     }

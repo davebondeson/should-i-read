@@ -475,13 +475,20 @@
             <label class="block text-[11px] font-medium text-stone-600">This is book number
               <input id="modalSeriesVolumeInput" type="number" min="1" max="999" value="1" class="mt-1 w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
             </label>
+            <p class="text-[11px] leading-relaxed text-stone-500">For book 2 or later, add the book before it to build from book 1.</p>
+            <div>
+              <label for="modalSeriesPreviousBookInput" class="block text-[11px] font-medium text-stone-600">What came before? <span class="font-normal text-stone-400">(optional)</span></label>
+              <input id="modalSeriesPreviousBookInput" type="text" placeholder="Search the index or catalog" oninput="handleSeriesBookSearch(this.value, 'previous')" onfocus="handleSeriesBookSearch(this.value, 'previous')" class="mt-1 w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
+              <div id="modalSeriesPreviousBookDropdown" class="hidden relative mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden max-h-48 overflow-y-auto"></div>
+              <div id="modalSeriesPreviousBookCard" class="hidden mt-2"></div>
+            </div>
             <div>
               <label for="modalSeriesNextBookInput" class="block text-[11px] font-medium text-stone-600">What comes next? <span class="font-normal text-stone-400">(optional)</span></label>
-              <input id="modalSeriesNextBookInput" type="text" placeholder="Search for the next book" oninput="handleSeriesNextBookSearch(this.value)" onfocus="handleSeriesNextBookSearch(this.value)" class="mt-1 w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
+              <input id="modalSeriesNextBookInput" type="text" placeholder="Search the index or catalog" oninput="handleSeriesBookSearch(this.value, 'next')" onfocus="handleSeriesBookSearch(this.value, 'next')" class="mt-1 w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
               <div id="modalSeriesNextBookDropdown" class="hidden relative mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden max-h-48 overflow-y-auto"></div>
               <div id="modalSeriesNextBookCard" class="hidden mt-2"></div>
             </div>
-            <p class="text-[11px] leading-relaxed text-stone-500">The next book will be added as unrated. You can rate it next or come back later.</p>
+            <p class="text-[11px] leading-relaxed text-stone-500">Already indexed books stay linked. New books are added unrated.</p>
           </div>
         </div>
       </div>
@@ -1106,38 +1113,29 @@
         }
       },
 
-      async proposeBookSeries(book, seriesName, volumeNumber, nextBook = null) {
+      async proposeBookSeries(book, seriesName, volumeNumber, previousBook = null, nextBook = null) {
         if (!supabaseClient) return { ok: false, reason: 'Database is unavailable' };
         const { user, reason } = await this.ensureSession(true);
         if (!user) return { ok: false, reason: reason || 'Verification required' };
-        const { data, error } = await supabaseClient.rpc('propose_book_series_with_current_book', {
+        const toSeriesBook = candidate => candidate ? {
+          id: candidate.id,
+          title: candidate.title,
+          author: candidate.author || 'Unknown',
+          year: candidate.year || null,
+          isbn: normalizeIsbn(candidate.isbn),
+          genre: candidate.genre || null,
+          audience: candidate.audience || 'Adult',
+          pages: candidate.pages || null,
+          coverUrl: candidate.coverUrl || null,
+          description: candidate.description || null,
+          subjects: Array.isArray(candidate.subjects) ? candidate.subjects.slice(0, 20) : []
+        } : null;
+        const { data, error } = await supabaseClient.rpc('propose_book_series_with_neighbors', {
           p_series_name: seriesName,
-          p_current_book: {
-            id: book.id,
-            title: book.title,
-            author: book.author || 'Unknown',
-            year: book.year || null,
-            isbn: normalizeIsbn(book.isbn),
-            genre: book.genre || null,
-            audience: book.audience || 'Adult',
-            pages: book.pages || null,
-            coverUrl: book.coverUrl || null,
-            description: book.description || null,
-            subjects: Array.isArray(book.subjects) ? book.subjects.slice(0, 20) : []
-          },
+          p_current_book: toSeriesBook(book),
           p_current_volume: volumeNumber,
-          p_next_book: nextBook ? {
-            id: nextBook.id,
-            title: nextBook.title,
-            author: nextBook.author,
-            year: nextBook.year,
-            isbn: normalizeIsbn(nextBook.isbn),
-            genre: nextBook.genre,
-            audience: nextBook.audience,
-            coverUrl: nextBook.coverUrl,
-            description: nextBook.description,
-            subjects: Array.isArray(nextBook.subjects) ? nextBook.subjects.slice(0, 20) : []
-          } : null
+          p_previous_book: toSeriesBook(previousBook),
+          p_next_book: toSeriesBook(nextBook)
         });
         return error ? { ok: false, reason: error.message } : { ok: true, data };
       },
@@ -1284,8 +1282,9 @@
     let postRatingThanksMessage = POST_RATING_THANKS_MESSAGES[0];
     let authorQueueCache = {};
     let modalIsPartOfSeries = false;
+    let modalSeriesPreviousBook = null;
     let modalSeriesNextBook = null;
-    let modalSeriesSearchTimer = null;
+    let modalSeriesSearchTimers = { previous: null, next: null };
     let suggestSearchDebounceTimer = null;
     let synopsisExpanded = false;
     let editingBookSynopsis = false;
@@ -4108,7 +4107,10 @@
       modalIsPartOfSeries = checked;
       document.getElementById('modalSeriesLinkFields')?.classList.toggle('hidden', !checked);
       if (checked) document.getElementById('modalSeriesNameInput')?.focus();
-      else clearModalSeriesNextBook();
+      else {
+        clearModalSeriesBook('previous');
+        clearModalSeriesBook('next');
+      }
       updateRatingModalSubmitLabel();
     }
 
@@ -4129,64 +4131,97 @@
         : (userSubmittedRatings[currentBookId] ? 'Update Rating' : 'Submit Rating');
     }
 
-    function clearModalSeriesNextBook() {
-      modalSeriesNextBook = null;
-      const input = document.getElementById('modalSeriesNextBookInput');
-      const dropdown = document.getElementById('modalSeriesNextBookDropdown');
-      const card = document.getElementById('modalSeriesNextBookCard');
+    function clearModalSeriesBook(side) {
+      if (side === 'previous') modalSeriesPreviousBook = null;
+      else modalSeriesNextBook = null;
+      const controllerKey = side === 'previous' ? 'seriesPreviousBook' : 'seriesNextBook';
+      catalogSearchControllers[controllerKey]?.abort();
+      clearTimeout(modalSeriesSearchTimers[side]);
+      const prefix = side === 'previous' ? 'modalSeriesPreviousBook' : 'modalSeriesNextBook';
+      const input = document.getElementById(`${prefix}Input`);
+      const dropdown = document.getElementById(`${prefix}Dropdown`);
+      const card = document.getElementById(`${prefix}Card`);
       if (input) input.value = '';
       if (dropdown) { dropdown.classList.add('hidden'); dropdown.innerHTML = ''; }
       if (card) { card.classList.add('hidden'); card.innerHTML = ''; }
     }
 
-    function selectModalSeriesNextBook(bookId) {
-      const candidate = BOOKS[bookId] || liveSearchResultsCache[bookId];
-      if (!candidate || isMultiBookCollection(candidate) || candidate.id === currentBookId) {
+    function selectModalSeriesBook(bookId, side) {
+      const rawCandidate = BOOKS[bookId] || liveSearchResultsCache[bookId];
+      if (!rawCandidate || isMultiBookCollection(rawCandidate) || rawCandidate.id === currentBookId) {
         showToast('Choose a different individual book for the series');
         return;
       }
-      modalSeriesNextBook = candidate;
-      const dropdown = document.getElementById('modalSeriesNextBookDropdown');
-      const card = document.getElementById('modalSeriesNextBookCard');
+      const normalizeMatch = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const candidateIsbn = normalizeIsbn(rawCandidate.isbn);
+      const indexedMatch = Object.values(BOOKS).find(book => book.id === rawCandidate.id ||
+        (book.id !== currentBookId && candidateIsbn && normalizeIsbn(book.isbn) === candidateIsbn) ||
+        (book.id !== currentBookId && normalizeMatch(book.title) === normalizeMatch(rawCandidate.title) && normalizeMatch(book.author) === normalizeMatch(rawCandidate.author))
+      );
+      const candidate = indexedMatch || rawCandidate;
+      if (candidate.id === currentBookId) {
+        showToast('Choose a different individual book for the series');
+        return;
+      }
+      if (side === 'previous') modalSeriesPreviousBook = candidate;
+      else modalSeriesNextBook = candidate;
+      const prefix = side === 'previous' ? 'modalSeriesPreviousBook' : 'modalSeriesNextBook';
+      const dropdown = document.getElementById(`${prefix}Dropdown`);
+      const card = document.getElementById(`${prefix}Card`);
       if (dropdown) dropdown.classList.add('hidden');
       if (card) {
         card.classList.remove('hidden');
-        card.innerHTML = `<div class="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white p-2.5"><div class="min-w-0"><div class="truncate text-xs font-semibold text-stone-900">${escapeHtml(candidate.title)}</div><div class="truncate text-[11px] text-stone-500">${escapeHtml(candidate.author)}</div></div><button type="button" onclick="clearModalSeriesNextBook()" class="min-h-10 px-2 text-xs text-stone-500" aria-label="Remove next book">✕</button></div>`;
+        card.innerHTML = `<div class="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white p-2.5"><div class="min-w-0"><div class="truncate text-xs font-semibold text-stone-900">${escapeHtml(candidate.title)}</div><div class="truncate text-[11px] text-stone-500">${escapeHtml(candidate.author)} · ${BOOKS[candidate.id] ? 'Already in the index' : 'Will be added unrated'}</div></div><button type="button" onclick="clearModalSeriesBook('${side}')" class="min-h-10 px-2 text-xs text-stone-500" aria-label="Remove selected book">✕</button></div>`;
       }
-      const input = document.getElementById('modalSeriesNextBookInput');
+      const input = document.getElementById(`${prefix}Input`);
       if (input) input.value = candidate.title;
     }
 
-    function handleSeriesNextBookSearch(rawQuery) {
+    function handleSeriesBookSearch(rawQuery, side) {
       const query = String(rawQuery || '').trim();
-      const dropdown = document.getElementById('modalSeriesNextBookDropdown');
-      if (!dropdown || modalSeriesNextBook) return;
-      catalogSearchControllers.seriesNextBook?.abort();
-      clearTimeout(modalSeriesSearchTimer);
+      const prefix = side === 'previous' ? 'modalSeriesPreviousBook' : 'modalSeriesNextBook';
+      const dropdown = document.getElementById(`${prefix}Dropdown`);
+      const selected = side === 'previous' ? modalSeriesPreviousBook : modalSeriesNextBook;
+      const controllerKey = side === 'previous' ? 'seriesPreviousBook' : 'seriesNextBook';
+      if (!dropdown) return;
+      if (selected && query.toLowerCase() === String(selected.title || '').toLowerCase()) return;
+      if (selected) {
+        if (side === 'previous') modalSeriesPreviousBook = null;
+        else modalSeriesNextBook = null;
+        const card = document.getElementById(`${prefix}Card`);
+        card?.classList.add('hidden');
+      }
+      catalogSearchControllers[controllerKey]?.abort();
+      clearTimeout(modalSeriesSearchTimers[side]);
       if (!query) { dropdown.classList.add('hidden'); return; }
+
+      const normalizeMatch = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const lower = query.toLowerCase();
-      const local = Object.values(BOOKS).filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && `${candidate.title} ${candidate.author}`.toLowerCase().includes(lower));
+      const local = Object.values(BOOKS).filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && `${candidate.title || ''} ${candidate.author || ''}`.toLowerCase().includes(lower));
       const render = (remote = [], loading = false) => {
-        const combined = [];
-        const seen = new Set();
-        [...local, ...remote].forEach(candidate => {
-          const key = `${candidate.title.toLowerCase()}|${candidate.author.toLowerCase()}`;
-          if (!seen.has(key)) { seen.add(key); combined.push(candidate); }
-        });
+        const remoteUnique = remote.filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && !local.some(indexed =>
+          indexed.id === candidate.id ||
+          (normalizeIsbn(indexed.isbn) && normalizeIsbn(indexed.isbn) === normalizeIsbn(candidate.isbn)) ||
+          (normalizeMatch(indexed.title) === normalizeMatch(candidate.title) && normalizeMatch(indexed.author) === normalizeMatch(candidate.author))
+        ));
+        const items = [
+          ...local.slice(0, 5).map(candidate => ({ candidate, source: 'Already in index' })),
+          ...remoteUnique.slice(0, Math.max(0, 6 - Math.min(local.length, 5))).map(candidate => ({ candidate, source: 'Catalog' }))
+        ];
         dropdown.classList.remove('hidden');
-        dropdown.innerHTML = loading && !combined.length
+        dropdown.innerHTML = loading && !items.length
           ? '<div class="px-3 py-2 text-xs text-stone-500">Searching books…</div>'
-          : combined.slice(0, 6).map(candidate => `<button type="button" onclick="selectModalSeriesNextBook('${escapeHtml(candidate.id)}')" class="block w-full border-b border-stone-100 px-3 py-2 text-left last:border-0 hover:bg-stone-50"><span class="block truncate text-xs font-semibold text-stone-900">${escapeHtml(candidate.title)}</span><span class="block truncate text-[11px] text-stone-500">${escapeHtml(candidate.author)}</span></button>`).join('') || `<div class="px-3 py-2 text-xs text-stone-500">${loading ? 'Searching books…' : 'No matching books found.'}</div>`;
+          : items.map(({ candidate, source }) => `<button type="button" onclick="selectModalSeriesBook('${escapeHtml(candidate.id)}', '${side}')" class="block w-full border-b border-stone-100 px-3 py-2 text-left last:border-0 hover:bg-stone-50"><span class="block truncate text-xs font-semibold text-stone-900">${escapeHtml(candidate.title)}</span><span class="block truncate text-[11px] text-stone-500">${escapeHtml(candidate.author)} · ${source}</span></button>`).join('') || `<div class="px-3 py-2 text-xs text-stone-500">${loading ? 'Searching books…' : 'No matching books found.'}</div>`;
       };
       render([], query.length >= 3);
       if (query.length < 3) return;
-      modalSeriesSearchTimer = setTimeout(async () => {
+      modalSeriesSearchTimers[side] = setTimeout(async () => {
         const controller = new AbortController();
-        catalogSearchControllers.seriesNextBook = controller;
+        catalogSearchControllers[controllerKey] = controller;
         try {
-          const results = await fetchCatalogResults(query, 5, controller.signal);
+          const results = await fetchCatalogResults(query, 6, controller.signal);
           results.forEach(candidate => { liveSearchResultsCache[candidate.id] = candidate; });
-          render(results.filter(candidate => candidate.id !== currentBookId));
+          render(results);
         } catch (error) {
           if (error.name !== 'AbortError') render([]);
         }
@@ -4222,10 +4257,14 @@
       });
       clearModalSuggestedBook();
       const existingSeries = Array.isArray(book.seriesInfo) ? book.seriesInfo[0] : null;
+      const existingPreviousSeriesBook = existingSeries
+        ? [...book.seriesInfo].filter(row => Number(row.volume_number) < Number(existingSeries.volume_number)).sort((a, b) => Number(b.volume_number) - Number(a.volume_number))[0]
+        : null;
       const existingNextSeriesBook = existingSeries
         ? [...book.seriesInfo].filter(row => Number(row.volume_number) > Number(existingSeries.volume_number)).sort((a, b) => Number(a.volume_number) - Number(b.volume_number))[0]
         : null;
       modalIsPartOfSeries = Boolean(existingSeries);
+      modalSeriesPreviousBook = null;
       modalSeriesNextBook = null;
       const sCheck = document.getElementById('modalSeriesCheckbox');
       const sWrap = document.getElementById('modalSeriesLinkFields');
@@ -4235,9 +4274,13 @@
       if (sWrap) sWrap.classList.toggle('hidden', !modalIsPartOfSeries);
       if (sName) sName.value = existingSeries?.series_name || '';
       if (sVolume) sVolume.value = existingSeries?.volume_number || 1;
-      clearModalSeriesNextBook();
+      clearModalSeriesBook('previous');
+      clearModalSeriesBook('next');
+      if (existingPreviousSeriesBook && BOOKS[existingPreviousSeriesBook.book_id]) {
+        selectModalSeriesBook(existingPreviousSeriesBook.book_id, 'previous');
+      }
       if (existingNextSeriesBook && BOOKS[existingNextSeriesBook.book_id]) {
-        selectModalSeriesNextBook(existingNextSeriesBook.book_id);
+        selectModalSeriesBook(existingNextSeriesBook.book_id, 'next');
       }
       const normalizedCurrentGenre = existing?.genre
         ? normalizeGenre(existing.genre)
@@ -4977,6 +5020,10 @@
         showToast('Add a series name and a book number from 1 to 999');
         return;
       }
+      if (hasSeriesProposal && modalSeriesPreviousBook && seriesVolume === 1) {
+        showToast('Book 1 cannot have a previous volume');
+        return;
+      }
       const previousSubmission = userSubmittedRatings[currentBookId];
       const previousVotes = previousSubmission?.votes || {};
       const isUpdate = Object.keys(previousVotes).length > 0;
@@ -5189,7 +5236,7 @@
       let seriesNextBookForRating = null;
       let seriesProposalFailure = null;
       if (hasSeriesProposal) {
-        const proposalRes = await db.proposeBookSeries(book, seriesName, seriesVolume, modalSeriesNextBook);
+        const proposalRes = await db.proposeBookSeries(book, seriesName, seriesVolume, modalSeriesPreviousBook, modalSeriesNextBook);
         if (!proposalRes.ok) {
           seriesProposalFailure = proposalRes.reason || 'Could not save series';
           if (isSeriesOnly) {
@@ -5202,13 +5249,21 @@
             saveGuestQuotaToday(guestRatingsUsedToday);
             updateGuestQuotaBanner();
           }
+          const previousBookId = proposalRes.data?.previous_book_id;
           const nextBookId = proposalRes.data?.next_book_id;
-          if (modalSeriesNextBook && nextBookId) {
-            if (!BOOKS[nextBookId]) BOOKS[nextBookId] = { ...modalSeriesNextBook, id: nextBookId };
-            BOOKS[nextBookId].status = 'unrated';
-            BOOKS[nextBookId].contributorCount = 0;
-            seriesNextBookForRating = BOOKS[nextBookId];
-          }
+          const ensureLinkedBook = (bookId, selectedBook) => {
+            if (!bookId || !selectedBook) return null;
+            if (!BOOKS[bookId]) {
+              BOOKS[bookId] = { ...selectedBook, id: bookId, status: 'unrated', contributorCount: 0 };
+            }
+            return BOOKS[bookId];
+          };
+          const previousSeriesBook = ensureLinkedBook(previousBookId, modalSeriesPreviousBook);
+          const nextSeriesBook = ensureLinkedBook(nextBookId, modalSeriesNextBook);
+          const previousNeedsRating = previousSeriesBook && !Object.keys(userSubmittedRatings[previousBookId]?.votes || {}).length;
+          const nextNeedsRating = nextSeriesBook && !Object.keys(userSubmittedRatings[nextBookId]?.votes || {}).length;
+          if (previousNeedsRating) seriesNextBookForRating = previousSeriesBook;
+          else if (nextNeedsRating) seriesNextBookForRating = nextSeriesBook;
           bookContentLoaded.delete(book.id);
           await db.hydrateBookContent(book.id);
         }

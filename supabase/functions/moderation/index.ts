@@ -155,7 +155,7 @@ Deno.serve(async (req) => {
       ...(recommendations.data || []).map((item) => asFeedItem(item, 'Book suggestion', [item.recommended_title, item.recommended_author, item.reason].filter(Boolean).join(' — '))),
       ...Array.from(ratingGroups.values()).map(({ item, content }) => asFeedItem(item, 'Rating', content)),
     ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 60);
-    const flaggedNotes = (reviewFlags.data || []).map((row) => {
+    const flaggedNotes = (reviewFlags.data || []).filter((row) => row.context_notes && !row.context_notes.moderation_hidden_at).map((row) => {
       const item = row.context_notes;
       if (!item) return null;
       return {
@@ -170,7 +170,7 @@ Deno.serve(async (req) => {
         book_author: item.books?.author || '',
         flagged_terms_count: Number(row.flagged_count) || 0,
       };
-    }).filter((item): item is NonNullable<typeof item> => Boolean(item) && !item.moderation_hidden_at)
+    })
       .sort((a, b) => b.flagged_terms_count - a.flagged_terms_count || Date.parse(b.created_at) - Date.parse(a.created_at))
       .slice(0, 10);
     const hiddenNotes = [

@@ -1192,8 +1192,6 @@
         const { error } = await supabaseClient.from('context_notes').delete().eq('id', noteId);
         if (error) return { ok: false, reason: error.message };
         return { ok: true };
-      },
-
       }
     };
 

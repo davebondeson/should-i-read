@@ -477,7 +477,7 @@
             </label>
             <p class="text-[11px] leading-relaxed text-stone-500">For book 2 or later, add the book before it to build from book 1.</p>
             <div>
-              <label for="modalSeriesPreviousBookInput" class="block text-[11px] font-medium text-stone-600">What came before? <span class="font-normal text-stone-400">(optional)</span></label>
+              <label for="modalSeriesPreviousBookInput" class="block text-[11px] font-medium text-stone-600">What came before?</label>
               <input id="modalSeriesPreviousBookInput" type="text" placeholder="Search the index or catalog" oninput="handleSeriesBookSearch(this.value, 'previous')" onfocus="handleSeriesBookSearch(this.value, 'previous')" class="mt-1 w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
               <div id="modalSeriesPreviousBookDropdown" class="hidden relative mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden max-h-48 overflow-y-auto"></div>
               <div id="modalSeriesPreviousBookCard" class="hidden mt-2"></div>
@@ -4197,7 +4197,15 @@
 
       const normalizeMatch = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const lower = query.toLowerCase();
-      const local = Object.values(BOOKS).filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && `${candidate.title || ''} ${candidate.author || ''}`.toLowerCase().includes(lower));
+      const local = Object.values(BOOKS)
+        .filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && `${candidate.title || ''} ${candidate.author || ''}`.toLowerCase().includes(lower))
+        .sort((a, b) => {
+          const rank = candidate => {
+            const title = String(candidate.title || '').toLowerCase();
+            return title === lower ? 0 : title.startsWith(lower) ? 1 : title.includes(lower) ? 2 : 3;
+          };
+          return rank(a) - rank(b);
+        });
       const render = (remote = [], loading = false) => {
         const remoteUnique = remote.filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && !local.some(indexed =>
           indexed.id === candidate.id ||
@@ -5022,6 +5030,11 @@
       }
       if (hasSeriesProposal && modalSeriesPreviousBook && seriesVolume === 1) {
         showToast('Book 1 cannot have a previous volume');
+        return;
+      }
+      if (hasSeriesProposal && seriesVolume > 1 && !modalSeriesPreviousBook) {
+        showToast('Add the book before this one to build the series from book 1');
+        document.getElementById('modalSeriesPreviousBookInput')?.focus();
         return;
       }
       const previousSubmission = userSubmittedRatings[currentBookId];

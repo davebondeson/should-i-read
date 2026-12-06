@@ -41,7 +41,7 @@
   }
   </script>
 
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/assets/tailwind.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- hCaptcha Bot Protection -->
   <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
@@ -1409,6 +1409,7 @@
     let userSubmittedRatings = {};
     let communityCategoryVotes = [];
     let currentUserContributionRows = {};
+    let userSeriesFeedCache = { userId: null, ratedBookIdsKey: null, series: [], loading: false };
     const bookContentLoaded = new Set();
 
     function getCategoryStats(votes) {
@@ -1545,6 +1546,112 @@
         : [];
 
       return { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook };
+    }
+
+
+    function getUserRatedContentBookIds() {
+      return Object.entries(userSubmittedRatings || {})
+        .filter(([, submission]) => Object.keys(submission?.votes || {}).length > 0)
+        .map(([bookId]) => String(bookId));
+    }
+
+    async function loadUserSeriesFeed(ratedBookIds) {
+      if (!supabaseClient || !currentSupabaseUserId) return;
+      const userId = currentSupabaseUserId;
+      const ratedBookIdsKey = [...new Set(ratedBookIds)].sort().join('|');
+      if (userSeriesFeedCache.userId === userId && userSeriesFeedCache.ratedBookIdsKey === ratedBookIdsKey) return;
+
+      const requestCache = { userId, ratedBookIdsKey, series: [], loading: true };
+      userSeriesFeedCache = requestCache;
+      if (!ratedBookIds.length) {
+        requestCache.loading = false;
+        return;
+      }
+
+      const ratedMemberships = await supabaseClient
+        .from('book_series_books')
+        .select('series_id,book_id')
+        .in('book_id', ratedBookIds);
+      if (ratedMemberships.error) {
+        console.warn('Could not load the user series feed:', ratedMemberships.error.message);
+        requestCache.loading = false;
+        return;
+      }
+
+      const seriesIds = [...new Set((ratedMemberships.data || []).map(row => String(row.series_id)))];
+      if (!seriesIds.length) {
+        requestCache.loading = false;
+        return;
+      }
+
+      const [memberships, seriesRows] = await Promise.all([
+        supabaseClient.from('book_series_books').select('series_id,book_id,volume_number').in('series_id', seriesIds),
+        supabaseClient.from('book_series').select('id,name').in('id', seriesIds)
+      ]);
+      if (memberships.error || seriesRows.error) {
+        console.warn('Could not load the user series feed:', memberships.error?.message || seriesRows.error?.message);
+        requestCache.loading = false;
+        return;
+      }
+
+      const names = new Map((seriesRows.data || []).map(row => [String(row.id), row.name]));
+      const groups = new Map();
+      (memberships.data || []).forEach(row => {
+        const seriesId = String(row.series_id);
+        if (!groups.has(seriesId)) groups.set(seriesId, { id: seriesId, name: names.get(seriesId) || 'Book series', members: [] });
+        groups.get(seriesId).members.push({ bookId: String(row.book_id), volumeNumber: Number(row.volume_number) });
+      });
+      requestCache.series = [...groups.values()];
+      requestCache.loading = false;
+
+      if (userSeriesFeedCache === requestCache && currentView === 'contributions' && currentSupabaseUserId === userId) {
+        renderContributionsPage();
+      }
+    }
+
+    function getUnfinishedRatedSeries(ratedBookIds) {
+      const ratedIds = new Set(ratedBookIds.map(String));
+      return userSeriesFeedCache.series
+        .filter(series => series.members.some(member => ratedIds.has(member.bookId)))
+        .map(series => ({
+          ...series,
+          unratedBooks: series.members
+            .filter(member => {
+              const book = BOOKS[member.bookId];
+              return book && (book.status === 'unrated' || getBookRatingReaderCount(book) === 0);
+            })
+            .sort((a, b) => a.volumeNumber - b.volumeNumber)
+            .map(member => ({ ...member, book: BOOKS[member.bookId] }))
+        }))
+        .filter(series => series.unratedBooks.length > 0)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    function renderUnfinishedSeriesPrompts(seriesRows) {
+      if (!seriesRows.length) return '';
+      return `
+        <section class="space-y-3" aria-label="Unrated books in series you have rated">
+          <div>
+            <h2 class="text-sm font-bold text-stone-900">Help finish a series</h2>
+            <p class="mt-1 text-xs text-stone-500">You rated a book in these series. Help readers by rating the rest.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            ${seriesRows.map(series => `
+              <article class="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-2.5">
+                <h3 class="text-sm font-semibold text-stone-900">${escapeHtml(series.name)}</h3>
+                <p class="text-[11px] text-stone-600">${series.unratedBooks.length} ${series.unratedBooks.length === 1 ? 'book still needs' : 'books still need'} a first rating.</p>
+                <div class="flex flex-wrap gap-2">
+                  ${series.unratedBooks.map(({ bookId, volumeNumber, book }) => `
+                    <button type="button" onclick="rateUnratedSeriesBook('${escapeHtml(bookId)}')" aria-label="Rate ${escapeHtml(book.title)}" class="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-left text-xs font-medium text-stone-800 hover:bg-amber-100 transition cursor-pointer">
+                      <span class="shrink-0 text-[10px] text-stone-500">${volumeNumber}.</span><span class="min-w-0 break-words">${escapeHtml(book.title)}</span><span aria-hidden="true" class="shrink-0 text-amber-800">Rate →</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        </section>
+      `;
     }
 
     function getUserAchievementSummary(noteHelpfulVotes) {
@@ -3164,6 +3271,11 @@
       setTimeout(() => openRateModal(), 60);
     }
 
+    function rateUnratedSeriesBook(bookId) {
+      selectBook(bookId);
+      setTimeout(() => openRateModal(), 60);
+    }
+
     function renderContributionsPage() {
       document.title = "Should I Read? — My Content";
       const area = document.getElementById('contributionsViewArea');
@@ -3184,6 +3296,9 @@
         return;
       }
       const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook } = getUserContributionsSummary();
+      const contentRatedBookIds = getUserRatedContentBookIds();
+      loadUserSeriesFeed(contentRatedBookIds);
+      const unfinishedRatedSeries = getUnfinishedRatedSeries(contentRatedBookIds);
       const manageableNotes = userNotes;
       const achievementSummary = getUserAchievementSummary(noteHelpfulVotes);
       const ratingTendency = getUserRatingTendency();
@@ -3285,6 +3400,7 @@
           </div>
           ${renderAchievementsCard(achievementSummary)}
           ${renderRatingTendencyCard(ratingTendency)}
+          ${renderUnfinishedSeriesPrompts(unfinishedRatedSeries)}
           <div class="space-y-3"><h2 class="text-sm font-bold text-stone-900">Books You’ve Rated</h2><div class="space-y-2.5">${ratedBooksHtml}</div></div>
           <div class="space-y-3 pt-2 border-t border-stone-100"><h2 class="text-sm font-bold text-stone-900">Your Notes</h2><div class="space-y-2.5">${userNotesHtml}</div></div>
         </div>

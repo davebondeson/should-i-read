@@ -1729,23 +1729,26 @@
 
     function getUserAchievementSummary(noteHelpfulVotes) {
       const ratedBookIds = new Set();
-      let matchingReaderRatings = 0;
+      let matchingBooks = 0;
 
       Object.entries(userSubmittedRatings || {}).forEach(([bookId, submission]) => {
         const book = BOOKS[bookId];
-        Object.entries(submission.votes || {}).forEach(([categoryId, severity]) => {
-          if (!SEVERITY_ORDER.includes(severity)) return;
-          ratedBookIds.add(bookId);
+        const submittedRatings = Object.entries(submission.votes || {})
+          .filter(([, severity]) => SEVERITY_ORDER.includes(severity));
+        if (!submittedRatings.length) return;
 
+        ratedBookIds.add(bookId);
+        const everyRatingMatched = submittedRatings.every(([categoryId, severity]) => {
           // The aggregate includes this reader's current vote.
           const matchingTotal = Number(book?.ratings?.[categoryId]?.votes?.[severity]) || 0;
-          matchingReaderRatings += Math.max(0, matchingTotal - 1);
+          return matchingTotal > 1;
         });
+        if (everyRatingMatched) matchingBooks += 1;
       });
 
       return {
         booksRated: ratedBookIds.size,
-        matchingReaderRatings,
+        matchingBooks,
         helpfulNoteVotes: Math.max(0, Number(noteHelpfulVotes) || 0)
       };
     }
@@ -1793,7 +1796,7 @@
     function renderAchievementsCard(achievementSummary) {
       const tracks = [
         { title: 'Books rated', detail: 'Help readers see what’s in a book.', icon: '📚', count: achievementSummary.booksRated, unit: 'books', singularUnit: 'book', tiers: [1, 5, 10, 20, 40, 100], progressColor: 'bg-amber-500' },
-        { title: 'Ratings in agreement', detail: 'Other readers matched your ratings.', icon: '🤝', count: achievementSummary.matchingReaderRatings, unit: 'matches', singularUnit: 'match', tiers: [1, 5, 10, 25, 50, 100], progressColor: 'bg-sky-600' },
+        { title: 'Ratings in agreement', detail: 'Other readers matched all your ratings for a book.', icon: '🤝', count: achievementSummary.matchingBooks, unit: 'books', singularUnit: 'book', tiers: [1, 5, 10, 25, 50, 100], progressColor: 'bg-sky-600' },
         { title: 'Helpful notes', detail: 'Readers found your notes useful.', icon: '💬', count: achievementSummary.helpfulNoteVotes, unit: 'votes', singularUnit: 'vote', tiers: [1, 5, 10, 25, 50, 100], progressColor: 'bg-emerald-600' }
       ];
       const earnedBadges = tracks.reduce((total, track) => total + track.tiers.filter(tier => track.count >= tier).length, 0);

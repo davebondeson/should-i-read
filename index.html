@@ -423,7 +423,7 @@
           </div>
           <select
             id="modalBookGenreSelect"
-            onchange="modalDraftGenre = this.value"
+            onchange="modalDraftGenre = this.value; updateRatingModalSubmitLabel()"
             class="min-h-11 text-xs font-medium text-stone-900 bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400 cursor-pointer sm:w-52 shrink-0"
           ></select>
         </div>
@@ -492,7 +492,7 @@
             <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onRateCaptchaSuccess" data-expired-callback="onRateCaptchaExpired"></div>
           </div>
           <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
-          <div class="text-[11px] text-stone-500">Submit or update your rating to save your notes.</div>
+          <div class="text-[11px] text-stone-500">Signed-in readers can save series info on its own.</div>
         </div>
         <div class="flex items-center justify-end gap-2">
           <button type="button" onclick="closeRateModal()" class="min-h-11 px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
@@ -985,7 +985,7 @@
         const book = BOOKS[bookId];
         if (!supabaseClient || !book || bookContentLoaded.has(bookId)) return;
         try {
-          const [notesRes, seriesRes, recsRes, bookSeriesRes] = await Promise.all([
+          const [notesRes, recsRes, bookSeriesRes] = await Promise.all([
             this.fetchAllRows(() => supabaseClient.from('context_notes').select('id,book_id,category,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
             this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('id,book_id,recommended_book_id,recommended_title,recommended_author,recommended_cover_url,reason,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
             supabaseClient.rpc('get_public_book_series', { p_book_id: bookId })
@@ -3968,6 +3968,7 @@
       if (searchInput) searchInput.value = '';
       if (reasonInput) reasonInput.value = '';
       if (dropdown) dropdown.classList.add('hidden');
+      updateRatingModalSubmitLabel();
     }
 
     function selectModalSuggestedBook(bookId) {
@@ -3987,6 +3988,7 @@
         author: candidate.author,
         coverUrl: candidate.coverUrl
       };
+      updateRatingModalSubmitLabel();
       const cardEl = document.getElementById('modalSuggestedBookCard');
       const searchWrap = document.getElementById('modalSuggestSearchWrap');
       const reasonWrap = document.getElementById('modalSuggestReasonWrap');
@@ -4090,6 +4092,24 @@
       document.getElementById('modalSeriesLinkFields')?.classList.toggle('hidden', !checked);
       if (checked) document.getElementById('modalSeriesNameInput')?.focus();
       else clearModalSeriesNextBook();
+      updateRatingModalSubmitLabel();
+    }
+
+    function updateRatingModalSubmitLabel() {
+      const button = document.getElementById('submitRatingBtn');
+      if (!button) return;
+      const book = BOOKS[currentBookId];
+      const hasVotes = Object.keys(modalDraftVotes || {}).length > 0;
+      const hasNotes = Object.values(modalDraftNotes || {}).some(state =>
+        (state.staged || []).length > 0 || Boolean(stripHtmlTags(state.text || '').trim()) ||
+        (state.deletedNoteIds || []).length > 0
+      );
+      const hasGenreChange = Boolean(book && modalDraftGenre &&
+        normalizeGenre(modalDraftGenre) !== normalizeGenre(book.genre, book.subjects, book.title, book.description));
+      const isSeriesOnly = modalIsPartOfSeries && !hasVotes && !hasNotes && !modalSuggestedBook && !hasGenreChange;
+      button.textContent = isSeriesOnly
+        ? (isVerifiedUser ? 'Save Series Info' : 'Sign In to Save Series')
+        : (userSubmittedRatings[currentBookId] ? 'Update Rating' : 'Submit Rating');
     }
 
     function clearModalSeriesNextBook() {
@@ -4214,6 +4234,7 @@
       document.getElementById('submitRatingBtn').textContent = existing ? 'Update Rating' : 'Submit Rating';
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
       renderModalCategories();
+      updateRatingModalSubmitLabel();
       updateGuestQuotaBanner();
       const captchaBox = document.getElementById('rateModalCaptchaContainer');
       if (captchaBox) {
@@ -4269,6 +4290,7 @@
       const current = ensureModalCatNoteState(catId);
       current.text = value;
       updateModalNoteButtonState(catId);
+      updateRatingModalSubmitLabel();
     }
 
     function toggleModalCategoryNoteSpoiler(catId, checked) {
@@ -4340,6 +4362,7 @@
 
       renderStagedNotesList(catId);
       updateModalNoteButtonState(catId);
+      updateRatingModalSubmitLabel();
       if (ed) ed.focus();
       showToast(existingId ? 'Note edit added to draft. Submit or update your rating to save it.' : 'Note added to draft. Submit or update your rating to save it.');
     }
@@ -4353,6 +4376,7 @@
       current.staged = current.staged.filter(item => String(item.id) !== String(stagedId));
       renderStagedNotesList(catId);
       updateModalNoteButtonState(catId);
+      updateRatingModalSubmitLabel();
     }
 
     function renderStagedNotesList(catId) {
@@ -4494,6 +4518,7 @@
       if (modalDraftVotes[catId] === level) delete modalDraftVotes[catId];
       else modalDraftVotes[catId] = level;
       updateModalCategoryUI(catId);
+      updateRatingModalSubmitLabel();
     }
 
     function normalizeTitleKey(title) {
@@ -4876,7 +4901,7 @@
       } finally {
         submitBtn.disabled = false;
         submitBtn.removeAttribute('aria-busy');
-        submitBtn.textContent = userSubmittedRatings[currentBookId] ? 'Update Rating' : 'Submit Rating';
+        updateRatingModalSubmitLabel();
       }
     }
 
@@ -4944,9 +4969,16 @@
         (chosenGenre && chosenGenre !== currentCleanGenre) ||
         (previousVotedGenre && chosenGenre !== previousVotedGenre)
       );
+      const isSeriesOnly = hasSeriesProposal && selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasGenreChange;
 
       if (selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasSeriesProposal && !hasGenreChange) {
-        showToast('Select a severity level, add a note, or adjust genre');
+        showToast('Add a rating, note, suggestion, or series info');
+        return;
+      }
+
+      if (isSeriesOnly && !isVerifiedUser) {
+        showToast('Sign in to save series info on its own');
+        openAuthModal();
         return;
       }
 
@@ -5114,7 +5146,7 @@
       }
 
       // Check sync response and roll back local state if database write fails
-      if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || hasSeriesProposal || hasGenreChange) {
+      if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || hasGenreChange) {
         const syncRes = await db.syncRating(
           book,
           modalDraftVotes,
@@ -5143,10 +5175,15 @@
       }
 
       let seriesNextBookForRating = null;
+      let seriesProposalFailure = null;
       if (hasSeriesProposal) {
         const proposalRes = await db.proposeBookSeries(book, seriesName, seriesVolume, modalSeriesNextBook);
         if (!proposalRes.ok) {
-          showToast(`Rating saved, but series link needs another try: ${proposalRes.reason || 'Could not save series'}`);
+          seriesProposalFailure = proposalRes.reason || 'Could not save series';
+          if (isSeriesOnly) {
+            showToast(`Could not save series info: ${seriesProposalFailure}`);
+            return;
+          }
         } else {
           const nextBookId = proposalRes.data?.next_book_id;
           if (modalSeriesNextBook && nextBookId) {
@@ -5217,7 +5254,11 @@
         triggerAuthorQueueAfterRating(book);
       }
       const recommendationOnly = hasSuggestion && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesProposal && !hasGenreChange;
-      if (duplicateRecAlreadyUpvoted && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesProposal && !hasGenreChange) {
+      if (seriesProposalFailure) {
+        showToast(`Rating saved, but series link needs another try: ${seriesProposalFailure}`);
+      } else if (isSeriesOnly) {
+        showToast('Series info saved. Thanks for helping readers!');
+      } else if (duplicateRecAlreadyUpvoted && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesProposal && !hasGenreChange) {
         showToast('You already supported this recommendation');
       } else {
         showToast(recommendationOnly ? 'Book recommendation saved!' : 'Saved to the shared book page.');

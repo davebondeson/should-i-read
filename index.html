@@ -1054,10 +1054,11 @@
         const book = BOOKS[bookId];
         if (!supabaseClient || !book || bookContentLoaded.has(bookId)) return;
         try {
-          const [notesRes, recsRes, bookSeriesRes] = await Promise.all([
+          const [notesRes, recsRes, bookSeriesRes, ratingSummaryRes] = await Promise.all([
             this.fetchAllRows(() => supabaseClient.from('context_notes').select('id,book_id,category,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
             this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('id,book_id,recommended_book_id,recommended_title,recommended_author,recommended_cover_url,reason,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
-            supabaseClient.rpc('get_public_book_series', { p_book_id: bookId })
+            supabaseClient.rpc('get_public_book_series', { p_book_id: bookId }),
+            supabaseClient.rpc('get_public_rating_summary', { p_book_id: String(bookId) })
           ]);
           if (notesRes.error || recsRes.error) {
             console.warn('Could not load all book context.', notesRes.error || recsRes.error);
@@ -1066,6 +1067,27 @@
           if (bookSeriesRes.error) console.warn('Could not load book series links.', bookSeriesRes.error);
           const noteRows = notesRes.data || [];
           const recommendationRows = recsRes.data || [];
+          if (ratingSummaryRes.error) {
+            console.warn('Could not load book rating summary.', ratingSummaryRes.error);
+          } else if (Array.isArray(ratingSummaryRes.data)) {
+            const ratingRows = ratingSummaryRes.data;
+            const bookKey = String(bookId);
+            communityCategoryVotes = communityCategoryVotes.filter(row => String(row.book_id) !== bookKey).concat(ratingRows);
+            CATEGORIES.forEach(category => {
+              if (book.ratings?.[category.id]) book.ratings[category.id].votes = emptySeverityVotes();
+            });
+            ratingRows.forEach(row => {
+              if (String(row.book_id) !== bookKey || !book.ratings?.[row.category]) return;
+              book.ratings[row.category].votes[row.severity] =
+                (book.ratings[row.category].votes[row.severity] || 0) + (Number(row.vote_count) || 0);
+            });
+            const generalSummary = ratingRows.find(row => (row.rating_lens || 'general') === 'general');
+            if (generalSummary && Number.isFinite(Number(generalSummary.reader_count))) {
+              book.contributorCount = Number(generalSummary.reader_count);
+            } else if (ratingRows.length === 0) {
+              book.contributorCount = 0;
+            }
+          }
           const [noteUpvotes, recommendationUpvotes] = isVerifiedUser
             ? await Promise.all([
                 noteRows.length ? supabaseClient.from('note_upvotes').select('note_id').in('note_id', noteRows.map(row => row.id)) : Promise.resolve({ data: [], error: null }),

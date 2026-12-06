@@ -746,6 +746,7 @@
         verifiedUserEmail = '';
       }
       updateGuestQuotaBanner();
+      updateRatingModalSubmitLabel();
       syncSiteTheme();
       document.getElementById('homeCreateAccountLink')?.classList.toggle('hidden', isVerifiedUser);
       if (currentView === 'contributions') renderContributionsPage();

@@ -1412,23 +1412,21 @@
     }
 
     function getBookCoverUrl(url, size = 'M', isbn = null) {
-      if (!url || typeof url !== 'string' || url.includes('placehold.co')) return '/book-cover-placeholder.svg';
-      const resizedUrl = url.replace(/-(?:S|M|L)\.jpg(?=([?#]|$))/i, `-${size}.jpg`);
-      try {
-        const cover = new URL(resizedUrl, window.location.origin);
-        if (cover.hostname === 'covers.openlibrary.org') {
-          return resizedUrl;
-        }
-      } catch (e) {}
-      return resizedUrl;
+      const lookupIsbn = normalizeIsbn(isbn);
+      const hasUsableUrl = typeof url === 'string' && url &&
+        url !== '/book-cover-placeholder.svg' && !url.includes('placehold.co');
+      if (!hasUsableUrl) {
+        return lookupIsbn ? `/api/book-cover?isbn=${encodeURIComponent(lookupIsbn)}` : '/book-cover-placeholder.svg';
+      }
+      return url.replace(/-(?:S|M|L)\\.jpg(?=([?#]|$))/i, `-${size}.jpg`);
     }
 
     function getBookCoverFallbackUrl(url, isbn = null) {
-      if (!url || typeof url !== 'string') return '';
+      const lookupIsbn = normalizeIsbn(isbn);
+      if (!lookupIsbn || !url || typeof url !== 'string') return '';
       try {
         const cover = new URL(url, window.location.origin);
-        const lookupIsbn = normalizeIsbn(isbn);
-        if (cover.hostname === 'covers.openlibrary.org' && lookupIsbn) {
+        if (cover.hostname === 'covers.openlibrary.org') {
           return `/api/book-cover?isbn=${encodeURIComponent(lookupIsbn)}`;
         }
       } catch (e) {}
@@ -5833,6 +5831,16 @@
             if (!bookId || !selectedBook) return null;
             if (!BOOKS[bookId]) {
               BOOKS[bookId] = { ...selectedBook, id: bookId, status: 'unrated', contributorCount: 0 };
+            } else {
+              const existingBook = BOOKS[bookId];
+              const existingCover = existingBook.coverUrl;
+              const selectedCover = selectedBook.coverUrl;
+              const existingCoverMissing = !existingCover || existingCover === '/book-cover-placeholder.svg' || existingCover.includes('placehold.co');
+              const selectedCoverUsable = selectedCover && selectedCover !== '/book-cover-placeholder.svg' && !selectedCover.includes('placehold.co');
+              if (existingCoverMissing && selectedCoverUsable) existingBook.coverUrl = selectedCover;
+              if (!normalizeIsbn(existingBook.isbn) && normalizeIsbn(selectedBook.isbn)) {
+                existingBook.isbn = normalizeIsbn(selectedBook.isbn);
+              }
             }
             return BOOKS[bookId];
           };

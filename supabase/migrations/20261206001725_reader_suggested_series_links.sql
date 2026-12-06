@@ -166,7 +166,10 @@ BEGIN
       next_id, next_title, next_author, nullif(p_next_book ->> 'year', 'N/A'), next_isbn,
       nullif(p_next_book ->> 'genre', ''), coalesce(nullif(p_next_book ->> 'audience', ''), 'Adult'),
       nullif(p_next_book ->> 'coverUrl', ''), left(nullif(p_next_book ->> 'description', ''), 5000),
-      'unrated', 0, coalesce(ARRAY(SELECT left(jsonb_array_elements_text(coalesce(p_next_book -> 'subjects', '[]'::jsonb)), 100)), '{}'::text[])
+      'unrated', 0, coalesce(ARRAY(
+        SELECT left(subject.value, 100)
+        FROM jsonb_array_elements_text(coalesce(p_next_book -> 'subjects', '[]'::jsonb)) AS subject(value)
+      ), '{}'::text[])
     ) ON CONFLICT (id) DO NOTHING;
   END IF;
 

@@ -428,24 +428,6 @@
           ></select>
         </div>
 
-        <!-- Series Progression / Tone Notes Section -->
-        <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
-          <label class="inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-stone-900 cursor-pointer">
-            <input id="modalSeriesCheckbox" type="checkbox" onchange="toggleModalSeriesCheckbox(this.checked)" class="rounded border-stone-300" />
-            <span>Add a series note</span>
-          </label>
-
-          <div id="modalSeriesNotesWrap" class="hidden space-y-2 pt-1">
-            <textarea id="modalSeriesInput" rows="3" maxlength="1000" oninput="updateModalSeriesNoteText(this.value)" placeholder="What changes in this book or later in the series?" class="w-full text-xs bg-white border border-stone-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-stone-400"></textarea>
-            <div class="flex items-center justify-between gap-2">
-              <label class="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer">
-                <input id="modalSeriesSpoilerCheckbox" type="checkbox" onchange="toggleModalSeriesSpoiler(this.checked)" class="w-4 h-4 rounded border-stone-300" />
-                <span>Contains series spoiler</span>
-              </label>
-            </div>
-          </div>
-        </div>
-
         <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
         <div id="modalCategoryPickers" class="space-y-3"></div>
 
@@ -480,6 +462,26 @@
               placeholder="Why recommend this? (e.g., Similar epic scope, but fade-to-black romance)"
               class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
             />
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
+          <label class="flex min-h-11 items-start gap-2.5 text-xs font-semibold text-stone-900 cursor-pointer">
+            <input id="modalSeriesCheckbox" type="checkbox" onchange="toggleModalSeriesCheckbox(this.checked)" class="mt-0.5 rounded border-stone-300" />
+            <span>This book is part of a series?<span class="mt-0.5 block text-[11px] font-normal leading-relaxed text-stone-500">If yes, help us complete the series so readers have good info before starting.</span></span>
+          </label>
+          <div id="modalSeriesLinkFields" class="hidden space-y-2.5 pt-1">
+            <input id="modalSeriesNameInput" type="text" maxlength="120" placeholder="Series name" class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
+            <label class="block text-[11px] font-medium text-stone-600">This is book number
+              <input id="modalSeriesVolumeInput" type="number" min="1" max="999" value="1" class="mt-1 w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
+            </label>
+            <div>
+              <label for="modalSeriesNextBookInput" class="block text-[11px] font-medium text-stone-600">What comes next? <span class="font-normal text-stone-400">(optional)</span></label>
+              <input id="modalSeriesNextBookInput" type="text" placeholder="Search for the next book" oninput="handleSeriesNextBookSearch(this.value)" onfocus="handleSeriesNextBookSearch(this.value)" class="mt-1 w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
+              <div id="modalSeriesNextBookDropdown" class="hidden relative mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden max-h-48 overflow-y-auto"></div>
+              <div id="modalSeriesNextBookCard" class="hidden mt-2"></div>
+            </div>
+            <p class="text-[11px] leading-relaxed text-stone-500">The next book will be added as unrated. You can rate it next or come back later.</p>
           </div>
         </div>
       </div>
@@ -985,30 +987,25 @@
         try {
           const [notesRes, seriesRes, recsRes, bookSeriesRes] = await Promise.all([
             this.fetchAllRows(() => supabaseClient.from('context_notes').select('id,book_id,category,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
-            this.fetchAllRows(() => supabaseClient.from('series_notes').select('id,book_id,note_text,spoiler,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
             this.fetchAllRows(() => supabaseClient.from('book_recommendations').select('id,book_id,recommended_book_id,recommended_title,recommended_author,recommended_cover_url,reason,upvotes,created_at').eq('book_id', bookId).order('upvotes', { ascending: false })),
             supabaseClient.rpc('get_public_book_series', { p_book_id: bookId })
           ]);
-          if (notesRes.error || seriesRes.error || recsRes.error) {
-            console.warn('Could not load all book context.', notesRes.error || seriesRes.error || recsRes.error);
+          if (notesRes.error || recsRes.error) {
+            console.warn('Could not load all book context.', notesRes.error || recsRes.error);
             return;
           }
           if (bookSeriesRes.error) console.warn('Could not load book series links.', bookSeriesRes.error);
           const noteRows = notesRes.data || [];
-          const seriesRows = seriesRes.data || [];
           const recommendationRows = recsRes.data || [];
-          const [noteUpvotes, seriesUpvotes, recommendationUpvotes] = isVerifiedUser
+          const [noteUpvotes, recommendationUpvotes] = isVerifiedUser
             ? await Promise.all([
                 noteRows.length ? supabaseClient.from('note_upvotes').select('note_id').in('note_id', noteRows.map(row => row.id)) : Promise.resolve({ data: [], error: null }),
-                seriesRows.length ? supabaseClient.from('series_note_upvotes').select('series_note_id').in('series_note_id', seriesRows.map(row => row.id)) : Promise.resolve({ data: [], error: null }),
                 recommendationRows.length ? supabaseClient.from('recommendation_upvotes').select('recommendation_id').in('recommendation_id', recommendationRows.map(row => row.id)) : Promise.resolve({ data: [], error: null })
               ])
-            : [{ data: [] }, { data: [] }, { data: [] }];
+            : [{ data: [] }, { data: [] }];
           const upvotedNoteIds = new Set((noteUpvotes.data || []).map(row => String(row.note_id)));
-          const upvotedSeriesIds = new Set((seriesUpvotes.data || []).map(row => String(row.series_note_id)));
           const upvotedRecommendationIds = new Set((recommendationUpvotes.data || []).map(row => String(row.recommendation_id)));
           const ownNoteIds = new Set((currentUserContributionRows.context_notes || []).map(row => String(row.id)));
-          const ownSeriesIds = new Set((currentUserContributionRows.series_notes || []).map(row => String(row.id)));
           const ownRecommendationIds = new Set((currentUserContributionRows.book_recommendations || []).map(row => String(row.id)));
 
           CATEGORIES.forEach(category => {
@@ -1022,10 +1019,7 @@
               isUserNote: ownNoteIds.has(String(row.id))
             });
           });
-          book.seriesNotes = seriesRows.map(row => ({
-            id: row.id, text: row.note_text, spoiler: Boolean(row.spoiler), votes: Number(row.upvotes) || 1,
-            upvoted: upvotedSeriesIds.has(String(row.id)), isUserNote: ownSeriesIds.has(String(row.id))
-          }));
+          book.seriesNotes = [];
           book.seriesInfo = bookSeriesRes.error ? [] : (bookSeriesRes.data || []);
           book.recommendations = recommendationRows.map(row => ({
             id: row.id, recommendedBookId: row.recommended_book_id || null, title: row.recommended_title,
@@ -1041,7 +1035,7 @@
         }
       },
 
-      async syncRating(book, votesMap, notesEntries, recommendationObj = null, seriesNoteObj = null, updatedNotes = [], deletedNotes = [], createdLocalNotes = []) {
+      async syncRating(book, votesMap, notesEntries, recommendationObj = null, updatedNotes = [], deletedNotes = [], createdLocalNotes = []) {
         if (!supabaseClient) return { ok: false, reason: 'not-configured' };
         try {
           const { user, reason: authReason } = await this.ensureSession(true);
@@ -1082,10 +1076,7 @@
               spoiler: Boolean(note.spoiler)
             })),
             p_deleted_note_ids: deletedNotes.map(note => note.noteId).filter(isUuid),
-            p_series_note: seriesNoteObj ? {
-              note_text: seriesNoteObj.text,
-              spoiler: Boolean(seriesNoteObj.spoiler)
-            } : null,
+            p_series_note: null,
             p_recommendation: recommendationObj ? {
               recommended_book_id: recommendationObj.recommendedBookId || null,
               recommended_title: recommendationObj.title,
@@ -1102,13 +1093,36 @@
           (data?.note_ids || []).forEach((id, idx) => {
             if (createdLocalNotes[idx]) createdLocalNotes[idx].id = id;
           });
-          if (seriesNoteObj && data?.series_note_id) seriesNoteObj.id = data.series_note_id;
           if (recommendationObj && data?.recommendation_id) recommendationObj.id = data.recommendation_id;
           return { ok: true };
         } catch (err) {
           console.error('Supabase sync error:', err);
           return { ok: false, reason: err.message };
         }
+      },
+
+      async proposeBookSeries(book, seriesName, volumeNumber, nextBook = null) {
+        if (!supabaseClient) return { ok: false, reason: 'Database is unavailable' };
+        const { user, reason } = await this.ensureSession(true);
+        if (!user) return { ok: false, reason: reason || 'Verification required' };
+        const { data, error } = await supabaseClient.rpc('propose_book_series', {
+          p_series_name: seriesName,
+          p_current_book_id: book.id,
+          p_current_volume: volumeNumber,
+          p_next_book: nextBook ? {
+            id: nextBook.id,
+            title: nextBook.title,
+            author: nextBook.author,
+            year: nextBook.year,
+            isbn: normalizeIsbn(nextBook.isbn),
+            genre: nextBook.genre,
+            audience: nextBook.audience,
+            coverUrl: nextBook.coverUrl,
+            description: nextBook.description,
+            subjects: Array.isArray(nextBook.subjects) ? nextBook.subjects.slice(0, 20) : []
+          } : null
+        });
+        return error ? { ok: false, reason: error.message } : { ok: true, data };
       },
 
       async toggleUpvoteRecord({ table, fkColumn, parentTable, targetId, shouldUpvote }) {
@@ -1154,16 +1168,6 @@
         });
       },
 
-      toggleSeriesNoteUpvote(seriesNoteId, shouldUpvote) {
-        return this.toggleUpvoteRecord({
-          table: 'series_note_upvotes',
-          fkColumn: 'series_note_id',
-          parentTable: 'series_notes',
-          targetId: seriesNoteId,
-          shouldUpvote
-        });
-      },
-
       toggleRecommendationUpvote(recId, shouldUpvote) {
         return this.toggleUpvoteRecord({
           table: 'recommendation_upvotes',
@@ -1190,20 +1194,6 @@
         return { ok: true };
       },
 
-      async editSeriesNote(noteId, text, spoiler) {
-        if (!supabaseClient) return { ok: true };
-        if (!isUuid(noteId)) return { ok: false, reason: 'unsynced-note' };
-        const { error } = await supabaseClient.from('series_notes').update({ note_text: text, spoiler }).eq('id', noteId);
-        if (error) return { ok: false, reason: error.message };
-        return { ok: true };
-      },
-
-      async deleteSeriesNote(noteId) {
-        if (!supabaseClient) return { ok: true };
-        if (!isUuid(noteId)) return { ok: false, reason: 'unsynced-note' };
-        const { error } = await supabaseClient.from('series_notes').delete().eq('id', noteId);
-        if (error) return { ok: false, reason: error.message };
-        return { ok: true };
       }
     };
 
@@ -1279,8 +1269,8 @@
     let postRatingThanksMessage = POST_RATING_THANKS_MESSAGES[0];
     let authorQueueCache = {};
     let modalIsPartOfSeries = false;
-    let modalSeriesNoteText = '';
-    let modalSeriesNoteSpoiler = false;
+    let modalSeriesNextBook = null;
+    let modalSeriesSearchTimer = null;
     let suggestSearchDebounceTimer = null;
     let synopsisExpanded = false;
     let editingBookSynopsis = false;
@@ -1490,19 +1480,7 @@
           note: { id: row.id, text: row.note_text, votes: Number(row.upvotes) || 1, spoiler: Boolean(row.spoiler) }
         };
       });
-      const seriesNotes = (currentUserContributionRows.series_notes || []).map(row => {
-        const book = BOOKS[row.book_id];
-        return {
-          bookId: row.book_id,
-          bookTitle: book?.title || row.book_id,
-          bookAuthor: book?.author || '',
-          catId: 'series',
-          catTitle: 'Series note',
-          noteType: 'series',
-          note: { id: row.id, text: row.note_text, votes: Number(row.upvotes) || 1, spoiler: Boolean(row.spoiler) }
-        };
-      });
-      const allUserNotes = [...userNotes, ...seriesNotes];
+      const allUserNotes = userNotes;
       const noteHelpfulVotes = allUserNotes.reduce((sum, item) => sum + Math.max(0, item.note.votes - 1), 0);
 
       const categoryCounts = {};
@@ -1531,7 +1509,7 @@
         ? Object.keys(genreCounts).filter(genre => genreCounts[genre] === topGenreCount).sort()
         : [];
 
-      return { ratedBookIds, userNotes, seriesNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook };
+      return { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook };
     }
 
     function getUserAchievementSummary(noteHelpfulVotes) {
@@ -3169,8 +3147,8 @@
         syncSiteTheme();
         return;
       }
-      const { ratedBookIds, userNotes, seriesNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook } = getUserContributionsSummary();
-      const manageableNotes = [...userNotes, ...seriesNotes];
+      const { ratedBookIds, userNotes, noteHelpfulVotes, topGenres, topGenreCount, mostCommentedCategory, mostHelpfulNote, readerVerifiedBook } = getUserContributionsSummary();
+      const manageableNotes = userNotes;
       const achievementSummary = getUserAchievementSummary(noteHelpfulVotes);
       const ratingTendency = getUserRatingTendency();
 
@@ -3391,55 +3369,6 @@
       }
     }
 
-    function renderSeriesNotesSection(book) {
-      let seriesArea = document.getElementById('bookSeriesNotesArea');
-      if (!seriesArea) {
-        const recArea = document.getElementById('bookRecommendationsArea');
-        if (!recArea) return;
-        seriesArea = document.createElement('div');
-        seriesArea.id = 'bookSeriesNotesArea';
-        recArea.parentNode.insertBefore(seriesArea, recArea);
-      }
-
-      const notes = Array.isArray(book.seriesNotes) ? [...book.seriesNotes].sort((a, b) => (b.votes || 1) - (a.votes || 1)) : [];
-      if (notes.length === 0) {
-        seriesArea.innerHTML = '';
-        seriesArea.className = 'hidden';
-        return;
-      }
-
-      seriesArea.className = '';
-      seriesArea.innerHTML = `
-        <div class="bg-white border border-stone-200 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
-          <div class="flex items-center justify-between gap-2 pb-3 border-b border-stone-100">
-            <div>
-              <h2 class="text-base font-bold text-stone-900">Series notes</h2>
-              <p class="text-xs text-stone-500 mt-0.5">Reader notes about this book and its place in the series.</p>
-            </div>
-            <span class="text-xs font-medium text-stone-600 bg-stone-100 px-2.5 py-1 rounded-full">${notes.length} note${notes.length === 1 ? '' : 's'}</span>
-          </div>
-          <div class="space-y-3">
-            ${notes.map(note => `
-              <div class="p-4 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  ${note.spoiler ? `<div class="flex items-center gap-2"><span class="text-[11px] font-semibold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded">Series Spoiler</span><button type="button" onclick="toggleSeriesSpoiler('${escapeHtml(note.id)}')" class="text-xs text-stone-600 underline cursor-pointer">Reveal</button></div>` : `<span></span>`}
-                  <button
-                    type="button"
-                    onclick="upvoteSeriesNote('${escapeHtml(note.id)}')"
-                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-medium transition cursor-pointer ${note.upvoted ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'}"
-                  >
-                    <span>▲</span>
-                    <span class="tabular-nums">${note.votes || 1}</span>
-                  </button>
-                </div>
-                <div id="series-note-text-${escapeHtml(note.id)}" class="plain-text-content text-xs sm:text-sm text-stone-700 leading-relaxed ${note.spoiler ? 'spoiler-blur' : ''}">${escapeHtml(plainTextFromHtml(note.text))}</div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
-
     function renderSeriesOutlook(book) {
       const area = document.getElementById('bookSeriesOutlookArea');
       if (!area) return;
@@ -3477,8 +3406,13 @@
 
       const seriesHtml = [...seriesGroups.values()].map(series => {
         const orderedBooks = series.books.sort((a, b) => a.volume - b.volume);
+        const seriesConfirmed = orderedBooks[0]?.is_confirmed !== false;
+        const confirmationCount = Math.max(1, ...orderedBooks.map(item => Number(item.confirmation_count) || 1));
         const currentIndex = orderedBooks.findIndex(item => item.id === String(book.id));
         if (currentIndex < 0) return '';
+        if (orderedBooks.length === 1) {
+          return `<div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"><h2 class="text-sm font-bold text-stone-900">${escapeHtml(series.name)} series</h2><p class="mt-1 text-[11px] ${seriesConfirmed ? 'text-emerald-800' : 'text-amber-800'}">${seriesConfirmed ? 'Reader-confirmed series.' : `Reader-suggested · ${confirmationCount} reader so far.`}</p><p class="mt-2 text-xs text-stone-600">Book ${orderedBooks[0].volume} is listed. Add the next book from the rating form when you’re ready.</p></div>`;
+        }
         const laterBooks = orderedBooks.slice(currentIndex + 1);
         const otherBooks = orderedBooks.filter(item => item.id !== String(book.id));
         const storedSelection = seriesOutlookSelections[series.id];
@@ -3547,9 +3481,10 @@
         return `
           <div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-1">
-              <h2 class="text-sm font-bold text-stone-900">${escapeHtml(series.name)} series ratings</h2>
+              <h2 class="text-sm font-bold text-stone-900">${escapeHtml(series.name)} ${orderedBooks.length > 1 ? 'series ratings' : 'series'}</h2>
               <span class="text-[11px] text-stone-500">Book ${currentIndex + 1} of ${orderedBooks.length}</span>
             </div>
+            ${seriesConfirmed ? '<p class="mb-2 text-[11px] text-emerald-800">Reader-confirmed series order.</p>' : `<p class="mb-2 text-[11px] text-amber-800">Reader-suggested series · ${confirmationCount} reader${confirmationCount === 1 ? '' : 's'} so far. Another reader can confirm it by rating a book in the series.</p>`}
             <p class="mb-2 text-[11px] text-stone-500">Colors compare overall content with this book; the last column covers the full series.</p>
             <div data-series-list="${escapeHtml(series.id)}" class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1">${bookOptions}</div>
             <div class="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-stone-500" aria-label="Series book color key">
@@ -3563,7 +3498,7 @@
               <div class="grid ${currentAndSelectedCols} gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>Book ${currentIndex + 1} · current</span><span>${selectedBook ? `Book ${selectedBook.volume} · selected` : 'Series book'}</span>${hasSeriesSummary ? '<span title="Average severity and highest reported rating across the full series">Full series<span class="block text-[9px] font-normal">avg severity / highest</span></span>' : ''}</div>
               <div>${outlookRows}</div>
             </div></div>
-            ${currentIndex === orderedBooks.length - 1 ? '<p class="mt-3 border-t border-stone-100 pt-3 text-[11px] text-stone-500">This is the final book in the series.</p>' : ''}
+            ${currentIndex === orderedBooks.length - 1 ? '<p class="mt-3 border-t border-stone-100 pt-3 text-[11px] text-stone-500">Next book not linked yet. Add it from the rating form when you’re ready.</p>' : ''}
           </div>`;
       }).join('');
 
@@ -3584,14 +3519,6 @@
           updatedButton?.focus({ preventScroll: true });
         });
       });
-    }
-
-    function toggleSeriesSpoiler(noteId) {
-      const el = document.getElementById(`series-note-text-${noteId}`);
-      if (!el) return;
-      const isBlurred = el.classList.contains('spoiler-blur');
-      el.classList.toggle('spoiler-blur', !isBlurred);
-      el.classList.toggle('spoiler-revealed', isBlurred);
     }
 
     function renderRecommendationsSection(book) {
@@ -3791,7 +3718,6 @@
           </div>
           ${reportLinkHtml}
         `;
-        renderSeriesNotesSection(book);
         renderRecommendationsSection(book);
         renderSeriesOutlook(book);
         return;
@@ -3852,7 +3778,6 @@
       }).join('');
 
       contentArea.innerHTML = `${emptyContextNotesPrompt}${categoryCardsHtml}${reportLinkHtml}`;
-      renderSeriesNotesSection(book);
       renderRecommendationsSection(book);
       renderSeriesOutlook(book);
       renderAuthorQueueBanner();
@@ -4164,48 +4089,73 @@
 
     function toggleModalSeriesCheckbox(checked) {
       modalIsPartOfSeries = checked;
-      const wrap = document.getElementById('modalSeriesNotesWrap');
-      if (wrap) wrap.classList.toggle('hidden', !checked);
+      document.getElementById('modalSeriesLinkFields')?.classList.toggle('hidden', !checked);
+      if (checked) document.getElementById('modalSeriesNameInput')?.focus();
+      else clearModalSeriesNextBook();
     }
 
-    function updateModalSeriesNoteText(val) { modalSeriesNoteText = val; }
-
-    function toggleModalSeriesSpoiler(checked) {
-      modalSeriesNoteSpoiler = checked;
+    function clearModalSeriesNextBook() {
+      modalSeriesNextBook = null;
+      const input = document.getElementById('modalSeriesNextBookInput');
+      const dropdown = document.getElementById('modalSeriesNextBookDropdown');
+      const card = document.getElementById('modalSeriesNextBookCard');
+      if (input) input.value = '';
+      if (dropdown) { dropdown.classList.add('hidden'); dropdown.innerHTML = ''; }
+      if (card) { card.classList.add('hidden'); card.innerHTML = ''; }
     }
 
-    async function upvoteSeriesNote(noteId) {
-      if (!isVerifiedUser || !currentSupabaseUserId) {
-        openAuthModal();
-        showToast('Sign in to upvote series notes');
+    function selectModalSeriesNextBook(bookId) {
+      const candidate = BOOKS[bookId] || liveSearchResultsCache[bookId];
+      if (!candidate || isMultiBookCollection(candidate) || candidate.id === currentBookId) {
+        showToast('Choose a different individual book for the series');
         return;
       }
-      const book = BOOKS[currentBookId];
-      const note = book?.seriesNotes?.find(n => n.id === noteId);
-      if (!note) return;
+      modalSeriesNextBook = candidate;
+      const dropdown = document.getElementById('modalSeriesNextBookDropdown');
+      const card = document.getElementById('modalSeriesNextBookCard');
+      if (dropdown) dropdown.classList.add('hidden');
+      if (card) {
+        card.classList.remove('hidden');
+        card.innerHTML = `<div class="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white p-2.5"><div class="min-w-0"><div class="truncate text-xs font-semibold text-stone-900">${escapeHtml(candidate.title)}</div><div class="truncate text-[11px] text-stone-500">${escapeHtml(candidate.author)}</div></div><button type="button" onclick="clearModalSeriesNextBook()" class="min-h-10 px-2 text-xs text-stone-500" aria-label="Remove next book">✕</button></div>`;
+      }
+      const input = document.getElementById('modalSeriesNextBookInput');
+      if (input) input.value = candidate.title;
+    }
 
-      const prevUpvoted = Boolean(note.upvoted);
-      const prevVotes = note.votes || 1;
-      const nextUpvoted = !prevUpvoted;
-
-      note.upvoted = nextUpvoted;
-      note.votes = Math.max(1, prevVotes + (nextUpvoted ? 1 : -1));
-      renderSeriesNotesSection(book);
-
-      const res = await db.toggleSeriesNoteUpvote(noteId, nextUpvoted);
-      if (!res.ok) {
-        note.upvoted = prevUpvoted;
-        note.votes = prevVotes;
-        renderSeriesNotesSection(book);
-        if (res.reason !== 'auth-required') {
-          showToast(`Could not update vote: ${res.reason}`);
+    function handleSeriesNextBookSearch(rawQuery) {
+      const query = String(rawQuery || '').trim();
+      const dropdown = document.getElementById('modalSeriesNextBookDropdown');
+      if (!dropdown || modalSeriesNextBook) return;
+      catalogSearchControllers.seriesNextBook?.abort();
+      clearTimeout(modalSeriesSearchTimer);
+      if (!query) { dropdown.classList.add('hidden'); return; }
+      const lower = query.toLowerCase();
+      const local = Object.values(BOOKS).filter(candidate => candidate.id !== currentBookId && !isMultiBookCollection(candidate) && `${candidate.title} ${candidate.author}`.toLowerCase().includes(lower));
+      const render = (remote = [], loading = false) => {
+        const combined = [];
+        const seen = new Set();
+        [...local, ...remote].forEach(candidate => {
+          const key = `${candidate.title.toLowerCase()}|${candidate.author.toLowerCase()}`;
+          if (!seen.has(key)) { seen.add(key); combined.push(candidate); }
+        });
+        dropdown.classList.remove('hidden');
+        dropdown.innerHTML = loading && !combined.length
+          ? '<div class="px-3 py-2 text-xs text-stone-500">Searching books…</div>'
+          : combined.slice(0, 6).map(candidate => `<button type="button" onclick="selectModalSeriesNextBook('${escapeHtml(candidate.id)}')" class="block w-full border-b border-stone-100 px-3 py-2 text-left last:border-0 hover:bg-stone-50"><span class="block truncate text-xs font-semibold text-stone-900">${escapeHtml(candidate.title)}</span><span class="block truncate text-[11px] text-stone-500">${escapeHtml(candidate.author)}</span></button>`).join('') || `<div class="px-3 py-2 text-xs text-stone-500">${loading ? 'Searching books…' : 'No matching books found.'}</div>`;
+      };
+      render([], query.length >= 3);
+      if (query.length < 3) return;
+      modalSeriesSearchTimer = setTimeout(async () => {
+        const controller = new AbortController();
+        catalogSearchControllers.seriesNextBook = controller;
+        try {
+          const results = await fetchCatalogResults(query, 5, controller.signal);
+          results.forEach(candidate => { liveSearchResultsCache[candidate.id] = candidate; });
+          render(results.filter(candidate => candidate.id !== currentBookId));
+        } catch (error) {
+          if (error.name !== 'AbortError') render([]);
         }
-        return;
-      }
-      if (typeof res.exactTotal === 'number') {
-        note.votes = res.exactTotal;
-        renderSeriesNotesSection(book);
-      }
+      }, 350);
     }
 
     function openRateModal(focusRecommend = false) {
@@ -4236,17 +4186,24 @@
         };
       });
       clearModalSuggestedBook();
-      modalIsPartOfSeries = false;
-      modalSeriesNoteText = '';
-      modalSeriesNoteSpoiler = false;
+      const existingSeries = Array.isArray(book.seriesInfo) ? book.seriesInfo[0] : null;
+      const existingNextSeriesBook = existingSeries
+        ? [...book.seriesInfo].filter(row => Number(row.volume_number) > Number(existingSeries.volume_number)).sort((a, b) => Number(a.volume_number) - Number(b.volume_number))[0]
+        : null;
+      modalIsPartOfSeries = Boolean(existingSeries);
+      modalSeriesNextBook = null;
       const sCheck = document.getElementById('modalSeriesCheckbox');
-      const sWrap = document.getElementById('modalSeriesNotesWrap');
-      const sSpoil = document.getElementById('modalSeriesSpoilerCheckbox');
-      const sInput = document.getElementById('modalSeriesInput');
-      if (sCheck) sCheck.checked = false;
-      if (sWrap) sWrap.classList.add('hidden');
-      if (sSpoil) sSpoil.checked = false;
-      if (sInput) sInput.value = '';
+      const sWrap = document.getElementById('modalSeriesLinkFields');
+      const sName = document.getElementById('modalSeriesNameInput');
+      const sVolume = document.getElementById('modalSeriesVolumeInput');
+      if (sCheck) sCheck.checked = modalIsPartOfSeries;
+      if (sWrap) sWrap.classList.toggle('hidden', !modalIsPartOfSeries);
+      if (sName) sName.value = existingSeries?.series_name || '';
+      if (sVolume) sVolume.value = existingSeries?.volume_number || 1;
+      clearModalSeriesNextBook();
+      if (existingNextSeriesBook && BOOKS[existingNextSeriesBook.book_id]) {
+        selectModalSeriesNextBook(existingNextSeriesBook.book_id);
+      }
       const normalizedCurrentGenre = existing?.genre
         ? normalizeGenre(existing.genre)
         : normalizeGenre(book.genre, book.subjects, book.title, book.description);
@@ -4971,10 +4928,14 @@
       const hasNoteMutations = enteredNotes.length > 0 || updatedExistingNotes.length > 0 || deletedExistingNoteIds.length > 0;
       const hasSuggestion = Boolean(modalSuggestedBook && modalSuggestedBook.title);
 
-      const cleanSeriesHtml = modalSeriesNoteText.trim();
-      const hasSeriesNote = Boolean(modalIsPartOfSeries && cleanSeriesHtml.length > 0);
-
       const book = BOOKS[currentBookId];
+      const seriesName = document.getElementById('modalSeriesNameInput')?.value.trim() || '';
+      const seriesVolume = Number(document.getElementById('modalSeriesVolumeInput')?.value || 1);
+      const hasSeriesProposal = Boolean(modalIsPartOfSeries);
+      if (hasSeriesProposal && (!seriesName || seriesName.length > 120 || !Number.isInteger(seriesVolume) || seriesVolume < 1 || seriesVolume > 999)) {
+        showToast('Add a series name and a book number from 1 to 999');
+        return;
+      }
       const previousSubmission = userSubmittedRatings[currentBookId];
       const previousVotes = previousSubmission?.votes || {};
       const isUpdate = Object.keys(previousVotes).length > 0;
@@ -4986,12 +4947,12 @@
         (previousVotedGenre && chosenGenre !== previousVotedGenre)
       );
 
-      if (selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasSeriesNote && !hasGenreChange) {
+      if (selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasSeriesProposal && !hasGenreChange) {
         showToast('Select a severity level, add a note, or adjust genre');
         return;
       }
 
-      if (!isVerifiedUser && selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasSeriesNote) {
+      if (!isVerifiedUser && selectedCats.length === 0 && !hasNoteMutations && !hasSuggestion && !hasSeriesProposal) {
         showToast('Add a rating or reader contribution to submit a guest genre vote');
         return;
       }
@@ -5130,20 +5091,6 @@
         }
       }
 
-      let createdSeriesNoteObj = null;
-      if (hasSeriesNote) {
-        if (!Array.isArray(book.seriesNotes)) book.seriesNotes = [];
-        createdSeriesNoteObj = {
-          id: 'series-note-' + Date.now(),
-          text: cleanSeriesHtml,
-          spoiler: modalSeriesNoteSpoiler,
-          votes: 1,
-          upvoted: true,
-          isUserNote: true
-        };
-        book.seriesNotes.unshift(createdSeriesNoteObj);
-      }
-
       // Persist a duplicate suggestion as a real recommendation upvote before
       // saving any other edits, so a failure cannot leave a false local success.
       let duplicateRecVoteSaved = false;
@@ -5169,13 +5116,12 @@
       }
 
       // Check sync response and roll back local state if database write fails
-      if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || createdSeriesNoteObj || hasGenreChange) {
+      if (selectedCats.length > 0 || hasNoteMutations || createdRecObj || hasSeriesProposal || hasGenreChange) {
         const syncRes = await db.syncRating(
           book,
           modalDraftVotes,
           enteredNotes,
           createdRecObj,
-          createdSeriesNoteObj,
           updatedExistingNotes,
           deletedExistingNoteIds,
           createdLocalNotes
@@ -5198,6 +5144,24 @@
         }
       }
 
+      let seriesNextBookForRating = null;
+      if (hasSeriesProposal) {
+        const proposalRes = await db.proposeBookSeries(book, seriesName, seriesVolume, modalSeriesNextBook);
+        if (!proposalRes.ok) {
+          showToast(`Rating saved, but series link needs another try: ${proposalRes.reason || 'Could not save series'}`);
+        } else {
+          const nextBookId = proposalRes.data?.next_book_id;
+          if (modalSeriesNextBook && nextBookId) {
+            if (!BOOKS[nextBookId]) BOOKS[nextBookId] = { ...modalSeriesNextBook, id: nextBookId };
+            BOOKS[nextBookId].status = 'unrated';
+            BOOKS[nextBookId].contributorCount = 0;
+            seriesNextBookForRating = BOOKS[nextBookId];
+          }
+          bookContentLoaded.delete(book.id);
+          await db.hydrateBookContent(book.id);
+        }
+      }
+
       deletedExistingNoteIds.forEach(({ noteId }) => {
         currentUserContributionRows.context_notes = (currentUserContributionRows.context_notes || []).filter(row => String(row.id) !== String(noteId));
       });
@@ -5210,9 +5174,6 @@
         if (!isUuid(note.id)) return;
         ownNotes.push({ id: note.id, book_id: book.id, category: enteredNotes[index]?.[0], note_text: note.text, spoiler: note.spoiler, upvotes: 1, created_at: new Date().toISOString() });
       });
-      if (createdSeriesNoteObj && isUuid(createdSeriesNoteObj.id)) {
-        (currentUserContributionRows.series_notes || (currentUserContributionRows.series_notes = [])).push({ id: createdSeriesNoteObj.id, book_id: book.id, note_text: createdSeriesNoteObj.text, spoiler: createdSeriesNoteObj.spoiler, upvotes: 1, created_at: new Date().toISOString() });
-      }
       if (createdRecObj && isUuid(createdRecObj.id)) {
         (currentUserContributionRows.book_recommendations || (currentUserContributionRows.book_recommendations = [])).push({ id: createdRecObj.id, book_id: book.id, recommended_book_id: createdRecObj.recommendedBookId, recommended_title: createdRecObj.title, recommended_author: createdRecObj.author, recommended_cover_url: createdRecObj.coverUrl, reason: createdRecObj.reason, upvotes: 1, created_at: new Date().toISOString() });
       }
@@ -5250,9 +5211,15 @@
       }
       closeRateModal();
       renderBook();
-      triggerAuthorQueueAfterRating(book);
-      const recommendationOnly = hasSuggestion && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesNote && !hasGenreChange;
-      if (duplicateRecAlreadyUpvoted && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesNote && !hasGenreChange) {
+      if (seriesNextBookForRating) {
+        activeAuthorQueue = { author: '', items: [], loading: false, dismissible: false };
+        selectBook(seriesNextBookForRating.id, null, false, false);
+        setTimeout(() => openRateModal(), 60);
+      } else {
+        triggerAuthorQueueAfterRating(book);
+      }
+      const recommendationOnly = hasSuggestion && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesProposal && !hasGenreChange;
+      if (duplicateRecAlreadyUpvoted && selectedCats.length === 0 && !hasNoteMutations && !hasSeriesProposal && !hasGenreChange) {
         showToast('You already supported this recommendation');
       } else {
         showToast(recommendationOnly ? 'Book recommendation saved!' : 'Saved to the shared book page.');

@@ -431,40 +431,6 @@
         <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
         <div id="modalCategoryPickers" class="space-y-3"></div>
 
-        <!-- Optional Reader Alternative / Similar Book Suggestion -->
-        <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <span class="text-xs font-semibold text-stone-900 block">Suggest a Similar Read (Optional)</span>
-              <span class="text-[11px] text-stone-500">Know a book with a similar vibe or a cleaner/different content balance?</span>
-            </div>
-          </div>
-
-          <div id="modalSuggestedBookCard" class="hidden"></div>
-
-          <div id="modalSuggestSearchWrap" class="relative">
-            <input
-              id="suggestBookInput"
-              type="text"
-              placeholder="Search for a similar book to recommend..."
-              class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
-              oninput="handleSuggestBookSearch(this.value)"
-              onfocus="handleSuggestBookSearch(this.value)"
-            />
-            <div id="suggestBookDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden z-50 max-h-56 overflow-y-auto"></div>
-          </div>
-
-          <div id="modalSuggestReasonWrap" class="hidden pt-0.5">
-            <input
-              id="suggestBookReasonInput"
-              type="text"
-              maxlength="180"
-              placeholder="Why recommend this? (e.g., Similar epic scope, but fade-to-black romance)"
-              class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
-            />
-          </div>
-        </div>
-
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
           <label class="flex min-h-11 items-start gap-2.5 text-xs font-semibold text-stone-900 cursor-pointer">
             <input id="modalSeriesCheckbox" type="checkbox" onchange="toggleModalSeriesCheckbox(this.checked)" class="mt-0.5 rounded border-stone-300" />
@@ -504,6 +470,40 @@
               <div id="modalSeriesNoMoreMessage" class="hidden mt-2 text-[11px] text-stone-500">No more books to add.</div>
             </div>
             <p id="modalSeriesNewBookNotice" class="hidden text-[11px] leading-relaxed text-stone-500">This book will be added unrated and opened next.</p>
+          </div>
+        </div>
+
+                <!-- Optional Reader Alternative / Similar Book Suggestion -->
+        <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-xs font-semibold text-stone-900 block">Suggest a Similar Read (Optional)</span>
+              <span class="text-[11px] text-stone-500">Know a book with a similar vibe or a cleaner/different content balance?</span>
+            </div>
+          </div>
+
+          <div id="modalSuggestedBookCard" class="hidden"></div>
+
+          <div id="modalSuggestSearchWrap" class="relative">
+            <input
+              id="suggestBookInput"
+              type="text"
+              placeholder="Search for a similar book to recommend..."
+              class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+              oninput="handleSuggestBookSearch(this.value)"
+              onfocus="handleSuggestBookSearch(this.value)"
+            />
+            <div id="suggestBookDropdown" class="hidden absolute left-0 right-0 mt-1 bg-white border border-stone-200 rounded-xl shadow-lg overflow-hidden z-50 max-h-56 overflow-y-auto"></div>
+          </div>
+
+          <div id="modalSuggestReasonWrap" class="hidden pt-0.5">
+            <input
+              id="suggestBookReasonInput"
+              type="text"
+              maxlength="180"
+              placeholder="Why recommend this? (e.g., Similar epic scope, but fade-to-black romance)"
+              class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"
+            />
           </div>
         </div>
       </div>
@@ -3564,7 +3564,7 @@
       const allRecs = Array.isArray(book.recommendations) ? book.recommendations : [];
       const recs = [...allRecs].sort((a, b) => (b.votes || 1) - (a.votes || 1));
 
-      if (allRecs.length === 0 && book.status === 'unrated') {
+      if (recs.length === 0) {
         recArea.classList.add('hidden');
         recArea.innerHTML = '';
         return;

@@ -135,8 +135,17 @@ function buildStructuredData(book, description, url, image) {
   };
 }
 
-async function getAppShell() {
-  const response = await fetch(`${SITE_ORIGIN}/index.html`);
+async function getAppShell(requestHost) {
+  // Fetch the shell from the deployment serving this request. Using the
+  // production domain here made Vercel preview book pages render an older
+  // version of index.html, hiding branch-only UI and ignoring branch fixes.
+  const host = String(requestHost || '').toLowerCase().replace(/:\d+$/, '');
+  const isKnownHost = host === 'should-i-read.com'
+    || host === 'www.should-i-read.com'
+    || host === 'should-i-read.vercel.app'
+    || /^should-i-read-[a-z0-9-]+-should-i-read\.vercel\.app$/.test(host);
+  const origin = isKnownHost ? `https://${host}` : SITE_ORIGIN;
+  const response = await fetch(`${origin}/index.html`);
   if (!response.ok) throw new Error(`App shell returned ${response.status}`);
   return response.text();
 }
@@ -239,7 +248,7 @@ module.exports = async function bookPageHandler(req, res) {
   }
 
   try {
-    const shellPromise = getAppShell();
+    const shellPromise = getAppShell(req.headers?.host);
     const [book, shell] = await Promise.all([findBook(slug), shellPromise]);
     const html = book ? await renderBookPage(book, shell) : await renderFallback(shell, slug);
     res.statusCode = 200;

@@ -3682,7 +3682,7 @@
               <span class="text-[10px] sm:text-[11px] text-stone-400">${subtext}</span>
             </div>
           </button>
-          ${seriesBookIds.length ? `<div class="flex w-full"><span class="inline-flex w-full items-center justify-start gap-1.5 rounded-full border px-2 py-0.5 text-left text-[10px] font-medium ${seriesStyle.badgeBg}">Series · <span class="h-1.5 w-1.5 rounded-full ${seriesStyle.dot || 'bg-stone-300'}"></span>${seriesRating || 'No ratings'}</span></div>` : ''}
+          ${seriesBookIds.length ? `<div class="flex w-full"><span class="inline-flex w-full items-center justify-center gap-1.5 rounded-full border px-2 py-0.5 text-center text-[10px] font-medium ${seriesStyle.badgeBg}">Series · <span class="h-1.5 w-1.5 rounded-full ${seriesStyle.dot || 'bg-stone-300'}"></span>${seriesRating || 'No ratings'}</span></div>` : ''}
           </div>
         `;
       }).join('');

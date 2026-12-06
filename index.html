@@ -3639,6 +3639,21 @@
       const contentArea = document.getElementById('bookContentArea');
 
       const statusBadgeHtml = getReaderStatusBadges(book, false);
+      const seriesBookIds = [...new Set((Array.isArray(book.seriesInfo) ? book.seriesInfo : []).map(row => String(row.book_id)).filter(Boolean))];
+      const seriesRatingFor = categoryId => {
+        let highest = null;
+        seriesBookIds.forEach(seriesBookId => {
+          const votes = emptySeverityVotes();
+          communityCategoryVotes.forEach(row => {
+            if (String(row.book_id) === seriesBookId && row.category === categoryId && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
+              votes[row.severity] += Number(row.vote_count) || 0;
+            }
+          });
+          const stats = getCategoryStats(votes);
+          if (stats.total > 0 && (!highest || stats.rank > highest.rank)) highest = stats;
+        });
+        return highest?.consensus || null;
+      };
 
       const summaryItems = CATEGORIES.map(cat => {
         let level = 'Unrated';
@@ -3651,14 +3666,16 @@
             : stats.total === 1 ? '1 reader rating' : 'No reader data';
         }
         const style = SEVERITY_LEVELS[level] || { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200', dot: 'bg-stone-300', cardTint: 'bg-stone-50/70 border-stone-200' };
+        const seriesRating = seriesRatingFor(cat.id);
         const compactTitle = ({ violence: 'Violence', sex: 'Sex & Nudity', profanity: 'Profanity', substances: 'Substances', intense: 'Intense Scenes' })[cat.id] || cat.title;
         return `
-          <button type="button" aria-label="${escapeHtml(cat.title)}: ${escapeHtml(level)}, ${escapeHtml(subtext)}" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="min-h-[72px] flex flex-col justify-between p-2.5 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
+          <button type="button" aria-label="${escapeHtml(cat.title)}: ${escapeHtml(level)}, ${escapeHtml(subtext)}" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="min-h-[88px] flex flex-col justify-between p-2.5 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
             <div class="text-[11px] sm:text-xs font-medium text-stone-600 leading-snug mb-1"><span class="sm:hidden">${escapeHtml(compactTitle)}</span><span class="hidden sm:inline">${escapeHtml(cat.title)}</span></div>
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-1.5">
               <span class="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${level}</span>
               <span class="text-[10px] sm:text-[11px] text-stone-400">${subtext}</span>
             </div>
+            ${seriesBookIds.length ? `<span class="text-[10px] text-stone-500">Series: ${seriesRating || 'No ratings'}</span>` : ''}
           </button>
         `;
       }).join('');
@@ -3680,7 +3697,7 @@
           <div class="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-3 sm:flex sm:gap-5">
             <img src="${escapeHtml(getBookCoverUrl(book.coverUrl, 'M', book.isbn))}" data-fallback="${escapeHtml(getBookCoverFallbackUrl(book.coverUrl, book.isbn))}" alt="" decoding="async" class="w-[72px] sm:w-28 h-[108px] sm:h-[168px] object-cover rounded-lg border border-stone-200 bg-stone-100 shrink-0 shadow-sm" onerror="handleBookCoverError(this)" />
             <div class="min-w-0 space-y-1.5 sm:flex-1">
-                ${isValidIsbn(book.isbn) ? `<span class="block text-[10px] sm:text-xs text-stone-400">ISBN ${escapeHtml(book.isbn)}</span>` : ''}
+                ${(isValidIsbn(book.isbn) || seriesBookIds.length) ? `<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-xs text-stone-400">${isValidIsbn(book.isbn) ? `<span>ISBN ${escapeHtml(book.isbn)}</span>` : ''}${seriesBookIds.length ? `<span class="text-stone-500">Part of a Series</span>` : ''} </div>` : ''}
                 <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-stone-900 leading-snug">${escapeHtml(book.title)}</h1>
                 <p class="text-sm text-stone-600">by <span class="font-semibold text-stone-900">${escapeHtml(book.author)}</span><span class="text-stone-400 mx-1">·</span><span class="text-stone-500">${escapeHtml(book.year)} · ${escapeHtml(book.genre)}${(() => {
   const gv = book.genreVotes && typeof book.genreVotes === 'object' ? book.genreVotes : {};

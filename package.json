@@ -1,5 +1,10 @@
 {
+  "scripts": {
+    "build:css": "tailwindcss -i ./styles/tailwind.css -o ./assets/tailwind.css --minify",
+    "test": "node scripts/check-inline-js.js && node --check api/book-cover.js && node --check api/book-page.js && node --check api/book-search.js && node --check api/sitemap.js"
+  },
   "devDependencies": {
-    "supabase": "^3.5.0"
+    "supabase": "^3.5.0",
+    "tailwindcss": "^3.4.17"
   }
 }

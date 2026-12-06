@@ -51,7 +51,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <script>
+    if (window.location.pathname === '/browse' || window.location.pathname === '/browse/') {
+      document.documentElement.classList.add('initial-browse-route');
+    }
+  </script>
   <style>
+    html.initial-browse-route #homeViewArea { display: none !important; }
+    html.initial-browse-route #browseViewArea { display: block !important; }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: #F7F6F3;
@@ -242,7 +249,9 @@
     </section>
 
     <!-- Browse Books Index Container -->
-    <section id="browseViewArea" class="hidden space-y-5"></section>
+    <section id="browseViewArea" class="hidden space-y-5">
+      <div class="rounded-xl border border-stone-200 bg-white p-5 text-sm text-stone-500" role="status" aria-live="polite">Loading the reader-rated index…</div>
+    </section>
 
     <!-- Static Info Pages Container (About, Rating Guidelines, Privacy & Terms) -->
     <section id="staticViewArea" class="hidden space-y-6"></section>
@@ -2007,6 +2016,7 @@
     }
 
     function openContributionsPage(skipPushState = false) {
+      document.documentElement.classList.remove('initial-browse-route');
       postRatingAccountNudgeBookId = null;
       currentView = 'contributions';
       if (!skipPushState && window.location.pathname !== '/contributions') {
@@ -2031,6 +2041,7 @@
     }
 
     function openModerationPage(skipPushState = false) {
+      document.documentElement.classList.remove('initial-browse-route');
       if (!currentUserIsModerator) {
         showToast('Moderator access required.');
         openContributionsPage();
@@ -2216,6 +2227,7 @@
     }
 
     function openStaticPage(pageId, skipPushState = false) {
+      document.documentElement.classList.remove('initial-browse-route');
       postRatingAccountNudgeBookId = null;
       currentView = 'static';
       currentStaticPage = pageId;
@@ -2245,6 +2257,7 @@
     }
 
     function goHome(skipPushState = false, focusSearch = false) {
+      document.documentElement.classList.remove('initial-browse-route');
       postRatingAccountNudgeBookId = null;
       currentView = 'home';
       if (!skipPushState && window.location.pathname !== '/') {
@@ -2286,6 +2299,7 @@
     }
 
     function selectBook(id, focusCategoryId = null, skipPushState = false, preserveAuthorQueue = false) {
+      document.documentElement.classList.remove('initial-browse-route');
       if (!BOOKS[id]) return;
       currentView = 'book';
       currentBookId = id;
@@ -2438,6 +2452,7 @@
     }
 
     function openBrowsePage(skipPushState = false) {
+      document.documentElement.classList.remove('initial-browse-route');
       postRatingAccountNudgeBookId = null;
       currentView = 'browse';
       if (!skipPushState && window.location.pathname !== '/browse') {

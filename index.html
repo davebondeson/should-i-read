@@ -3670,15 +3670,15 @@
         const seriesStyle = seriesRating ? SEVERITY_LEVELS[seriesRating] : { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200' };
         const compactTitle = ({ violence: 'Violence', sex: 'Sex & Nudity', profanity: 'Profanity', substances: 'Substances', intense: 'Intense Scenes' })[cat.id] || cat.title;
         return `
-          <div class="min-w-0 space-y-1.5">
-          <button type="button" aria-label="${escapeHtml(cat.title)}: ${escapeHtml(level)}, ${escapeHtml(subtext)}" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="min-h-[88px] flex flex-col justify-between p-2.5 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
+          <div class="min-w-0 w-full h-full flex flex-col gap-1.5">
+          <button type="button" aria-label="${escapeHtml(cat.title)}: ${escapeHtml(level)}, ${escapeHtml(subtext)}" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="w-full flex-1 min-h-[88px] flex flex-col justify-between p-2.5 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
             <div class="text-[11px] sm:text-xs font-medium text-stone-600 leading-snug mb-1"><span class="sm:hidden">${escapeHtml(compactTitle)}</span><span class="hidden sm:inline">${escapeHtml(cat.title)}</span></div>
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-1.5">
               <span class="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${level}</span>
               <span class="text-[10px] sm:text-[11px] text-stone-400">${subtext}</span>
             </div>
           </button>
-          ${seriesBookIds.length ? `<div class="flex"><span class="inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${seriesStyle.badgeBg}">Series · ${seriesRating || 'No ratings'}</span></div>` : ''}
+          ${seriesBookIds.length ? `<div class="flex w-full"><span class="inline-flex w-full justify-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${seriesStyle.badgeBg}">Series · ${seriesRating || 'No ratings'}</span></div>` : ''}
           </div>
         `;
       }).join('');

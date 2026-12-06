@@ -1418,7 +1418,7 @@
       if (!hasUsableUrl) {
         return lookupIsbn ? `/api/book-cover?isbn=${encodeURIComponent(lookupIsbn)}` : '/book-cover-placeholder.svg';
       }
-      return url.replace(/-(?:S|M|L)\\.jpg(?=([?#]|$))/i, `-${size}.jpg`);
+      return url.replace(/-(?:S|M|L)\.jpg(?=([?#]|$))/i, `-${size}.jpg`);
     }
 
     function getBookCoverFallbackUrl(url, isbn = null) {

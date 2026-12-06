@@ -3595,6 +3595,89 @@
       openRateModal();
     }
 
+    function applyRatingChangesToPublicSummary(bookId, previousVotes, nextVotes) {
+      const bookKey = String(bookId);
+      const categories = new Set([
+        ...Object.keys(previousVotes || {}),
+        ...Object.keys(nextVotes || {})
+      ]);
+
+      categories.forEach(category => {
+        const previousSeverity = previousVotes?.[category];
+        const nextSeverity = nextVotes?.[category];
+        if (previousSeverity === nextSeverity) return;
+
+        if (SEVERITY_ORDER.includes(previousSeverity)) {
+          const previousIndex = communityCategoryVotes.findIndex(row =>
+            String(row.book_id) === bookKey &&
+            row.category === category &&
+            (row.rating_lens || 'general') === 'general' &&
+            row.severity === previousSeverity
+          );
+          if (previousIndex >= 0) {
+            const row = communityCategoryVotes[previousIndex];
+            row.vote_count = Math.max(0, (Number(row.vote_count) || 0) - 1);
+            if (row.vote_count === 0) communityCategoryVotes.splice(previousIndex, 1);
+          }
+        }
+
+        if (SEVERITY_ORDER.includes(nextSeverity)) {
+          const nextRow = communityCategoryVotes.find(row =>
+            String(row.book_id) === bookKey &&
+            row.category === category &&
+            (row.rating_lens || 'general') === 'general' &&
+            row.severity === nextSeverity
+          );
+          if (nextRow) {
+            nextRow.vote_count = (Number(nextRow.vote_count) || 0) + 1;
+          } else {
+            communityCategoryVotes.push({
+              book_id: bookKey,
+              category,
+              rating_lens: 'general',
+              severity: nextSeverity,
+              vote_count: 1,
+              reader_count: Math.max(1, Number(BOOKS[bookId]?.contributorCount) || 1)
+            });
+          }
+        }
+      });
+    }
+
+    async function refreshPublicRatingSummaryForBook(bookId) {
+      if (!supabaseClient) return;
+      try {
+        const { data, error } = await supabaseClient.rpc('get_public_rating_summary', {
+          p_book_id: String(bookId)
+        });
+        if (error) throw error;
+        if (!Array.isArray(data)) return;
+
+        const bookKey = String(bookId);
+        communityCategoryVotes = communityCategoryVotes.filter(row => String(row.book_id) !== bookKey).concat(data);
+        const book = BOOKS[bookId];
+        if (!book) return;
+
+        CATEGORIES.forEach(category => {
+          if (book.ratings?.[category.id]) book.ratings[category.id].votes = emptySeverityVotes();
+        });
+        data.forEach(row => {
+          if (String(row.book_id) !== bookKey || !book.ratings?.[row.category]) return;
+          book.ratings[row.category].votes[row.severity] =
+            (book.ratings[row.category].votes[row.severity] || 0) + (Number(row.vote_count) || 0);
+        });
+        const generalSummary = data.find(row => (row.rating_lens || 'general') === 'general');
+        if (generalSummary && Number.isFinite(Number(generalSummary.reader_count))) {
+          book.contributorCount = Number(generalSummary.reader_count);
+        }
+        if (currentView === 'book' && String(currentBookId) === bookKey) {
+          renderBook();
+        }
+      } catch (error) {
+        console.warn('Could not refresh the saved book rating summary:', error?.message || error);
+      }
+    }
+
     function renderSeriesOutlook(book) {
       const area = document.getElementById('bookSeriesOutlookArea');
       if (!area) return;
@@ -5701,6 +5784,11 @@
           showToast(`Database error: ${syncRes.reason || 'Could not save rating'}`);
           return;
         }
+      }
+
+      if (selectedCats.length > 0) {
+        applyRatingChangesToPublicSummary(book.id, previousVotes, modalDraftVotes);
+        void refreshPublicRatingSummaryForBook(book.id);
       }
 
       let seriesNextBookForRating = null;

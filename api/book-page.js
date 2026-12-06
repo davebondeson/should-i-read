@@ -155,7 +155,7 @@ async function renderBookPage(book, shell) {
     fetchPublic('rpc/get_public_rating_summary', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: '{}'
+      body: JSON.stringify({ p_book_id: book.id })
     })
   ]);
   if (!summaryResponse.ok) throw new Error(`Rating summary returned ${summaryResponse.status}`);

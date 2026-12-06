@@ -3629,6 +3629,12 @@
       }
     }
 
+    function rateSeriesBook(bookId) {
+      if (!BOOKS[bookId]) return;
+      selectBook(bookId);
+      openRateModal();
+    }
+
     function renderSeriesOutlook(book) {
       const area = document.getElementById('bookSeriesOutlookArea');
       if (!area) return;
@@ -3756,7 +3762,13 @@
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-rose-500"></span>Much higher</span>
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-stone-300"></span>Not enough ratings</span>
             </div>
-            ${selectedBook ? `<p class="mb-1 text-[10px] text-stone-500">Compare Book ${currentIndex + 1} with Book ${selectedBook.volume}.</p>` : ''}
+            ${selectedBook ? `<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p class="text-[10px] text-stone-500">Compare Book ${currentIndex + 1} with Book ${selectedBook.volume}.</p>
+              <div class="flex flex-wrap gap-2">
+                <a href="${escapeHtml(getBookSlugPath(BOOKS[selectedBook.id]))}" data-series-open-book-id="${escapeHtml(selectedBook.id)}" class="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[10px] font-medium text-stone-700 hover:bg-stone-50">Open book</a>
+                <button type="button" data-series-rate-book-id="${escapeHtml(selectedBook.id)}" class="rounded-md bg-stone-900 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-stone-800">${userSubmittedRatings[selectedBook.id] ? 'Update my rating' : 'Rate this book'}</button>
+              </div>
+            </div>` : ''}
             <div class="overflow-x-auto"><div class="min-w-[480px]">
               <div class="grid ${currentAndSelectedCols} gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>Book ${currentIndex + 1} · current</span><span>${selectedBook ? `Book ${selectedBook.volume} · selected` : 'Series book'}</span>${hasSeriesSummary ? '<span title="Average severity and highest reported rating across the full series">Full series<span class="block text-[9px] font-normal">avg severity / highest</span></span>' : ''}</div>
               <div>${outlookRows}</div>
@@ -3781,6 +3793,15 @@
           const updatedButton = [...area.querySelectorAll('[data-series-book-id]')].find(element => element.dataset.seriesBookId === selectedBookId);
           updatedButton?.focus({ preventScroll: true });
         });
+      });
+      area.querySelectorAll('[data-series-open-book-id]').forEach(link => {
+        link.addEventListener('click', event => {
+          event.preventDefault();
+          selectBook(link.dataset.seriesOpenBookId);
+        });
+      });
+      area.querySelectorAll('[data-series-rate-book-id]').forEach(button => {
+        button.addEventListener('click', () => rateSeriesBook(button.dataset.seriesRateBookId));
       });
     }
 

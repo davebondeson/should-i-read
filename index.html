@@ -52,7 +52,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <script>
-    if (window.location.pathname.replace(/^\\/+|\\/+$/g, '') === 'browse') {
+    if (window.location.pathname === '/browse' || window.location.pathname === '/browse/') {
       document.documentElement.classList.add('initial-browse-route');
     }
   </script>

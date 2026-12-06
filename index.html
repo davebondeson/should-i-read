@@ -774,6 +774,21 @@
       if (currentView === 'contributions') renderContributionsPage();
     }
 
+    const AUTH_TOAST_INTENT_KEY = 'sir_auth_toast_intent';
+    function markAuthToastIntent() {
+      try { localStorage.setItem(AUTH_TOAST_INTENT_KEY, String(Date.now())); } catch (error) {}
+    }
+    function clearAuthToastIntent() {
+      try { localStorage.removeItem(AUTH_TOAST_INTENT_KEY); } catch (error) {}
+    }
+    function consumeAuthToastIntent() {
+      try {
+        const createdAt = Number(localStorage.getItem(AUTH_TOAST_INTENT_KEY));
+        localStorage.removeItem(AUTH_TOAST_INTENT_KEY);
+        return Number.isFinite(createdAt) && createdAt > 0 && Date.now() - createdAt < 15 * 60 * 1000;
+      } catch (error) { return false; }
+    }
+
     // Listen for Magic Link & Google OAuth redirects in real time
     if (supabaseClient) {
       supabaseClient.auth.onAuthStateChange((event, session) => {
@@ -781,7 +796,7 @@
           const wasVerified = isVerifiedUser;
           applySupabaseUserState(session.user);
           if (!wasVerified && isVerifiedUser && (event === 'SIGNED_IN' || event === 'USER_UPDATED')) {
-            showToast(`Verified reader signed in (${verifiedUserEmail})`);
+            if (consumeAuthToastIntent()) showToast(`Verified reader signed in (${verifiedUserEmail})`);
             db.hydrateFromSupabase();
           }
         }
@@ -3948,11 +3963,15 @@
       const { data: sessionData } = await supabaseClient.auth.getSession();
       const currentUser = sessionData?.session?.user;
       if (currentUser?.is_anonymous && typeof supabaseClient.auth.linkIdentity === 'function') {
+        markAuthToastIntent();
         const { error: linkErr } = await supabaseClient.auth.linkIdentity({ provider: 'google', options: { redirectTo: window.location.origin } });
         if (!linkErr) return;
+        clearAuthToastIntent();
       }
+      markAuthToastIntent();
       const { error } = await supabaseClient.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
       if (error) {
+        clearAuthToastIntent();
         showToast(`Google sign-in failed: ${error.message}`);
       }
     }
@@ -3970,12 +3989,14 @@
       const { data: sessionData } = await supabaseClient.auth.getSession();
       const currentUser = sessionData?.session?.user;
       if (currentUser?.is_anonymous) {
+        markAuthToastIntent();
         const { error: updateErr } = await supabaseClient.auth.updateUser({ email }, { emailRedirectTo: window.location.origin });
         if (!updateErr) {
           resetCaptchaWidgets();
           showAuthLinkSent(email, true);
           return;
         }
+        clearAuthToastIntent();
       }
       const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
         email,
@@ -3986,9 +4007,11 @@
       });
       resetCaptchaWidgets();
       if (otpErr) {
+        clearAuthToastIntent();
         showToast(`Magic link failed: ${otpErr.message}`);
         return;
       }
+      markAuthToastIntent();
       showAuthLinkSent(email);
     }
 

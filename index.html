@@ -4706,7 +4706,8 @@
         };
       });
       clearModalSuggestedBook();
-      const existingSeries = Array.isArray(book.seriesInfo) ? book.seriesInfo[0] : null;
+      const bookSeriesRows = Array.isArray(book.seriesInfo) ? book.seriesInfo : [];
+      const existingSeries = bookSeriesRows.find(row => String(row.book_id) === String(book.id)) || bookSeriesRows[0] || null;
       const existingSeriesRows = existingSeries
         ? book.seriesInfo.filter(row => row.series_id === existingSeries.series_id)
         : [];

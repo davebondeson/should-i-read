@@ -940,7 +940,8 @@
             booksRes,
             ratingSummaryRes,
             myContributionRes,
-            guestBookUsageRes
+            guestBookUsageRes,
+            seriesBooksRes
           ] = await Promise.all([
             this.fetchAllRows(() => supabaseClient.from('books').select('*')),
             supabaseClient.rpc('get_public_rating_summary'),
@@ -949,7 +950,8 @@
               : Promise.resolve({ data: null, error: null }),
             currentSupabaseUserId && !isVerifiedUser
               ? supabaseClient.rpc('get_guest_book_usage')
-              : Promise.resolve({ data: null, error: null })
+              : Promise.resolve({ data: null, error: null }),
+            this.fetchAllRows(() => supabaseClient.from('book_series_books').select('book_id'))
           ]);
 
           if (booksRes.error) {
@@ -1022,6 +1024,15 @@
               BOOKS[row.id].recommendations = [];
             }
           });
+
+          if (!seriesBooksRes.error) {
+            const seriesBookIds = new Set((seriesBooksRes.data || []).map(row => String(row.book_id)));
+            Object.values(BOOKS).forEach(book => {
+              book.isPartOfSeries = seriesBookIds.has(String(book.id)) || (Array.isArray(book.seriesInfo) && book.seriesInfo.length > 0);
+            });
+          } else {
+            console.warn('Could not load series labels for book cards.', seriesBooksRes.error);
+          }
 
           // Public rating data is grouped before it reaches the browser; no
           // contributor identifiers or individual rating rows are exposed.
@@ -1496,6 +1507,12 @@
         ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
         : 'border-amber-200 bg-amber-50 text-amber-900';
       return `<span class="inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${colors}">${count} ${count === 1 ? 'rating' : 'ratings'}</span>`;
+    }
+
+    function getBookSeriesLabel(book) {
+      return book?.isPartOfSeries
+        ? '<span class="inline-flex w-fit rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-800">Part of a series</span>'
+        : '';
     }
 
     function getReaderStatusBadges(book, compact = false) {
@@ -2663,7 +2680,7 @@
                     />
                     <div class="min-w-0 space-y-0.5">
                       <div class="text-xs font-bold text-stone-900 group-hover:underline truncate"><a href="${getBookSlugPath(book)}" onclick="event.preventDefault(); event.stopPropagation(); selectBook('${escapeHtml(book.id)}')">${escapeHtml(book.title)}</a></div>
-                      <div class="text-[11px] text-stone-400">${ratingCountText}</div>
+                      <div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] text-stone-400">${ratingCountText}</span>${getBookSeriesLabel(book)}</div>
                     </div>
                   </div>
                 </td>
@@ -2693,6 +2710,7 @@
                       <div>
                         <div class="text-sm font-bold text-stone-900 leading-snug"><a href="${getBookSlugPath(book)}" onclick="event.preventDefault(); event.stopPropagation(); selectBook('${escapeHtml(book.id)}')">${escapeHtml(book.title)}</a></div>
                         <div class="text-xs text-stone-500 mt-0.5">${escapeHtml(book.author)} · ${escapeHtml(book.year || 'N/A')} · ${escapeHtml(book.genre)} · ${ratingCountText}</div>
+                        ${getBookSeriesLabel(book)}
                       </div>
                       <div class="flex flex-wrap gap-1.5">${catPillsMobile}</div>
                     </div>
@@ -3004,7 +3022,7 @@
                       <div class="flex min-w-0 items-start justify-between gap-2">
                         <div class="min-w-0">
                         <h3 class="text-base font-bold text-stone-900 group-hover:underline truncate"><a href="${getBookSlugPath(book)}" onclick="event.preventDefault(); event.stopPropagation(); selectBook('${escapeHtml(book.id)}')">${escapeHtml(book.title)}</a></h3>
-                          <p class="text-xs text-stone-500">${escapeHtml(book.author)} · ${escapeHtml(book.year)}</p>
+                          <div class="flex flex-wrap items-center gap-1.5 text-xs text-stone-500"><span>${escapeHtml(book.author)} · ${escapeHtml(book.year)}</span>${getBookSeriesLabel(book)}</div>
                         </div>
                         ${getRatingCountBadge(book)}
                       </div>

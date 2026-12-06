@@ -1,4 +1,18 @@
 -- Keep server-rendered book pages limited to one book's public rating aggregates.
+-- Cover the foreign keys currently reported by the database advisor.
+CREATE INDEX IF NOT EXISTS book_series_contributions_book_id_idx
+  ON private.book_series_contributions (book_id);
+CREATE INDEX IF NOT EXISTS book_series_confirmations_user_id_idx
+  ON public.book_series_confirmations (user_id);
+CREATE INDEX IF NOT EXISTS context_notes_moderation_hidden_by_idx
+  ON public.context_notes (moderation_hidden_by);
+CREATE INDEX IF NOT EXISTS reporter_email_outbox_moderator_id_idx
+  ON public.reporter_email_outbox (moderator_id);
+CREATE INDEX IF NOT EXISTS reporter_email_outbox_reporter_user_id_idx
+  ON public.reporter_email_outbox (reporter_user_id);
+CREATE INDEX IF NOT EXISTS series_notes_moderation_hidden_by_idx
+  ON public.series_notes (moderation_hidden_by);
+
 CREATE OR REPLACE FUNCTION public.get_public_rating_summary(p_book_id text)
 RETURNS jsonb
 LANGUAGE sql

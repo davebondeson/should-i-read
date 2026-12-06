@@ -3460,6 +3460,10 @@
           : 'grid-cols-[minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)]';
         const seriesBookIds = new Set(orderedBooks.map(item => item.id));
 
+        const severityPill = severity => severity
+          ? `<span class="inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${SEVERITY_LEVELS[severity]?.badgeBg || 'bg-stone-100 text-stone-500 border-stone-200'}">${escapeHtml(severity)}</span>`
+          : '—';
+
         const bookOptions = orderedBooks.map((item, index) => {
           const isCurrentBook = item.id === String(book.id);
           const isSelectedBook = item.id === selectedBook?.id;
@@ -3510,8 +3514,8 @@
             ? SEVERITY_ORDER[Math.round(SEVERITY_ORDER.reduce((sum, level, index) => sum + index * seriesVotes[level], 0) / seriesTotal)]
             : null;
           const seriesPeak = [...SEVERITY_ORDER].reverse().find(level => seriesVotes[level] > 0) || null;
-          const ratingCell = stats => `${stats?.total ? escapeHtml(stats.consensus) : '—'}<span class="block text-[10px] text-stone-400">${stats?.total || 0} ${(stats?.total || 0) === 1 ? 'rating' : 'ratings'}</span>`;
-          return `<div class="grid ${currentAndSelectedCols} items-start gap-x-2 border-t border-stone-100 py-2"><div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(thisStats)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(selectedStats)}</div>${hasSeriesSummary ? `<div class="min-w-0 text-[11px] text-stone-700">${seriesAverage ? `<span class="block">${seriesAverage} average severity</span><span class="block text-[10px] text-stone-500">${seriesPeak} highest reported</span>` : 'No ratings yet'}<span class="block text-[10px] text-stone-400">${seriesTotal} ${seriesTotal === 1 ? 'rating' : 'ratings'}${seriesTotal > 0 && seriesTotal < 5 ? ' · early signal' : ''}</span></div>` : ''}</div>`;
+          const ratingCell = stats => `${stats?.total ? severityPill(stats.consensus) : '—'}<span class="block pt-0.5 text-[10px] text-stone-400">${stats?.total || 0} ${(stats?.total || 0) === 1 ? 'rating' : 'ratings'}</span>`;
+          return `<div class="grid ${currentAndSelectedCols} items-start gap-x-2 border-t border-stone-100 py-2"><div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(thisStats)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(selectedStats)}</div>${hasSeriesSummary ? `<div class="min-w-0 text-[11px] text-stone-700">${seriesAverage ? `<span class="flex items-center gap-1.5"><span class="text-[10px] text-stone-500">Avg</span>${severityPill(seriesAverage)}</span><span class="mt-1 flex items-center gap-1.5"><span class="text-[10px] text-stone-500">Peak</span>${severityPill(seriesPeak)}</span>` : 'No ratings yet'}<span class="block text-[10px] text-stone-400">${seriesTotal} ${seriesTotal === 1 ? 'rating' : 'ratings'}${seriesTotal > 0 && seriesTotal < 5 ? ' · early signal' : ''}</span></div>` : ''}</div>`;
         }).join('');
 
         return `
@@ -3522,7 +3526,7 @@
             </div>
             ${seriesConfirmed ? '<p class="mb-2 text-[11px] text-emerald-800">Reader-confirmed series order.</p>' : `<p class="mb-2 text-[11px] text-amber-800">Reader-suggested series · ${confirmationCount} reader${confirmationCount === 1 ? '' : 's'} so far. Another reader can confirm it by rating a book in the series.</p>`}
             <p class="mb-2 text-[11px] text-stone-500">Colors compare overall content with this book; the last column covers the full series.</p>
-            <div data-series-list="${escapeHtml(series.id)}" class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1">${bookOptions}</div>
+            <div data-series-list="${escapeHtml(series.id)}" class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-2 pt-2">${bookOptions}</div>
             <div class="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-stone-500" aria-label="Series book color key">
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Similar or lower</span>
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Higher</span>

@@ -3671,7 +3671,7 @@
         }
         const style = SEVERITY_LEVELS[level] || { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200', dot: 'bg-stone-300', cardTint: 'bg-stone-50/70 border-stone-200' };
         const seriesRating = seriesRatingFor(cat.id);
-        const seriesStyle = seriesRating ? SEVERITY_LEVELS[seriesRating] : { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200' };
+        const seriesStyle = seriesRating ? SEVERITY_LEVELS[seriesRating] : { badgeBg: 'bg-stone-100 text-stone-500 border-stone-200', dot: 'bg-stone-300' };
         const compactTitle = ({ violence: 'Violence', sex: 'Sex & Nudity', profanity: 'Profanity', substances: 'Substances', intense: 'Intense Scenes' })[cat.id] || cat.title;
         return `
           <div class="min-w-0 w-full h-full flex flex-col gap-1.5">
@@ -3682,7 +3682,7 @@
               <span class="text-[10px] sm:text-[11px] text-stone-400">${subtext}</span>
             </div>
           </button>
-          ${seriesBookIds.length ? `<div class="flex w-full"><span class="inline-flex w-full justify-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${seriesStyle.badgeBg}">Series · ${seriesRating || 'No ratings'}</span></div>` : ''}
+          ${seriesBookIds.length ? `<div class="flex w-full"><span class="inline-flex w-full items-center justify-start gap-1.5 rounded-full border px-2 py-0.5 text-left text-[10px] font-medium ${seriesStyle.badgeBg}">Series · <span class="h-1.5 w-1.5 rounded-full ${seriesStyle.dot || 'bg-stone-300'}"></span>${seriesRating || 'No ratings'}</span></div>` : ''}
           </div>
         `;
       }).join('');

@@ -166,6 +166,7 @@
     .series-comparison-scroll .series-comparison-category { position: sticky; left: 0; z-index: 999 !important; width: 140px; min-width: 140px; max-width: 140px; box-sizing: border-box; background-color: #fff !important; isolation: isolate; transform: translate3d(0, 0, 0); box-shadow: 8px 0 12px -12px rgb(28 25 23 / 55%); }
     body.site-dark .series-comparison-scroll .series-comparison-category { background-color: #292524 !important; }
     .series-comparison-book { scroll-snap-align: start; }
+    .series-comparison-scroll[data-series-scrolled="true"] [data-series-start-column="true"] { visibility: hidden; }
     #homeContributionInviteActions { margin-top: 1rem; display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
     @media (min-width: 640px) {
       #homeContributionInviteActions { margin-top: 0; margin-left: 2rem; }
@@ -3787,13 +3788,13 @@
 
         const tableColumns = 'grid-template-columns:minmax(112px,140px) repeat(' + orderedBooks.length + ',minmax(112px,1fr));min-width:' +
           Math.max(540, 140 + orderedBooks.length * 128) + 'px';
-        const bookHeaders = orderedBooks.map(item => {
+        const bookHeaders = orderedBooks.map((item, index) => {
           const isSelected = item.id === selectedBook.id;
           const tone = overallTone(overallScoreForBook(item.id));
           const bookLabel = '<span class="block text-[10px] opacity-70">Book ' + item.volume + '</span>' +
             '<span class="block truncate text-xs font-semibold">' + escapeHtml(item.title) + '</span>' +
             (isSelected ? '<span class="mt-1 block text-[9px] font-semibold uppercase tracking-wide">Selected</span>' : '');
-          return '<button type="button" data-series-book-id="' + escapeHtml(item.id) + '" data-series-id="' + escapeHtml(series.id) +
+          return '<button type="button" data-series-start-column="' + (index === 0 ? 'true' : 'false') + '" data-series-book-id="' + escapeHtml(item.id) + '" data-series-id="' + escapeHtml(series.id) +
             '" aria-pressed="' + isSelected + '" aria-label="Show ratings for Book ' + item.volume + ', ' + escapeHtml(item.title) +
             (isSelected ? ', currently selected' : '. ' + tone.label) + '" title="' + tone.label +
             '" class="series-comparison-book min-w-0 rounded-lg border px-2.5 py-2 text-left transition ' +
@@ -3803,7 +3804,7 @@
         const outlookRows = CATEGORIES.map(category => {
           const selectedStats = statsFor(selectedBook.id, category);
           const selectedLevel = selectedStats.total ? SEVERITY_ORDER.indexOf(selectedStats.consensus) : -1;
-          const categoryCells = orderedBooks.map(item => {
+          const categoryCells = orderedBooks.map((item, index) => {
             const stats = statsFor(item.id, category);
             let tone = 'border-stone-200 bg-stone-50 text-stone-500';
             let toneLabel = 'Not enough ratings to compare';
@@ -3827,7 +3828,7 @@
             const value = stats.total
               ? severityPill(stats.consensus) + '<span class="ml-1.5 text-[10px] opacity-70">' + stats.total + ' ' + (stats.total === 1 ? 'rating' : 'ratings') + '</span>'
               : '<span class="text-[10px] text-stone-400">No ratings</span>';
-            return '<div class="min-w-0 rounded-md border px-1.5 py-1.5 text-[11px] ' + tone + '" title="' + toneLabel + '">' +
+            return '<div data-series-start-column="' + (index === 0 ? 'true' : 'false') + '" class="min-w-0 rounded-md border px-1.5 py-1.5 text-[11px] ' + tone + '" title="' + toneLabel + '">' +
               '<div class="flex flex-wrap items-center gap-y-1">' + value + '</div></div>';
           }).join('');
           return '<div class="grid items-start gap-1.5 border-t border-stone-100 py-2" style="' + tableColumns + '">' +
@@ -3869,6 +3870,11 @@
 
       area.innerHTML = seriesHtml;
       area.classList.toggle('hidden', !seriesHtml);
+      area.querySelectorAll('[data-series-table]').forEach(table => {
+        const updateScrolledState = () => table.toggleAttribute('data-series-scrolled', table.scrollLeft > 0);
+        table.addEventListener('scroll', updateScrolledState, { passive: true });
+        updateScrolledState();
+      });
       area.querySelectorAll('[data-series-book-id]').forEach(button => {
         button.addEventListener('click', () => {
           const seriesId = button.dataset.seriesId;

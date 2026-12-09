@@ -3792,7 +3792,7 @@
           return '<button type="button" data-series-book-id="' + escapeHtml(item.id) + '" data-series-id="' + escapeHtml(series.id) +
             '" aria-pressed="' + isSelected + '" aria-label="Show ratings for Book ' + item.volume + ', ' + escapeHtml(item.title) +
             (isSelected ? ', currently selected' : '. ' + tone.label) + '" title="' + tone.label +
-            '" class="min-w-0 rounded-lg border px-2.5 py-2 text-left transition ' +
+            '" class="min-w-0 snap-start scroll-ml-[140px] rounded-lg border px-2.5 py-2 text-left transition ' +
             (isSelected ? 'border-stone-800 bg-stone-800 text-white' : tone.className) + '">' + bookLabel + '</button>';
         }).join('');
 
@@ -3856,7 +3856,7 @@
           '<div class="mb-2 flex flex-wrap items-center justify-between gap-2"><p class="text-[10px] text-stone-500">Showing ratings for Book ' +
             selectedBook.volume + ': ' + escapeHtml(selectedBook.title) + '</p><div class="flex flex-wrap items-center gap-2">' +
             openAction + rateAction + '</div></div>' +
-          '<div data-series-table="' + escapeHtml(series.id) + '" class="overflow-x-auto overscroll-x-contain pb-2">' +
+          '<div data-series-table="' + escapeHtml(series.id) + '" class="snap-x snap-proximity overflow-x-auto overscroll-x-contain pb-2">' +
             '<div class="grid items-stretch gap-1.5 border-b border-stone-100 pb-2" style="' + tableColumns + '">' +
               '<span class="sticky left-0 z-20 self-end border-r border-stone-100 bg-white pb-1 pr-2 text-[10px] font-medium text-stone-400">Category</span>' + bookHeaders + '</div>' +
             outlookRows + '</div>' +

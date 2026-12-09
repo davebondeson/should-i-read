@@ -3728,8 +3728,12 @@
         const key = String(row.series_id);
         if (!seriesGroups.has(key)) seriesGroups.set(key, { id: key, name: row.series_name, books: [] });
         seriesGroups.get(key).books.push({
-          id: String(row.book_id), title: row.book_title, author: row.book_author,
-          volume: Number(row.volume_number)
+          id: String(row.book_id),
+          title: row.book_title,
+          author: row.book_author,
+          volume: Number(row.volume_number),
+          is_confirmed: row.is_confirmed,
+          confirmation_count: row.confirmation_count
         });
       });
 
@@ -3739,105 +3743,126 @@
         const confirmationCount = Math.max(1, ...orderedBooks.map(item => Number(item.confirmation_count) || 1));
         const currentIndex = orderedBooks.findIndex(item => item.id === String(book.id));
         if (currentIndex < 0) return '';
-        if (orderedBooks.length === 1) {
-          return `<div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5"><h2 class="text-sm font-bold text-stone-900">${escapeHtml(series.name)} series</h2><p class="mt-1 text-[11px] ${seriesConfirmed ? 'text-emerald-800' : 'text-amber-800'}">${seriesConfirmed ? 'Reader-confirmed series.' : `Reader-suggested · ${confirmationCount} reader so far.`}</p><p class="mt-2 text-xs text-stone-600">Book ${orderedBooks[0].volume} is listed. Add the next book from the rating form when you’re ready.</p></div>`;
-        }
-        const laterBooks = orderedBooks.slice(currentIndex + 1);
-        const otherBooks = orderedBooks.filter(item => item.id !== String(book.id));
-        const storedSelection = seriesOutlookSelections[series.id];
-        const selectedBook = otherBooks.find(item => item.id === storedSelection) || laterBooks[0] || otherBooks[0] || null;
-        const currentOverallScore = overallScoreForBook(book.id);
-        const hasSeriesSummary = orderedBooks.length > 1;
-        const currentAndSelectedCols = hasSeriesSummary
-          ? 'grid-cols-[minmax(0,1.1fr)_minmax(0,.75fr)_minmax(0,.75fr)_minmax(0,1.25fr)]'
-          : 'grid-cols-[minmax(0,1.2fr)_minmax(0,.9fr)_minmax(0,.9fr)]';
-        const seriesBookIds = new Set(orderedBooks.map(item => item.id));
 
-        const severityPill = severity => severity
-          ? `<span class="inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${SEVERITY_LEVELS[severity]?.badgeBg || 'bg-stone-100 text-stone-500 border-stone-200'}">${escapeHtml(severity)}</span>`
-          : '—';
-        const bookOptions = orderedBooks.map((item, index) => {
-          const isCurrentBook = item.id === String(book.id);
-          const isSelectedBook = item.id === selectedBook?.id;
-          const score = overallScoreForBook(item.id);
-          const difference = score === null || currentOverallScore === null ? null : score - currentOverallScore;
-          let tone = 'border-stone-200 bg-stone-50 text-stone-500';
-          let toneLabel = 'Not enough ratings';
-          if (score !== null && currentOverallScore !== null) {
-            if (difference <= 0.35) {
-              tone = 'border-emerald-300 bg-emerald-50 text-emerald-950';
-              toneLabel = 'Similar or lower overall content';
-            } else if (difference <= 1.25) {
-              tone = 'border-amber-300 bg-amber-50 text-amber-950';
-              toneLabel = 'Higher overall content';
-            } else {
-              tone = 'border-rose-300 bg-rose-50 text-rose-950';
-              toneLabel = 'Much higher overall content';
+        if (orderedBooks.length === 1) {
+          return '<div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">' +
+            '<h2 class="text-sm font-bold text-stone-900">' + escapeHtml(series.name) + ' series</h2>' +
+            '<p class="mt-1 text-[11px] ' + (seriesConfirmed ? 'text-emerald-800' : 'text-amber-800') + '">' +
+              (seriesConfirmed ? 'Reader-confirmed series.' : 'Reader-suggested · ' + confirmationCount + ' reader' + (confirmationCount === 1 ? '' : 's') + ' so far.') +
+            '</p><p class="mt-2 text-xs text-stone-600">Book ' + orderedBooks[0].volume + ' is listed. Add the next book from the rating form when you’re ready.</p></div>';
+        }
+
+        const storedSelection = seriesOutlookSelections[series.id];
+        const selectedBook = orderedBooks.find(item => item.id === storedSelection)
+          || orderedBooks.find(item => item.id === String(book.id))
+          || orderedBooks[0];
+        const selectedOverallScore = overallScoreForBook(selectedBook.id);
+        const categoryVotesFor = (bookId, category) => {
+          const votes = emptySeverityVotes();
+          communityCategoryVotes.forEach(row => {
+            if (String(row.book_id) === String(bookId) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
+              votes[row.severity] += Number(row.vote_count) || 0;
             }
-          }
-          const label = `<span class="block text-[10px] ${isCurrentBook ? 'text-stone-300' : 'opacity-70'}">Book ${index + 1}${isCurrentBook ? ' · here' : ''}</span><span class="block max-w-40 truncate text-xs font-semibold">${escapeHtml(item.title)}</span>`;
-          if (isCurrentBook) {
-            return `<span aria-current="page" title="Current book" class="shrink-0 rounded-lg border border-stone-800 bg-stone-800 px-3 py-2 text-left text-white">${label}</span>`;
-          }
-          const selectionClass = isSelectedBook ? ' ring-2 ring-stone-700 ring-offset-1' : '';
-          return `<button type="button" data-series-book-id="${escapeHtml(item.id)}" data-series-id="${escapeHtml(series.id)}" aria-pressed="${isSelectedBook}" aria-label="Compare Book ${index + 1}, ${escapeHtml(item.title)}. ${toneLabel}." title="${toneLabel}" class="shrink-0 rounded-lg border px-3 py-2 text-left transition ${tone}${selectionClass}">${label}</button>`;
+          });
+          return votes;
+        };
+        const statsFor = (bookId, category) => getCategoryStats(categoryVotesFor(bookId, category));
+        const severityPill = severity => severity
+          ? '<span class="inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-medium ' +
+              (SEVERITY_LEVELS[severity]?.badgeBg || 'bg-stone-100 text-stone-500 border-stone-200') + '">' + escapeHtml(severity) + '</span>'
+          : '—';
+
+        const overallTone = score => {
+          if (score === null || selectedOverallScore === null) return { className: 'border-stone-200 bg-stone-50 text-stone-600', label: 'Not enough ratings to compare overall content' };
+          const difference = score - selectedOverallScore;
+          if (difference <= 0.35) return { className: 'border-emerald-300 bg-emerald-50 text-emerald-950', label: 'Similar or lower overall content' };
+          if (difference <= 1.25) return { className: 'border-amber-300 bg-amber-50 text-amber-950', label: 'Higher overall content' };
+          return { className: 'border-rose-300 bg-rose-50 text-rose-950', label: 'Much higher overall content' };
+        };
+
+        const tableColumns = 'grid-template-columns:minmax(112px,140px) repeat(' + orderedBooks.length + ',minmax(112px,1fr));min-width:' +
+          Math.max(540, 140 + orderedBooks.length * 128) + 'px';
+        const bookHeaders = orderedBooks.map(item => {
+          const isSelected = item.id === selectedBook.id;
+          const tone = overallTone(overallScoreForBook(item.id));
+          const bookLabel = '<span class="block text-[10px] opacity-70">Book ' + item.volume + '</span>' +
+            '<span class="block truncate text-xs font-semibold">' + escapeHtml(item.title) + '</span>' +
+            (isSelected ? '<span class="mt-1 block text-[9px] font-semibold uppercase tracking-wide">Selected</span>' : '');
+          return '<button type="button" data-series-book-id="' + escapeHtml(item.id) + '" data-series-id="' + escapeHtml(series.id) +
+            '" aria-pressed="' + isSelected + '" aria-label="Show ratings for Book ' + item.volume + ', ' + escapeHtml(item.title) +
+            (isSelected ? ', currently selected' : '. ' + tone.label) + '" title="' + tone.label +
+            '" class="min-w-0 rounded-lg border px-2.5 py-2 text-left transition ' +
+            (isSelected ? 'border-stone-800 bg-stone-800 text-white' : tone.className) + '">' + bookLabel + '</button>';
         }).join('');
 
         const outlookRows = CATEGORIES.map(category => {
-          const categoryVotesFor = bookId => {
-            const votes = emptySeverityVotes();
-            communityCategoryVotes.forEach(row => {
-              if (String(row.book_id) === String(bookId) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
-                votes[row.severity] += Number(row.vote_count) || 0;
+          const selectedStats = statsFor(selectedBook.id, category);
+          const selectedLevel = selectedStats.total ? SEVERITY_ORDER.indexOf(selectedStats.consensus) : -1;
+          const categoryCells = orderedBooks.map(item => {
+            const stats = statsFor(item.id, category);
+            let tone = 'border-stone-200 bg-stone-50 text-stone-500';
+            let toneLabel = 'Not enough ratings to compare';
+            if (item.id === selectedBook.id) {
+              tone = 'border-stone-300 bg-stone-100 text-stone-800';
+              toneLabel = 'Selected book';
+            } else if (stats.total && selectedLevel >= 0) {
+              const level = SEVERITY_ORDER.indexOf(stats.consensus);
+              const difference = level - selectedLevel;
+              if (difference <= 0) {
+                tone = 'border-emerald-200 bg-emerald-50 text-emerald-950';
+                toneLabel = 'Similar or lower than selected book';
+              } else if (difference === 1) {
+                tone = 'border-amber-200 bg-amber-50 text-amber-950';
+                toneLabel = 'One level higher than selected book';
+              } else {
+                tone = 'border-rose-200 bg-rose-50 text-rose-950';
+                toneLabel = 'Two or more levels higher than selected book';
               }
-            });
-            return votes;
-          };
-          const thisStats = getCategoryStats(categoryVotesFor(book.id));
-          const selectedStats = selectedBook ? getCategoryStats(categoryVotesFor(selectedBook.id)) : null;
-          const seriesVotes = emptySeverityVotes();
-          communityCategoryVotes.forEach(row => {
-            if (seriesBookIds.has(String(row.book_id)) && row.category === category.id && (row.rating_lens || 'general') === 'general' && SEVERITY_ORDER.includes(row.severity)) {
-              seriesVotes[row.severity] += Number(row.vote_count) || 0;
             }
-          });
-          const seriesTotal = SEVERITY_ORDER.reduce((sum, level) => sum + seriesVotes[level], 0);
-          const seriesAverage = seriesTotal
-            ? SEVERITY_ORDER[Math.round(SEVERITY_ORDER.reduce((sum, level, index) => sum + index * seriesVotes[level], 0) / seriesTotal)]
-            : null;
-          const seriesPeak = [...SEVERITY_ORDER].reverse().find(level => seriesVotes[level] > 0) || null;
-          const ratingCell = stats => `${stats?.total ? severityPill(stats.consensus) : '—'}<span class="block pt-0.5 text-[10px] text-stone-400">${stats?.total || 0} ${(stats?.total || 0) === 1 ? 'rating' : 'ratings'}</span>`;
-          return `<div class="grid ${currentAndSelectedCols} items-start gap-x-2 border-t border-stone-100 py-2"><div class="text-xs font-medium leading-snug text-stone-700">${escapeHtml(category.title)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(thisStats)}</div><div class="min-w-0 text-[11px] text-stone-700">${ratingCell(selectedStats)}</div>${hasSeriesSummary ? `<div class="min-w-0 text-[11px] text-stone-700">${seriesAverage ? `<span class="flex items-center gap-1.5"><span class="text-[10px] text-stone-500">Avg</span>${severityPill(seriesAverage)}</span><span class="mt-1 flex items-center gap-1.5"><span class="text-[10px] text-stone-500">Peak</span>${severityPill(seriesPeak)}</span>` : 'No ratings yet'}</div>` : ''}</div>`;
+            const value = stats.total
+              ? severityPill(stats.consensus) + '<span class="ml-1.5 text-[10px] opacity-70">' + stats.total + ' ' + (stats.total === 1 ? 'rating' : 'ratings') + '</span>'
+              : '<span class="text-[10px] text-stone-400">No ratings</span>';
+            return '<div class="min-w-0 rounded-md border px-1.5 py-1.5 text-[11px] ' + tone + '" title="' + toneLabel + '">' +
+              '<div class="flex flex-wrap items-center gap-y-1">' + value + '</div></div>';
+          }).join('');
+          return '<div class="grid items-start gap-1.5 border-t border-stone-100 py-2" style="' + tableColumns + '">' +
+            '<div class="pr-1 text-xs font-medium leading-snug text-stone-700">' + escapeHtml(category.title) + '</div>' +
+            categoryCells + '</div>';
         }).join('');
 
-        return `
-          <div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
-            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-1">
-              <h2 class="text-sm font-bold text-stone-900">${escapeHtml(series.name)} ${orderedBooks.length > 1 ? 'series ratings' : 'series'}</h2>
-              <span class="text-[11px] text-stone-500">Book ${currentIndex + 1} of ${orderedBooks.length}</span>
-            </div>
-            ${seriesConfirmed ? '<p class="mb-2 text-[11px] text-emerald-800">Reader-confirmed series order.</p>' : `<p class="mb-2 text-[11px] text-amber-800">Reader-suggested series · ${confirmationCount} reader${confirmationCount === 1 ? '' : 's'} so far. Another reader can confirm it by rating a book in the series.</p>`}
-            <p class="mb-2 text-[11px] text-stone-500">Colors compare overall content with this book; the last column covers the full series.</p>
-            <div data-series-list="${escapeHtml(series.id)}" class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-2 pt-2">${bookOptions}</div>
-            <div class="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-stone-500" aria-label="Series book color key">
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Similar or lower</span>
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span>Higher</span>
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-rose-500"></span>Much higher</span>
-              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-stone-300"></span>Not enough ratings</span>
-            </div>
-            ${selectedBook ? `<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p class="text-[10px] text-stone-500">Compare Book ${currentIndex + 1} with Book ${selectedBook.volume}.</p>
-              <div class="flex flex-wrap gap-2">
-                <a href="${escapeHtml(getBookSlugPath(BOOKS[selectedBook.id]))}" data-series-open-book-id="${escapeHtml(selectedBook.id)}" class="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[10px] font-medium text-stone-700 hover:bg-stone-50">Open book</a>
-                <button type="button" data-series-rate-book-id="${escapeHtml(selectedBook.id)}" class="rounded-md bg-stone-900 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-stone-800">${userSubmittedRatings[selectedBook.id] ? 'Update my rating' : 'Rate this book'}</button>
-              </div>
-            </div>` : ''}
-            <div class="overflow-x-auto"><div class="min-w-[480px]">
-              <div class="grid ${currentAndSelectedCols} gap-x-2 border-b border-stone-100 pb-1 text-[10px] font-medium text-stone-400"><span>Category</span><span>Book ${currentIndex + 1} · current</span><span>${selectedBook ? `Book ${selectedBook.volume} · selected` : 'Series book'}</span>${hasSeriesSummary ? '<span title="Average severity and highest reported rating across the full series">Full series<span class="block text-[9px] font-normal">avg severity / highest</span></span>' : ''}</div>
-              <div>${outlookRows}</div>
-            </div></div>
-            ${currentIndex === orderedBooks.length - 1 ? '<p class="mt-3 border-t border-stone-100 pt-3 text-[11px] text-stone-500">Next book not linked yet. Add it from the rating form when you’re ready.</p>' : ''}
-          </div>`;
+        const selectedRecord = BOOKS[selectedBook.id] || selectedBook;
+        const openAction = selectedBook.id === String(book.id)
+          ? '<span class="text-[10px] text-stone-500">This is the open book</span>'
+          : '<a href="' + escapeHtml(getBookSlugPath(selectedRecord)) + '" data-series-open-book-id="' + escapeHtml(selectedBook.id) +
+            '" class="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[10px] font-medium text-stone-700 hover:bg-stone-50">Open selected book</a>';
+        const rateAction = '<button type="button" data-series-rate-book-id="' + escapeHtml(selectedBook.id) +
+          '" class="rounded-md bg-stone-900 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-stone-800">' +
+          (userSubmittedRatings[selectedBook.id] ? 'Update rating' : 'Rate selected book') + '</button>';
+
+        return '<div class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">' +
+          '<div class="mb-2 flex flex-wrap items-baseline justify-between gap-1">' +
+            '<h2 class="text-sm font-bold text-stone-900">' + escapeHtml(series.name) + ' series ratings</h2>' +
+            '<span class="text-[11px] text-stone-500">' + orderedBooks.length + ' books · shown in series order</span></div>' +
+          (seriesConfirmed
+            ? '<p class="mb-2 text-[11px] text-emerald-800">Reader-confirmed series order.</p>'
+            : '<p class="mb-2 text-[11px] text-amber-800">Reader-suggested series · ' + confirmationCount + ' reader' + (confirmationCount === 1 ? '' : 's') + ' so far. Another reader can confirm it by rating a book in the series.</p>') +
+          '<p class="mb-3 text-[11px] text-stone-500">Choose a book. Its ratings are the reference; colors compare each other book by category.</p>' +
+          '<div class="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-stone-500" aria-label="Series book color key">' +
+            '<span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Similar or lower</span>' +
+            '<span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span>One level higher</span>' +
+            '<span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-rose-500"></span>Two or more higher</span>' +
+            '<span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-stone-300"></span>Not enough ratings</span></div>' +
+          '<div class="mb-2 flex flex-wrap items-center justify-between gap-2"><p class="text-[10px] text-stone-500">Showing ratings for Book ' +
+            selectedBook.volume + ': ' + escapeHtml(selectedBook.title) + '</p><div class="flex flex-wrap items-center gap-2">' +
+            openAction + rateAction + '</div></div>' +
+          '<div data-series-table="' + escapeHtml(series.id) + '" class="overflow-x-auto overscroll-x-contain pb-2">' +
+            '<div class="grid items-stretch gap-1.5 border-b border-stone-100 pb-2" style="' + tableColumns + '">' +
+              '<span class="self-end pb-1 text-[10px] font-medium text-stone-400">Category</span>' + bookHeaders + '</div>' +
+            outlookRows + '</div>' +
+          (currentIndex === orderedBooks.length - 1
+            ? '<p class="mt-3 border-t border-stone-100 pt-3 text-[11px] text-stone-500">Next book not linked yet. Add it from the rating form when you’re ready.</p>'
+            : '') +
+          '</div>';
       }).join('');
 
       area.innerHTML = seriesHtml;
@@ -3846,13 +3871,13 @@
         button.addEventListener('click', () => {
           const seriesId = button.dataset.seriesId;
           if (!seriesId) return;
-          const list = button.closest('[data-series-list]');
-          const scrollLeft = list?.scrollLeft || 0;
+          const table = button.closest('[data-series-table]');
+          const scrollLeft = table?.scrollLeft || 0;
           const selectedBookId = button.dataset.seriesBookId;
-          seriesOutlookSelections[seriesId] = button.dataset.seriesBookId;
+          seriesOutlookSelections[seriesId] = selectedBookId;
           renderSeriesOutlook(book);
-          const updatedList = [...area.querySelectorAll('[data-series-list]')].find(element => element.dataset.seriesList === seriesId);
-          if (updatedList) updatedList.scrollLeft = scrollLeft;
+          const updatedTable = [...area.querySelectorAll('[data-series-table]')].find(element => element.dataset.seriesTable === seriesId);
+          if (updatedTable) updatedTable.scrollLeft = scrollLeft;
           const updatedButton = [...area.querySelectorAll('[data-series-book-id]')].find(element => element.dataset.seriesBookId === selectedBookId);
           updatedButton?.focus({ preventScroll: true });
         });
@@ -3867,7 +3892,6 @@
         button.addEventListener('click', () => rateSeriesBook(button.dataset.seriesRateBookId));
       });
     }
-
     function renderRecommendationsSection(book) {
       const recArea = document.getElementById('bookRecommendationsArea');
       if (!recArea) return;

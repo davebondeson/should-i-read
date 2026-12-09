@@ -3871,7 +3871,10 @@
       area.innerHTML = seriesHtml;
       area.classList.toggle('hidden', !seriesHtml);
       area.querySelectorAll('[data-series-table]').forEach(table => {
-        const updateScrolledState = () => table.toggleAttribute('data-series-scrolled', table.scrollLeft > 0);
+        const updateScrolledState = () => {
+          if (table.scrollLeft > 0) table.dataset.seriesScrolled = 'true';
+          else delete table.dataset.seriesScrolled;
+        };
         table.addEventListener('scroll', updateScrolledState, { passive: true });
         updateScrolledState();
       });

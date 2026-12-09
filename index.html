@@ -3872,7 +3872,14 @@
       area.classList.toggle('hidden', !seriesHtml);
       area.querySelectorAll('[data-series-table]').forEach(table => {
         const updateScrolledState = () => {
-          if (table.scrollLeft > 0) table.dataset.seriesScrolled = 'true';
+          const firstBookColumn = table.querySelector('[data-series-start-column="true"]');
+          const categoryColumn = table.querySelector('.series-comparison-category');
+          if (!firstBookColumn || !categoryColumn) return;
+          const tableLeft = table.getBoundingClientRect().left;
+          const firstBookLeft = firstBookColumn.getBoundingClientRect().left;
+          const categoryWidth = categoryColumn.getBoundingClientRect().width;
+          const leftmostRestingOffset = Math.max(0, table.scrollLeft + firstBookLeft - tableLeft - categoryWidth);
+          if (table.scrollLeft > leftmostRestingOffset + 1) table.dataset.seriesScrolled = 'true';
           else delete table.dataset.seriesScrolled;
         };
         table.addEventListener('scroll', updateScrolledState, { passive: true });

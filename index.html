@@ -3827,7 +3827,7 @@
               '<div class="flex flex-wrap items-center gap-y-1">' + value + '</div></div>';
           }).join('');
           return '<div class="grid items-start gap-1.5 border-t border-stone-100 py-2" style="' + tableColumns + '">' +
-            '<div class="pr-1 text-xs font-medium leading-snug text-stone-700">' + escapeHtml(category.title) + '</div>' +
+            '<div class="sticky left-0 z-10 border-r border-stone-100 bg-white pr-2 text-xs font-medium leading-snug text-stone-700">' + escapeHtml(category.title) + '</div>' +
             categoryCells + '</div>';
         }).join('');
 
@@ -3858,7 +3858,7 @@
             openAction + rateAction + '</div></div>' +
           '<div data-series-table="' + escapeHtml(series.id) + '" class="overflow-x-auto overscroll-x-contain pb-2">' +
             '<div class="grid items-stretch gap-1.5 border-b border-stone-100 pb-2" style="' + tableColumns + '">' +
-              '<span class="self-end pb-1 text-[10px] font-medium text-stone-400">Category</span>' + bookHeaders + '</div>' +
+              '<span class="sticky left-0 z-20 self-end border-r border-stone-100 bg-white pb-1 pr-2 text-[10px] font-medium text-stone-400">Category</span>' + bookHeaders + '</div>' +
             outlookRows + '</div>' +
           '</div>';
       }).join('');

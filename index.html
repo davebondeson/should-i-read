@@ -3753,7 +3753,8 @@
         }
 
         const storedSelection = seriesOutlookSelections[series.id];
-        const selectedBook = orderedBooks.find(item => item.id === storedSelection)
+        const selectionForThisPage = storedSelection?.pageBookId === String(book.id) ? storedSelection.selectedBookId : null;
+        const selectedBook = orderedBooks.find(item => item.id === selectionForThisPage)
           || orderedBooks.find(item => item.id === String(book.id))
           || orderedBooks[0];
         const selectedOverallScore = overallScoreForBook(selectedBook.id);
@@ -3859,9 +3860,6 @@
             '<div class="grid items-stretch gap-1.5 border-b border-stone-100 pb-2" style="' + tableColumns + '">' +
               '<span class="self-end pb-1 text-[10px] font-medium text-stone-400">Category</span>' + bookHeaders + '</div>' +
             outlookRows + '</div>' +
-          (currentIndex === orderedBooks.length - 1
-            ? '<p class="mt-3 border-t border-stone-100 pt-3 text-[11px] text-stone-500">Next book not linked yet. Add it from the rating form when you’re ready.</p>'
-            : '') +
           '</div>';
       }).join('');
 
@@ -3874,7 +3872,7 @@
           const table = button.closest('[data-series-table]');
           const scrollLeft = table?.scrollLeft || 0;
           const selectedBookId = button.dataset.seriesBookId;
-          seriesOutlookSelections[seriesId] = selectedBookId;
+          seriesOutlookSelections[seriesId] = { pageBookId: String(book.id), selectedBookId };
           renderSeriesOutlook(book);
           const updatedTable = [...area.querySelectorAll('[data-series-table]')].find(element => element.dataset.seriesTable === seriesId);
           if (updatedTable) updatedTable.scrollLeft = scrollLeft;

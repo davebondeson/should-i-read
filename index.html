@@ -163,6 +163,8 @@
     body.site-dark textarea::placeholder { color: #a8a29e !important; }
   
     .series-comparison-scroll { scroll-snap-type: x proximity; scroll-padding-left: 140px; }
+    .series-comparison-scroll .series-comparison-category { position: sticky; left: 0; z-index: 30 !important; width: 140px; min-width: 140px; max-width: 140px; box-sizing: border-box; background-color: #fff !important; }
+    body.site-dark .series-comparison-scroll .series-comparison-category { background-color: #292524 !important; }
     .series-comparison-book { scroll-snap-align: start; }
     #homeContributionInviteActions { margin-top: 1rem; display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
     @media (min-width: 640px) {
@@ -3829,7 +3831,7 @@
               '<div class="flex flex-wrap items-center gap-y-1">' + value + '</div></div>';
           }).join('');
           return '<div class="grid items-start gap-1.5 border-t border-stone-100 py-2" style="' + tableColumns + '">' +
-            '<div class="sticky left-0 z-10 border-r border-stone-100 bg-white pr-2 text-xs font-medium leading-snug text-stone-700">' + escapeHtml(category.title) + '</div>' +
+            '<div class="series-comparison-category sticky left-0 z-10 border-r border-stone-100 bg-white pr-2 text-xs font-medium leading-snug text-stone-700">' + escapeHtml(category.title) + '</div>' +
             categoryCells + '</div>';
         }).join('');
 
@@ -3860,7 +3862,7 @@
             openAction + rateAction + '</div></div>' +
           '<div data-series-table="' + escapeHtml(series.id) + '" class="series-comparison-scroll overflow-x-auto overscroll-x-contain pb-2">' +
             '<div class="grid items-stretch gap-1.5 border-b border-stone-100 pb-2" style="' + tableColumns + '">' +
-              '<span class="sticky left-0 z-20 self-end border-r border-stone-100 bg-white pb-1 pr-2 text-[10px] font-medium text-stone-400">Category</span>' + bookHeaders + '</div>' +
+              '<span class="series-comparison-category sticky left-0 z-20 self-end border-r border-stone-100 bg-white pb-1 pr-2 text-[10px] font-medium text-stone-400">Category</span>' + bookHeaders + '</div>' +
             outlookRows + '</div>' +
           '</div>';
       }).join('');

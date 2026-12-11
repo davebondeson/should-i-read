@@ -4180,10 +4180,11 @@
               </div>
             `).join('')
           : '<p class="text-xs text-stone-500">No context notes yet.</p>';
+        const inlineContextNoteButton = `
+                      <button type="button" onclick="openInlineContextNote('${escapeHtml(cat.id)}')" aria-expanded="false" aria-controls="inline-context-note-${escapeHtml(cat.id)}" class="text-xs font-medium text-stone-700 underline underline-offset-2 hover:text-stone-950 cursor-pointer">+ Add context note</button>
+        `;
         const inlineContextNoteForm = `
-          <div class="shrink-0">
-            <button type="button" onclick="openInlineContextNote('${escapeHtml(cat.id)}')" aria-expanded="false" aria-controls="inline-context-note-${escapeHtml(cat.id)}" class="text-xs font-medium text-stone-700 underline underline-offset-2 hover:text-stone-950 cursor-pointer">+ Add context note</button>
-            <div id="inline-context-note-${escapeHtml(cat.id)}" class="hidden mt-2 space-y-2">
+                      <div id="inline-context-note-${escapeHtml(cat.id)}" class="hidden mt-2 space-y-2">
               <textarea id="inline-context-note-text-${escapeHtml(cat.id)}" maxlength="1000" rows="3" placeholder="Add a short note about this category…" class="w-full min-h-20 resize-y text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"></textarea>
               <div id="inline-context-note-captcha-${escapeHtml(cat.id)}" class="hidden"></div>
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4194,7 +4195,6 @@
                 </div>
               </div>
             </div>
-          </div>
         `;
 
         return `
@@ -4208,8 +4208,9 @@
               <div class="md:col-span-7 space-y-2.5">
                 <div class="flex items-center justify-between gap-3">
                   <div class="text-xs font-semibold text-stone-500">Reader Context Notes</div>
-                  ${inlineContextNoteForm}
+                  ${inlineContextNoteButton}
                 </div>
+                ${inlineContextNoteForm}
                 ${notesHtml}
               </div>
             </div>

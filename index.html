@@ -4179,7 +4179,7 @@
                 <button type="button" onclick="upvoteNote('${escapeHtml(cat.id)}', '${escapeHtml(note.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition shrink-0 cursor-pointer ${note.upvoted ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'}"><span>▲</span><span class="tabular-nums">${note.votes}</span></button>
               </div>
             `).join('')
-          : '<p class="text-xs text-stone-500">No notes yet. Add one from the rating panel.</p>';
+          : '<p class="text-xs text-stone-500">No context notes yet.</p>';
         const inlineContextNoteForm = `
           <div class="pt-2 border-t border-stone-200/80">
             <button type="button" onclick="openInlineContextNote('${escapeHtml(cat.id)}')" aria-expanded="false" aria-controls="inline-context-note-${escapeHtml(cat.id)}" class="text-xs font-medium text-stone-700 underline underline-offset-2 hover:text-stone-950 cursor-pointer">+ Add context note</button>

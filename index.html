@@ -827,6 +827,8 @@
     // Global hCaptcha token state (separate tokens for rateModal & authModal)
     let rateCaptchaToken = null;
     let authCaptchaToken = null;
+    let activeInlineContextCaptcha = null;
+    let inlineContextNoteSaving = false;
 
     function onRateCaptchaSuccess(token) {
       rateCaptchaToken = token;
@@ -4001,6 +4003,10 @@
       const headerCard = document.getElementById('bookHeaderCard');
       const contentArea = document.getElementById('bookContentArea');
 
+      if (activeInlineContextCaptcha?.widgetId != null && window.hcaptcha?.remove) {
+        try { window.hcaptcha.remove(activeInlineContextCaptcha.widgetId); } catch (error) {}
+      }
+      activeInlineContextCaptcha = null;
       const statusBadgeHtml = getReaderStatusBadges(book, false);
       const seriesBookIds = [...new Set((Array.isArray(book.seriesInfo) ? book.seriesInfo : []).map(row => String(row.book_id)).filter(Boolean))];
       const seriesRatingFor = categoryId => {
@@ -4142,13 +4148,7 @@
         return;
       }
 
-      const hasAnyContextNotes = CATEGORIES.some(category => (book.ratings[category.id]?.notes || []).length > 0);
-      const emptyContextNotesPrompt = hasAnyContextNotes ? '' : `
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-dashed border-stone-300 bg-stone-50/60 px-4 py-3">
-          <p class="text-xs text-stone-600">No context notes yet. Add one to explain a rating.</p>
-          <button type="button" onclick="openRateModal()" class="shrink-0 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 cursor-pointer">Add a note</button>
-        </div>
-      `;
+      const categoryCardsHtml = CATEGORIES.map(cat => {
       const categoryCardsHtml = CATEGORIES.map(cat => {
         const catData = book.ratings[cat.id];
         const categoryVotes = getBookRatingVotes(book, cat.id);
@@ -4180,7 +4180,23 @@
                 <button type="button" onclick="upvoteNote('${escapeHtml(cat.id)}', '${escapeHtml(note.id)}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition shrink-0 cursor-pointer ${note.upvoted ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'}"><span>▲</span><span class="tabular-nums">${note.votes}</span></button>
               </div>
             `).join('')
-          : '';
+          : '<p class="text-xs text-stone-500">No notes yet. Add one from the rating panel.</p>';
+        const inlineContextNoteForm = `
+          <div class="pt-2 border-t border-stone-200/80">
+            <button type="button" onclick="openInlineContextNote('${escapeHtml(cat.id)}')" aria-expanded="false" aria-controls="inline-context-note-${escapeHtml(cat.id)}" class="text-xs font-medium text-stone-700 underline underline-offset-2 hover:text-stone-950 cursor-pointer">+ Add context note</button>
+            <div id="inline-context-note-${escapeHtml(cat.id)}" class="hidden mt-2 space-y-2">
+              <textarea id="inline-context-note-text-${escapeHtml(cat.id)}" maxlength="1000" rows="3" placeholder="Add a short note about this category…" class="w-full min-h-20 resize-y text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400"></textarea>
+              <div id="inline-context-note-captcha-${escapeHtml(cat.id)}" class="hidden"></div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="inline-flex items-center gap-2 text-[11px] text-stone-600"><input id="inline-context-note-spoiler-${escapeHtml(cat.id)}" type="checkbox" class="rounded border-stone-300"> Contains spoiler</label>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="closeInlineContextNote('${escapeHtml(cat.id)}')" class="min-h-9 px-2 text-xs text-stone-600 cursor-pointer">Cancel</button>
+                  <button id="inline-context-note-save-${escapeHtml(cat.id)}" type="button" onclick="saveInlineContextNote('${escapeHtml(cat.id)}')" class="min-h-9 px-3 rounded-lg bg-stone-900 text-xs font-semibold text-white hover:bg-stone-800 cursor-pointer">Save note</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
 
         return `
           <article id="cat-${escapeHtml(cat.id)}" class="bg-white border border-stone-200 rounded-xl p-5 scroll-mt-32 shadow-sm space-y-4">
@@ -4189,17 +4205,179 @@
               <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${resultLabel}</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">${stats.total > 0 ? breakdownBars : '<p class="text-xs text-stone-500">No ratings yet.</p>'}</div>
+              <div class="md:col-span-5 space-y-2 bg-stone-50/70 p-3.5 rounded-lg border border-stone-200/80">${stats.total > 0 ? breakdownBars : '<p class="text-xs text-stone-500">No ratings yet.</p>'}${inlineContextNoteForm}</div>
               <div class="md:col-span-7 space-y-2.5"><div class="text-xs font-semibold text-stone-500">Reader Context Notes</div>${notesHtml}</div>
             </div>
           </article>
         `;
       }).join('');
 
-      contentArea.innerHTML = `${emptyContextNotesPrompt}${categoryCardsHtml}${reportLinkHtml}`;
+      contentArea.innerHTML = `${categoryCardsHtml}${reportLinkHtml}`;
       renderRecommendationsSection(book);
       renderSeriesOutlook(book);
       renderAuthorQueueBanner();
+    }
+
+    function hasCurrentUserContributionOnBook(bookId) {
+      if (Object.keys(userSubmittedRatings[bookId]?.votes || {}).length > 0 || userSubmittedRatings[bookId]?.genre) return true;
+      return ['context_notes', 'series_notes', 'book_recommendations', 'genre_votes'].some(key =>
+        (currentUserContributionRows[key] || []).some(row => String(row.book_id) === String(bookId))
+      );
+    }
+
+    function openInlineContextNote(catId) {
+      const book = BOOKS[currentBookId];
+      const form = document.getElementById(`inline-context-note-${catId}`);
+      if (!book || !form) return;
+      if (!supabaseClient) {
+        showToast('Context notes are temporarily unavailable.');
+        return;
+      }
+      const alreadyContributedToBook = hasCurrentUserContributionOnBook(book.id);
+      if (!isVerifiedUser && guestRatingsUsedToday >= GUEST_DAILY_LIMIT && !alreadyContributedToBook) {
+        showToast('Guest limit reached — sign in to add more notes.');
+        openAuthModal();
+        return;
+      }
+
+      document.querySelectorAll('[id^="inline-context-note-"]').forEach(element => {
+        if (element.id.startsWith('inline-context-note-captcha-') || element.id.startsWith('inline-context-note-text-') || element.id.startsWith('inline-context-note-spoiler-') || element.id.startsWith('inline-context-note-save-')) return;
+        if (element.id !== form.id) element.classList.add('hidden');
+      });
+      document.querySelectorAll('[aria-controls^="inline-context-note-"]').forEach(button => {
+        button.setAttribute('aria-expanded', button.getAttribute('aria-controls') === form.id ? 'true' : 'false');
+      });
+      form.classList.remove('hidden');
+      if (!isVerifiedUser && !currentSupabaseUserId && !rateCaptchaToken) renderInlineContextNoteCaptcha(catId);
+      else document.getElementById(`inline-context-note-captcha-${catId}`)?.classList.add('hidden');
+      document.getElementById(`inline-context-note-text-${catId}`)?.focus();
+    }
+
+    function renderInlineContextNoteCaptcha(catId) {
+      const container = document.getElementById(`inline-context-note-captcha-${catId}`);
+      if (!container) return;
+      container.classList.remove('hidden');
+      if (activeInlineContextCaptcha?.container === container) return;
+      if (activeInlineContextCaptcha?.widgetId != null && window.hcaptcha?.remove) {
+        try { window.hcaptcha.remove(activeInlineContextCaptcha.widgetId); } catch (error) {}
+      }
+      if (!window.hcaptcha?.render) {
+        container.innerHTML = '<p class="text-[11px] text-stone-500">Verification is loading. Try opening this form again in a moment.</p>';
+        activeInlineContextCaptcha = null;
+        return;
+      }
+      container.innerHTML = '';
+      try {
+        const widgetId = window.hcaptcha.render(container, {
+          sitekey: '4db89590-dba2-48cc-8aa0-9b6aa1301ac8',
+          callback: onRateCaptchaSuccess,
+          'expired-callback': onRateCaptchaExpired
+        });
+        activeInlineContextCaptcha = { container, widgetId };
+      } catch (error) {
+        container.innerHTML = '<p class="text-[11px] text-stone-500">Verification could not load. Try again.</p>';
+        activeInlineContextCaptcha = null;
+      }
+    }
+
+    function closeInlineContextNote(catId) {
+      const form = document.getElementById(`inline-context-note-${catId}`);
+      form?.classList.add('hidden');
+      document.querySelector(`[aria-controls="inline-context-note-${catId}"]`)?.setAttribute('aria-expanded', 'false');
+    }
+
+    async function saveInlineContextNote(catId) {
+      if (inlineContextNoteSaving) return;
+      const book = BOOKS[currentBookId];
+      const textarea = document.getElementById(`inline-context-note-text-${catId}`);
+      const spoilerInput = document.getElementById(`inline-context-note-spoiler-${catId}`);
+      const saveButton = document.getElementById(`inline-context-note-save-${catId}`);
+      const noteText = normalizePlainText(textarea?.value || '');
+      if (!book || !textarea || !saveButton) return;
+      if (!noteText.trim()) {
+        showToast('Write a short context note first.');
+        textarea.focus();
+        return;
+      }
+      if (noteText.length > 1000) {
+        showToast('Keep the note under 1,000 characters.');
+        textarea.focus();
+        return;
+      }
+      if (!isVerifiedUser && !currentSupabaseUserId && !rateCaptchaToken) {
+        renderInlineContextNoteCaptcha(catId);
+        showToast('Complete the verification to save your note.');
+        return;
+      }
+      const alreadyContributedToBook = hasCurrentUserContributionOnBook(book.id);
+      if (!isVerifiedUser && guestRatingsUsedToday >= GUEST_DAILY_LIMIT && !alreadyContributedToBook) {
+        showToast('Guest limit reached — sign in to add more notes.');
+        openAuthModal();
+        return;
+      }
+
+      inlineContextNoteSaving = true;
+      saveButton.disabled = true;
+      saveButton.textContent = 'Saving…';
+      const spoiler = Boolean(spoilerInput?.checked);
+      const localNote = {
+        id: 'inline-pending-' + Date.now(),
+        text: noteText,
+        votes: 1,
+        spoiler,
+        upvoted: false,
+        isUserNote: true
+      };
+      try {
+        const result = await db.syncRating(book, {}, [[catId, { text: noteText, spoiler }]], null, [], [], [localNote]);
+        if (!result.ok) {
+          if (String(result.reason || '').includes('two books per rolling 24 hours')) {
+            showToast('Guest limit reached — sign in to add more notes.');
+            openAuthModal();
+          } else {
+            showToast(`Could not save note: ${result.reason || 'Please try again.'}`);
+          }
+          return;
+        }
+        if (!isUuid(localNote.id)) {
+          showToast('Your note saved, but it could not be refreshed. Reload the page to see it.');
+          return;
+        }
+
+        const previousContribution = alreadyContributedToBook;
+        book.ratings[catId].notes.push(localNote);
+        book.ratings[catId].notes.sort((a, b) => (b.votes || 0) - (a.votes || 0));
+        const ownNotes = currentUserContributionRows.context_notes || (currentUserContributionRows.context_notes = []);
+        ownNotes.push({
+          id: localNote.id,
+          book_id: book.id,
+          category: catId,
+          note_text: noteText,
+          spoiler,
+          upvotes: 1,
+          created_at: new Date().toISOString()
+        });
+        if (!isVerifiedUser && !previousContribution) {
+          guestRatingsUsedToday = Math.min(GUEST_DAILY_LIMIT, guestRatingsUsedToday + 1);
+          saveGuestQuotaToday(guestRatingsUsedToday);
+        }
+        updateGuestQuotaBanner();
+        updateContributionsBadge();
+        const savedBookId = book.id;
+        renderBook();
+        if (currentView === 'book' && currentBookId === savedBookId) {
+          showToast('Thanks for adding context.');
+        }
+      } catch (error) {
+        console.error('Inline context note submission failed:', error);
+        showToast('Could not save note. Please try again.');
+      } finally {
+        inlineContextNoteSaving = false;
+        if (saveButton.isConnected) {
+          saveButton.disabled = false;
+          saveButton.textContent = 'Save note';
+        }
+      }
     }
 
     function toggleSpoiler(noteId) {

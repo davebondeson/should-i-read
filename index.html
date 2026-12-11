@@ -4263,6 +4263,7 @@
       const book = BOOKS[currentBookId];
       const form = document.getElementById(`inline-context-note-${catId}`);
       if (!book || !form) return;
+      if (!form.classList.contains('hidden')) return closeInlineContextNote(catId);
       if (!supabaseClient) {
         showToast('Context notes are temporarily unavailable.');
         return;

@@ -4065,10 +4065,10 @@
           <div class="min-w-0 w-full h-full flex flex-col gap-1.5">
           <button type="button" aria-label="${escapeHtml(cat.title)}: ${escapeHtml(level)}, ${escapeHtml(subtext)}" onclick="selectBook('${escapeHtml(book.id)}', '${escapeHtml(cat.id)}')" class="w-full flex-1 min-h-[88px] flex flex-col justify-start gap-2 p-2.5 rounded-xl border ${style.cardTint} hover:border-stone-400 transition text-left cursor-pointer">
             <div class="text-[11px] sm:text-xs font-medium text-stone-600 leading-snug mb-1"><span class="sm:hidden">${escapeHtml(compactTitle)}</span><span class="hidden sm:inline">${escapeHtml(cat.title)}</span></div>
-            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-0.5 sm:gap-1.5">
+            <div class="flex items-start">
               <span class="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full border ${style.badgeBg}"><span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${level}</span>
-              <span class="text-[10px] sm:text-[11px] text-stone-400">${subtext}</span>
             </div>
+            <span class="mt-auto w-full text-right text-[10px] sm:text-[11px] leading-tight text-stone-400">${subtext}</span>
           </button>
           ${seriesBookIds.length ? `<div class="flex w-full"><span class="inline-flex w-full items-center justify-center gap-1.5 rounded-full border px-2 py-0.5 text-center text-[10px] font-medium ${seriesStyle.badgeBg}">Series · <span class="h-1.5 w-1.5 rounded-full ${seriesStyle.dot || 'bg-stone-300'}"></span>${seriesRating || 'No ratings'}</span></div>` : ''}
           </div>

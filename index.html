@@ -549,6 +549,19 @@
     </div>
   </div>
 
+  <div id="guestContextNoteQuotaModal" class="hidden fixed inset-0 z-[60] bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="guestContextNoteQuotaTitle">
+    <div class="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl space-y-4">
+      <div class="space-y-1.5">
+        <h3 id="guestContextNoteQuotaTitle" class="text-base font-bold text-stone-900">Guest context note limit reached</h3>
+        <p class="text-sm leading-relaxed text-stone-600">Guests can add two context notes every 24 hours. Create an account to add more.</p>
+      </div>
+      <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+        <button type="button" id="guestContextNoteQuotaContinueBtn" onclick="continueAfterContextNoteQuota()" class="min-h-11 px-3.5 rounded-lg border border-stone-300 text-sm font-medium text-stone-700 hover:bg-stone-50 cursor-pointer">Not now</button>
+        <button type="button" onclick="createAccountToAddContextNote()" class="min-h-11 px-4 rounded-lg bg-stone-900 text-sm font-semibold text-white hover:bg-stone-800 cursor-pointer">Create account to add context note</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Lazy Sign-In Modal (Triggered when Guest IP Quota is Reached or User Clicks Sign In) -->
   <div id="authModal" class="hidden fixed inset-0 z-50 bg-stone-950/65 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-xl border border-stone-200 shadow-2xl overflow-hidden">
@@ -767,6 +780,7 @@
       if (previousUserId && previousUserId !== user.id) {
         userSubmittedRatings = {};
         currentUserContributionRows = {};
+        guestContextNotesUsedToday = 0;
         bookContentLoaded.clear();
         Object.values(BOOKS).forEach(book => {
           CATEGORIES.forEach(category => {
@@ -942,6 +956,13 @@
 
           const myContributionRows = myContributionRes?.data || {};
           currentUserContributionRows = myContributionRows;
+          if (!isVerifiedUser && currentSupabaseUserId) {
+            const noteCutoff = Date.now() - 24 * 60 * 60 * 1000;
+            guestContextNotesUsedToday = Math.min(
+              GUEST_CONTEXT_NOTE_DAILY_LIMIT,
+              (myContributionRows.context_notes || []).filter(row => Date.parse(row.created_at) > noteCutoff).length
+            );
+          }
           const myVotes = Array.isArray(myContributionRows.votes) ? myContributionRows.votes : [];
           userSubmittedRatings = {};
           myVotes.forEach(v => {
@@ -1452,6 +1473,7 @@
     }
 
     const GUEST_DAILY_LIMIT = 2;
+    const GUEST_CONTEXT_NOTE_DAILY_LIMIT = 2;
     const GUEST_QUOTA_KEY = 'sir_guest_quota_v1';
     const POST_RATING_ACCOUNT_NUDGE_KEY = 'sir_post_rating_account_nudge_seen_v1';
 
@@ -1473,6 +1495,7 @@
     }
 
     let guestRatingsUsedToday = loadGuestQuotaToday();
+    let guestContextNotesUsedToday = 0;
     let isVerifiedUser = false;
     let verifiedUserEmail = '';
     let userSubmittedRatings = {};
@@ -4239,10 +4262,8 @@
         showToast('Context notes are temporarily unavailable.');
         return;
       }
-      const alreadyContributedToBook = hasCurrentUserContributionOnBook(book.id);
-      if (!isVerifiedUser && guestRatingsUsedToday >= GUEST_DAILY_LIMIT && !alreadyContributedToBook) {
-        showToast('Guest limit reached — sign in to add more notes.');
-        openAuthModal();
+      if (!isVerifiedUser && guestContextNotesUsedToday >= GUEST_CONTEXT_NOTE_DAILY_LIMIT) {
+        showGuestContextNoteQuotaPrompt(false);
         return;
       }
 
@@ -4315,10 +4336,8 @@
         showToast('Complete the verification to save your note.');
         return;
       }
-      const alreadyContributedToBook = hasCurrentUserContributionOnBook(book.id);
-      if (!isVerifiedUser && guestRatingsUsedToday >= GUEST_DAILY_LIMIT && !alreadyContributedToBook) {
-        showToast('Guest limit reached — sign in to add more notes.');
-        openAuthModal();
+      if (!isVerifiedUser && guestContextNotesUsedToday >= GUEST_CONTEXT_NOTE_DAILY_LIMIT) {
+        showGuestContextNoteQuotaPrompt(false);
         return;
       }
 
@@ -4337,8 +4356,10 @@
       try {
         const result = await db.syncRating(book, {}, [[catId, { text: noteText, spoiler }]], null, [], [], [localNote]);
         if (!result.ok) {
-          if (String(result.reason || '').includes('two books per rolling 24 hours')) {
-            showToast('Guest limit reached — sign in to add more notes.');
+          if (String(result.reason || '').includes('two context notes per rolling 24 hours')) {
+            showGuestContextNoteQuotaPrompt(false);
+          } else if (String(result.reason || '').includes('two books per rolling 24 hours')) {
+            showToast('Guest book limit reached — sign in to continue.');
             openAuthModal();
           } else {
             showToast(`Could not save note: ${result.reason || 'Please try again.'}`);
@@ -4350,7 +4371,7 @@
           return;
         }
 
-        const previousContribution = alreadyContributedToBook;
+        const previousContribution = hasCurrentUserContributionOnBook(book.id);
         book.ratings[catId].notes.push(localNote);
         book.ratings[catId].notes.sort((a, b) => (b.votes || 0) - (a.votes || 0));
         const ownNotes = currentUserContributionRows.context_notes || (currentUserContributionRows.context_notes = []);
@@ -4363,9 +4384,12 @@
           upvotes: 1,
           created_at: new Date().toISOString()
         });
-        if (!isVerifiedUser && !previousContribution) {
-          guestRatingsUsedToday = Math.min(GUEST_DAILY_LIMIT, guestRatingsUsedToday + 1);
-          saveGuestQuotaToday(guestRatingsUsedToday);
+        if (!isVerifiedUser) {
+          guestContextNotesUsedToday = Math.min(GUEST_CONTEXT_NOTE_DAILY_LIMIT, guestContextNotesUsedToday + 1);
+          if (!previousContribution) {
+            guestRatingsUsedToday = Math.min(GUEST_DAILY_LIMIT, guestRatingsUsedToday + 1);
+            saveGuestQuotaToday(guestRatingsUsedToday);
+          }
         }
         updateGuestQuotaBanner();
         updateContributionsBadge();
@@ -4438,9 +4462,47 @@
       if (isVerifiedUser) {
         el.innerHTML = `<span class="text-emerald-800 font-medium">✓ Verified reader (${escapeHtml(verifiedUserEmail || 'Google')})</span>`;
       } else {
-        const remaining = Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday);
-        el.innerHTML = `<span>Guest contributions: <strong>${remaining}/${GUEST_DAILY_LIMIT}</strong> books left in 24 hours</span>`;
+        const remainingBooks = Math.max(0, GUEST_DAILY_LIMIT - guestRatingsUsedToday);
+        const remainingNotes = Math.max(0, GUEST_CONTEXT_NOTE_DAILY_LIMIT - guestContextNotesUsedToday);
+        el.innerHTML = `<span>Guest contributions: <strong>${remainingBooks}/${GUEST_DAILY_LIMIT}</strong> books and <strong>${remainingNotes}/${GUEST_CONTEXT_NOTE_DAILY_LIMIT}</strong> notes left in 24 hours</span>`;
       }
+    }
+
+    function showGuestContextNoteQuotaPrompt(hasRatingDraft = false) {
+      const modal = document.getElementById('guestContextNoteQuotaModal');
+      const continueButton = document.getElementById('guestContextNoteQuotaContinueBtn');
+      if (!modal || !continueButton) return;
+      modal.dataset.hasRatingDraft = hasRatingDraft ? 'true' : 'false';
+      continueButton.textContent = hasRatingDraft ? 'Submit rating without context note' : 'Not now';
+      modal.classList.remove('hidden');
+    }
+
+    function closeGuestContextNoteQuotaPrompt() {
+      document.getElementById('guestContextNoteQuotaModal')?.classList.add('hidden');
+    }
+
+    function createAccountToAddContextNote() {
+      closeGuestContextNoteQuotaPrompt();
+      openAuthModal();
+    }
+
+    function continueAfterContextNoteQuota() {
+      const modal = document.getElementById('guestContextNoteQuotaModal');
+      const hasRatingDraft = modal?.dataset.hasRatingDraft === 'true';
+      closeGuestContextNoteQuotaPrompt();
+      if (!hasRatingDraft) return;
+
+      flushOpenModalCategoryNotesFromDom();
+      CATEGORIES.forEach(category => {
+        const state = ensureModalCatNoteState(category.id);
+        state.staged = state.staged.filter(item => item?.existingNoteId);
+        if (!state.editingExistingNoteId) {
+          state.text = '';
+          state.spoiler = false;
+        }
+        updateModalCategoryUI(category.id);
+      });
+      submitRating();
     }
 
     function openAuthModal() {
@@ -5802,6 +5864,10 @@
         }
       });
       const hasNoteMutations = enteredNotes.length > 0 || updatedExistingNotes.length > 0 || deletedExistingNoteIds.length > 0;
+      if (!isVerifiedUser && guestContextNotesUsedToday + enteredNotes.length > GUEST_CONTEXT_NOTE_DAILY_LIMIT) {
+        showGuestContextNoteQuotaPrompt(true);
+        return;
+      }
       const hasSuggestion = Boolean(modalSuggestedBook && modalSuggestedBook.title);
 
       const book = BOOKS[currentBookId];
@@ -6037,9 +6103,16 @@
           guestRatingsUsedToday = prevGuestQuota;
           saveGuestQuotaToday(prevGuestQuota);
           updateContributionsBadge();
-          showToast(`Database error: ${syncRes.reason || 'Could not save rating'}`);
+          if (String(syncRes.reason || '').includes('two context notes per rolling 24 hours')) {
+            showGuestContextNoteQuotaPrompt(true);
+          } else {
+            showToast(`Database error: ${syncRes.reason || 'Could not save rating'}`);
+          }
           return;
         }
+      }
+      if (!isVerifiedUser && enteredNotes.length > 0) {
+        guestContextNotesUsedToday = Math.min(GUEST_CONTEXT_NOTE_DAILY_LIMIT, guestContextNotesUsedToday + enteredNotes.length);
       }
 
       if (selectedCats.length > 0) {

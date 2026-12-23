@@ -69,6 +69,29 @@
     }
     .book-summary-card { min-height: 120px; }
     .book-summary-count { margin-top: auto; padding-top: 16px; }
+    #ratingExtrasToggle { display: none; }
+    @media (max-width: 639px) {
+      #rateModalBody { padding: 8px 12px 12px; }
+      #rateModalBody > * + * { margin-top: 10px; }
+      #ratingInstructions { padding: 0; border: none; background: transparent; }
+      #ratingInstructions > :first-child { align-items: center; }
+      #rateModalBookTitle { overflow-wrap: anywhere; }
+      #rateModalBody input:not([type="checkbox"]), #rateModalBody textarea, #rateModalBody select { font-size: 16px; }
+      #modalCategoryPickers > div { padding: 2px 0 8px; background: transparent; border: none; border-radius: 0; }
+      #modalCategoryPickers > div + div { margin-top: 0; border-top: 1px solid #e7e5e4; }
+      #modalCategoryPickers > div > .grid { margin-top: 0; }
+      #modalCategoryPickers [id^="modal-sev-btn-"] { min-height: 44px; }
+      #modalCategoryPickers [id^="modal-note-toggle-"] { flex-shrink: 0; border-color: transparent; }
+      #ratingExtrasToggle {
+        display: flex; align-items: center; justify-content: space-between; width: 100%;
+        min-height: 44px; font-size: 13px; font-weight: 600; cursor: pointer;
+      }
+      #ratingExtrasToggle::after { content: '+'; font-size: 18px; }
+      #ratingExtrasToggle[aria-expanded="true"]::after { content: '−'; }
+      #ratingExtrasToggle[aria-expanded="false"] + #ratingExtras { display: none; }
+      #rateModalFooter { padding: 8px; gap: 4px; overflow-wrap: anywhere; }
+      #submitRatingBtn { flex: 1; }
+    }
     .spoiler-blur {
       filter: blur(5px);
       user-select: none;
@@ -392,9 +415,9 @@
       </div>
 
       <div id="rateModalBody" class="flex-1 min-h-0 px-4 py-4 sm:p-5 overflow-y-auto overscroll-contain space-y-4">
-        <div class="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2.5">
+        <div id="ratingInstructions" class="bg-stone-50 border border-stone-200 rounded-lg p-3 space-y-2.5">
           <div class="flex items-start justify-between gap-2 text-xs text-stone-600 leading-relaxed">
-            <span id="rateModalInstructionText">Rate what you remember. Your saved ratings help other readers.</span>
+            <span id="rateModalInstructionText">Rate what you remember.<span class="hidden sm:inline"> Your saved ratings help other readers.</span></span>
             <button
               type="button"
               id="toggleInlineScaleBtn"
@@ -440,7 +463,7 @@
         </div>
 
         <!-- Primary Genre Confirmation / Override -->
-        <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div id="ratingGenre" class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <label for="modalBookGenreSelect" class="text-xs font-semibold text-stone-900 block">Genre or book type</label>
             <span class="text-[11px] text-stone-500">Choose the closest fit. Reader votes shape this label.</span>
@@ -455,6 +478,9 @@
         <!-- 5 Category Severity Pickers with Inline Expandable Notes -->
         <div id="modalCategoryPickers" class="space-y-3"></div>
 
+        <button id="ratingExtrasToggle" type="button" aria-expanded="false" aria-controls="ratingExtras"
+          onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">Series &amp; similar books (optional)</button>
+        <div id="ratingExtras" class="space-y-4">
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
           <label class="flex min-h-11 items-start gap-2.5 text-xs font-semibold text-stone-900 cursor-pointer">
             <input id="modalSeriesCheckbox" type="checkbox" onchange="toggleModalSeriesCheckbox(this.checked)" class="mt-0.5 rounded border-stone-300" />
@@ -531,16 +557,17 @@
           </div>
         </div>
 
-        
+          <p class="text-[11px] text-stone-500 sm:hidden">Series info can be saved without a rating.</p>
+        </div>
       </div>
 
-      <div class="shrink-0 px-4 py-3 sm:px-5 sm:py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div id="rateModalFooter" class="shrink-0 px-4 py-3 sm:px-5 sm:py-3.5 border-t border-stone-200 bg-stone-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div class="space-y-2">
           <div id="rateModalCaptchaContainer" class="hidden">
             <div class="h-captcha" data-sitekey="4db89590-dba2-48cc-8aa0-9b6aa1301ac8" data-callback="onRateCaptchaSuccess" data-expired-callback="onRateCaptchaExpired"></div>
           </div>
           <div id="guestQuotaIndicator" class="text-[11px] text-stone-500"></div>
-          <div class="text-[11px] text-stone-500">Series info can be saved without a rating.</div>
+          <div class="hidden sm:block text-[11px] text-stone-500">Series info can be saved without a rating.</div>
         </div>
         <div class="flex items-center justify-end gap-2">
           <button type="button" onclick="closeRateModal()" class="min-h-11 px-3.5 py-2 text-xs font-medium text-stone-600 hover:text-stone-900 cursor-pointer">
@@ -5151,6 +5178,12 @@
       document.getElementById('rateModalBookTitle').textContent = `${book.title} — ${book.author}`;
       document.getElementById('submitRatingBtn').textContent = existing ? 'Update Rating' : 'Submit Rating';
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
+      const pickers = document.getElementById('modalCategoryPickers');
+      const genre = document.getElementById('ratingGenre');
+      if (window.matchMedia('(max-width: 639px)').matches) pickers.after(genre);
+      else pickers.before(genre);
+      document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', String(focusRecommend));
+      document.getElementById('inlineScaleChevron').textContent = '▾';
       renderModalCategories();
       updateRatingModalSubmitLabel();
       updateGuestQuotaBanner();
@@ -5376,6 +5409,7 @@
         const btn = document.getElementById(`modal-sev-btn-${catId}-${lvl}`);
         if (!btn) return;
         const isSelected = selected === lvl;
+        btn.setAttribute('aria-pressed', String(isSelected));
         btn.className = `min-h-10 py-2 text-xs rounded-md border transition cursor-pointer ${
           isSelected
             ? 'bg-stone-900 text-white border-stone-900 font-semibold'
@@ -5407,11 +5441,11 @@
           : (noteState.staged.length > 0 ? `+ Add another note (${noteState.staged.length})` : (totalCount > 0 ? '+ Continue note' : '+ Write a note'));
         const buttons = SEVERITY_ORDER.map(lvl => {
           const isSelected = selected === lvl;
-          return `<button id="modal-sev-btn-${escapeHtml(cat.id)}-${lvl}" type="button" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="min-h-10 py-2 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
+          return `<button id="modal-sev-btn-${escapeHtml(cat.id)}-${lvl}" type="button" aria-pressed="${isSelected}" onclick="selectModalSeverity('${escapeHtml(cat.id)}', '${lvl}')" class="min-h-10 py-2 text-xs rounded-md border transition cursor-pointer ${isSelected ? 'bg-stone-900 text-white border-stone-900 font-semibold' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'}">${lvl}</button>`;
         }).join('');
 
         return `
-          <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
+          <div role="group" aria-label="${escapeHtml(cat.title)}" class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/60 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-semibold text-stone-900">${escapeHtml(cat.title)}</span>
               <button id="modal-note-toggle-${escapeHtml(cat.id)}" type="button" onclick="toggleModalCategoryNote('${escapeHtml(cat.id)}')" class="min-h-9 text-[11px] font-medium px-2 py-1 rounded border transition cursor-pointer ${noteState.open || totalCount > 0 ? 'border-stone-400 bg-stone-200 text-stone-900' : 'border-stone-200 bg-white text-stone-600'}">${noteToggleText}</button>
@@ -5881,15 +5915,18 @@
       const seriesVolume = Number(document.getElementById('modalSeriesVolumeInput')?.value || 1);
       const hasSeriesProposal = Boolean(modalIsPartOfSeries);
       if (hasSeriesProposal && (!seriesName || seriesName.length > 120 || !Number.isInteger(seriesVolume) || seriesVolume < 1 || seriesVolume > 999)) {
+        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
         showToast('Add a series name and a book number from 1 to 999');
         return;
       }
       if (hasSeriesProposal && seriesVolume > 1 && !modalSeriesPrimaryBook) {
+        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
         showToast('Choose book 1 to link the series from the beginning');
         document.getElementById('modalSeriesPrimaryBookInput')?.focus();
         return;
       }
       if (hasSeriesProposal && document.getElementById('modalSeriesAdditionalBookForm')?.dataset.open === 'true') {
+        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
         showToast('Choose the added book or cancel this step');
         document.getElementById('modalSeriesAdditionalBookInput')?.focus();
         return;
@@ -5902,6 +5939,7 @@
       if (hasSeriesProposal && (submittedSeriesBooks.some(entry => entry.volumeNumber === seriesVolume) ||
           new Set(submittedSeriesBooks.map(entry => entry.volumeNumber)).size !== submittedSeriesBooks.length ||
           new Set(submittedSeriesBooks.map(entry => entry.book.id)).size !== submittedSeriesBooks.length)) {
+        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
         showToast('Each book needs a different series number');
         return;
       }

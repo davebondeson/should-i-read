@@ -479,12 +479,12 @@
         <div id="modalCategoryPickers" class="space-y-3"></div>
 
         <button id="ratingExtrasToggle" type="button" aria-expanded="false" aria-controls="ratingExtras"
-          onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">Series &amp; similar books (optional)</button>
+          onclick="toggleRatingExtras()">Series &amp; similar books (optional)</button>
         <div id="ratingExtras" class="space-y-4">
         <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2.5">
           <label class="flex min-h-11 items-start gap-2.5 text-xs font-semibold text-stone-900 cursor-pointer">
             <input id="modalSeriesCheckbox" type="checkbox" onchange="toggleModalSeriesCheckbox(this.checked)" class="mt-0.5 rounded border-stone-300" />
-            <span>This book is part of a series?<span class="mt-0.5 block text-[11px] font-normal leading-relaxed text-stone-500">If yes, help us complete the series so readers have good info before starting.</span></span>
+            <span><span class="sm:hidden">Add or update series info</span><span class="hidden sm:inline">This book is part of a series?</span><span class="mt-0.5 block text-[11px] font-normal leading-relaxed text-stone-500"><span class="sm:hidden">You can save series info without a rating.</span><span class="hidden sm:inline">If yes, help us complete the series so readers have good info before starting.</span></span></span>
           </label>
           <div id="modalSeriesLinkFields" class="hidden space-y-2.5 pt-1">
             <input id="modalSeriesNameInput" type="text" maxlength="120" placeholder="Series name" class="w-full min-h-11 text-xs bg-white border border-stone-200 rounded-lg px-3 py-2 focus:outline-none focus:border-stone-400" />
@@ -557,7 +557,6 @@
           </div>
         </div>
 
-          <p class="text-[11px] text-stone-500 sm:hidden">Series info can be saved without a rating.</p>
         </div>
       </div>
 
@@ -5112,6 +5111,13 @@
       }, 350);
     }
 
+    function toggleRatingExtras(expanded) {
+      const button = document.getElementById('ratingExtrasToggle');
+      const open = expanded ?? button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(open));
+      if (open && button.offsetHeight) button.scrollIntoView({ block: 'start' });
+    }
+
     function openRateModal(focusRecommend = false) {
       const book = BOOKS[currentBookId];
       if (!book) return;
@@ -5145,7 +5151,9 @@
       const existingSeriesRows = existingSeries
         ? book.seriesInfo.filter(row => row.series_id === existingSeries.series_id)
         : [];
-      modalIsPartOfSeries = Boolean(existingSeries);
+      const mobileRating = window.matchMedia('(max-width: 639px)').matches;
+      // A collapsed, prefilled series must not submit a proposal without opting in.
+      modalIsPartOfSeries = Boolean(existingSeries) && !mobileRating;
       modalSeriesCurrentSeriesId = existingSeries?.series_id || null;
       modalSeriesPrimaryBook = null;
       modalSeriesBooks = [];
@@ -5180,7 +5188,7 @@
       document.getElementById('modalInlineScaleGuide').classList.add('hidden');
       const pickers = document.getElementById('modalCategoryPickers');
       const genre = document.getElementById('ratingGenre');
-      if (window.matchMedia('(max-width: 639px)').matches) pickers.after(genre);
+      if (mobileRating) pickers.after(genre);
       else pickers.before(genre);
       document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', String(focusRecommend));
       document.getElementById('inlineScaleChevron').textContent = '▾';
@@ -5915,18 +5923,18 @@
       const seriesVolume = Number(document.getElementById('modalSeriesVolumeInput')?.value || 1);
       const hasSeriesProposal = Boolean(modalIsPartOfSeries);
       if (hasSeriesProposal && (!seriesName || seriesName.length > 120 || !Number.isInteger(seriesVolume) || seriesVolume < 1 || seriesVolume > 999)) {
-        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
+        toggleRatingExtras(true);
         showToast('Add a series name and a book number from 1 to 999');
         return;
       }
       if (hasSeriesProposal && seriesVolume > 1 && !modalSeriesPrimaryBook) {
-        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
+        toggleRatingExtras(true);
         showToast('Choose book 1 to link the series from the beginning');
         document.getElementById('modalSeriesPrimaryBookInput')?.focus();
         return;
       }
       if (hasSeriesProposal && document.getElementById('modalSeriesAdditionalBookForm')?.dataset.open === 'true') {
-        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
+        toggleRatingExtras(true);
         showToast('Choose the added book or cancel this step');
         document.getElementById('modalSeriesAdditionalBookInput')?.focus();
         return;
@@ -5939,7 +5947,7 @@
       if (hasSeriesProposal && (submittedSeriesBooks.some(entry => entry.volumeNumber === seriesVolume) ||
           new Set(submittedSeriesBooks.map(entry => entry.volumeNumber)).size !== submittedSeriesBooks.length ||
           new Set(submittedSeriesBooks.map(entry => entry.book.id)).size !== submittedSeriesBooks.length)) {
-        document.getElementById('ratingExtrasToggle').setAttribute('aria-expanded', 'true');
+        toggleRatingExtras(true);
         showToast('Each book needs a different series number');
         return;
       }
